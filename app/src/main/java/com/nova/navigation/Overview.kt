@@ -205,7 +205,7 @@ class Overview(private val m: MainActivity) {
     private fun labelFor(i: Int, r: Routing.RouteInfo): TextView {
         val on = i == m.selected
         return TextView(m).apply {
-            text = shortDur(r.durationS) + if (r.hasToll) "\nToll" else ""
+            text = (if (r.tag.isNotEmpty()) r.tag + "\n" else "") + shortDur(r.durationS) + (if (r.delta.isNotEmpty()) " · " + r.delta else "") + (if (r.hasToll) " · Toll" else "")
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (on) Color.BLACK else pal.text)
@@ -217,7 +217,7 @@ class Overview(private val m: MainActivity) {
         }
     }
 
-    private val fractions = listOf(0.5, 0.33, 0.67)
+    private val fractions = listOf(0.5, 0.33, 0.67, 0.2)
 
     /** Puts every time label on its route, following the map when it is moved or zoomed. */
     private fun placeLabels() {
@@ -319,7 +319,8 @@ class Overview(private val m: MainActivity) {
             setPadding(0, dp(10), 0, 0)
         })
         val parts = ArrayList<String>()
-        if (m.selected == 0) parts.add(if (sel.hasToll) "Best route with toll" else "Best route")
+        if (sel.tag == "Fastest" || sel.tag.isEmpty()) parts.add(if (sel.hasToll) "Fastest route, with toll" else "Fastest route")
+        else parts.add("${sel.tag}: ${sel.delta} compared with the fastest")
         val typ = sel.typicalS
         parts.add(if (typ != null && sel.durationS > typ * 1.1) "Heavier traffic than usual" else "Typical traffic")
         bottom.addView(TextView(m).apply {
@@ -399,7 +400,7 @@ class Overview(private val m: MainActivity) {
 
     private fun pickPlace(title: String, allowMyLocation: Boolean, cb: (Routing.Place?) -> Unit) {
         closePicker()
-        val lay = FrameLayout(m).apply { setBackgroundColor(pal.bg); isClickable = true }
+        val lay = FrameLayout(m).apply { setBackgroundColor(pal.bg); isClickable = true; elevation = dp(40).toFloat() }
         val col = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(40), dp(14), dp(10)) }
         val bar = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bar.addView(TextView(m).apply {
@@ -444,6 +445,10 @@ class Overview(private val m: MainActivity) {
         fun showStart() {
             list.removeAllViews()
             if (allowMyLocation) row("◎", "Your location", "Use where you are now") { closePicker(); cb(null) }
+            row("📍", "Choose on map", "Pan the map and confirm") {
+                closePicker()
+                m.pickOnMap(title, if (allowMyLocation) "Set as start" else "Set as end", null) { p -> cb(p) }
+            }
             Saved.home(m)?.let { h -> row("🏠", "Home", h.name) { closePicker(); cb(h.place()) } }
             Saved.work(m)?.let { w -> row("💼", "Work", w.name) { closePicker(); cb(w.place()) } }
             Saved.favourites(m).forEach { f -> row("⭐", f.name, f.detail) { closePicker(); cb(f.place()) } }

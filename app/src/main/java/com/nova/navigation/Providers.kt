@@ -88,4 +88,61 @@ object Providers {
         }
         return null to (fail ?: Routing.Failure("Routing is not available now."))
     }
+
+    /** Fastest plus useful variants (no toll, shortest, less highway), named and compared with the fastest. Max 4. */
+    fun smartRoutes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val base = routes(c, from, to, lang, departAt)
+        val list = base.first
+        if (list.isNullOrEmpty()) return base
+        val token = Prefs.mapboxToken(c)
+        val viaMapbox = token.isNotBlank() && order(c).firstOrNull() == Prefs.MAPBOX && note == null
+        val all = ArrayList<Routing.RouteInfo>(list)
+        var fastest = all.minByOrNull { it.durationS }!!
+        var noToll: Routing.RouteInfo? = null
+        var lessHw: Routing.RouteInfo? = null
+        if (viaMapbox) {
+            val a = avoid(c)
+            var tollRes: List<Routing.RouteInfo>? = null
+            var hwRes: List<Routing.RouteInfo>? = null
+            var shortRes: List<Routing.RouteInfo>? = null
+            val ts = ArrayList<Thread>()
+            if (!a.toll) ts.add(Thread { tollRes = try { Routing.routes(token, from, to, lang, Avoid(true, a.ferry, a.motorway, a.unpaved), departAt).first } catch (_: Throwable) { null } })
+            if (!a.motorway) ts.add(Thread { hwRes = try { Routing.routes(token, from, to, lang, Avoid(a.toll, a.ferry, true, a.unpaved), departAt).first } catch (_: Throwable) { null } })
+            ts.add(Thread { shortRes = try { Routing.routes(token, from, to, lang, a, null, "driving").first } catch (_: Throwable) { null } })
+            ts.forEach { it.start() }
+            ts.forEach { try { it.join(20000) } catch (_: Throwable) {} }
+            tollRes?.firstOrNull { !it.hasToll }?.let { noToll = it }
+            hwRes?.firstOrNull()?.let { lessHw = it }
+            shortRes?.let { all.addAll(it) }
+            tollRes?.let { all.addAll(it) }
+            hwRes?.let { all.addAll(it) }
+            // The traffic-free routes carry no traffic time; keep the fastest among the traffic-aware ones.
+            fastest = (list + listOfNotNull(noToll, lessHw)).minByOrNull { it.durationS } ?: list[0]
+        }
+        val kept = ArrayList<Routing.RouteInfo>()
+        fun add(r: Routing.RouteInfo?, tag: String) {
+            if (r == null || kept.size >= 4) return
+            if (kept.any { it === r || Routing.similar(it, r) }) return
+            r.tag = tag
+            kept.add(r)
+        }
+        add(fastest, "Fastest")
+        if (fastest.hasToll) add(noToll, "No toll")
+        val shortest = all.minByOrNull { it.distanceM }
+        if (shortest != null && shortest.distanceM < fastest.distanceM - 1000) add(shortest, "Shortest")
+        add(lessHw, "Less highway")
+        list.forEach { add(it, "Alternative") }
+        kept.forEach { r ->
+            val dm = Math.round((r.durationS - fastest.durationS) / 60.0).toInt()
+            val dk = (r.distanceM - fastest.distanceM) / 1000.0
+            val parts = ArrayList<String>()
+            if (r !== fastest) {
+                parts.add(if (dm > 0) "+$dm min" else if (dm < 0) "−${-dm} min" else "same time")
+                if (Math.abs(dk) >= 1.0) parts.add(String.format(java.util.Locale.US, "%s%.0f km", if (dk > 0) "+" else "−", Math.abs(dk)))
+            }
+            r.delta = parts.joinToString(", ")
+        }
+        NovaLog.info("ROUTE", "Smart routes: " + kept.joinToString { it.tag })
+        return kept to null
+    }
 }

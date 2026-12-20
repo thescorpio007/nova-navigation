@@ -27,10 +27,10 @@ object PlacePicker {
     /** onPick(null) means "Your location". Returns the view; remove it from the parent to close it. */
     fun show(
         act: AppCompatActivity, parent: FrameLayout, pal: Theme.Pal, title: String, allowMyLocation: Boolean,
-        near: Point?, onPick: (Routing.Place?) -> Unit, onClose: () -> Unit
+        near: Point?, onPick: (Routing.Place?) -> Unit, onClose: () -> Unit, mapPick: (() -> Unit)? = null
     ): View {
         fun dp(v: Int) = Ui.dp(act, v)
-        val lay = FrameLayout(act).apply { setBackgroundColor(pal.bg); isClickable = true }
+        val lay = FrameLayout(act).apply { setBackgroundColor(pal.bg); isClickable = true; elevation = dp(40).toFloat() }
         fun close() {
             try { (act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(lay.windowToken, 0) } catch (_: Throwable) {}
             (lay.parent as? FrameLayout)?.removeView(lay)
@@ -83,6 +83,7 @@ object PlacePicker {
 
         fun showStart() {
             list.removeAllViews()
+            if (mapPick != null) row("📍", "Choose on map", "Pan the map and confirm") { close(); mapPick() }
             if (allowMyLocation) row("◎", "Your location", "Use where you are now") { pick(null) }
             Saved.home(act)?.let { h -> row("🏠", "Home", h.name) { pick(h.place()) } }
             Saved.work(act)?.let { w -> row("💼", "Work", w.name) { pick(w.place()) } }

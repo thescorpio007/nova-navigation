@@ -57,6 +57,10 @@ object Routing {
     ) {
         val hasToll: Boolean get() = steps.any { it.toll }
 
+        /** Name shown on the map and the card ("Fastest", "No toll", ...) and the change against the fastest route. */
+        var tag: String = ""
+        var delta: String = ""
+
         /** Main roads of the route, longest first: "E10 - Sh Zayed Bin Sultan St; E11 - Sh Zayed Rd". */
         val via: String
             get() {
@@ -74,6 +78,64 @@ object Routing {
     }
 
     class Failure(val message: String)
+
+    fun distM(a: Point, b: Point): Double = approxM(a, b)
+
+    private fun approxM(a: Point, b: Point): Double {
+        val dx = (a.longitude() - b.longitude()) * 111320.0 * Math.cos(Math.toRadians(a.latitude()))
+        val dy = (a.latitude() - b.latitude()) * 110540.0
+        return Math.sqrt(dx * dx + dy * dy)
+    }
+
+    /** Share of the points of [a] that lie within 150 m of a vertex of [b]. */
+    private fun shareNear(a: List<Point>, b: List<Point>): Double {
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        val step = Math.max(1, a.size / 50)
+        var n = 0; var near = 0
+        var i = 0
+        while (i < a.size) {
+            n++
+            val p = a[i]
+            for (q in b) if (approxM(p, q) < 150.0) { near++; break }
+            i += step
+        }
+        return near.toDouble() / n
+    }
+
+    /** True when two routes follow almost the same roads. */
+    fun similar(a: RouteInfo, b: RouteInfo): Boolean = shareNear(a.points, b.points) >= 0.85 && shareNear(b.points, a.points) >= 0.85
+
+    /** Distance in metres from a point to the route line. */
+    fun distToRouteM(r: RouteInfo, p: Point): Double {
+        var best = Double.MAX_VALUE
+        val pts = r.points
+        val cosL = Math.cos(Math.toRadians(p.latitude()))
+        for (i in 0 until pts.size - 1) {
+            val ax = (pts[i].longitude() - p.longitude()) * 111320.0 * cosL
+            val ay = (pts[i].latitude() - p.latitude()) * 110540.0
+            val bx = (pts[i + 1].longitude() - p.longitude()) * 111320.0 * cosL
+            val by = (pts[i + 1].latitude() - p.latitude()) * 110540.0
+            val dx = bx - ax; val dy = by - ay
+            val len2 = dx * dx + dy * dy
+            val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+            val cx = ax + t * dx; val cy = ay + t * dy
+            val d = Math.sqrt(cx * cx + cy * cy)
+            if (d < best) best = d
+        }
+        return best
+    }
+
+    /** Name of the place at a point (used by "Choose on map"). Null when offline or unknown. */
+    fun reverse(token: String, p: Point, lang: String): Place? {
+        if (token.isBlank()) return null
+        val url = "https://api.mapbox.com/search/geocode/v6/reverse?longitude=${p.longitude()}&latitude=${p.latitude()}&limit=1&language=$lang&access_token=$token"
+        val r = Net.getJson("SEARCH", url)
+        val f = r.json?.optJSONArray("features")?.optJSONObject(0) ?: return null
+        val pr = f.optJSONObject("properties") ?: return null
+        val name = pr.optString("name", "")
+        if (name.isEmpty()) return null
+        return Place(name, pr.optString("place_formatted", pr.optString("full_address", "")), p)
+    }
 
     /** Returns places, or a Failure with a plain sentence for the user. */
     fun search(token: String, query: String, near: Point?, lang: String): Pair<List<Place>?, Failure?> {
@@ -103,7 +165,7 @@ object Routing {
         return out to null
     }
 
-    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, departAt: String? = null): Pair<List<RouteInfo>?, Failure?> {
+    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, departAt: String? = null, profile: String = "driving-traffic"): Pair<List<RouteInfo>?, Failure?> {
         val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
         val ex = ArrayList<String>()
         if (avoid != null) {
@@ -112,9 +174,9 @@ object Routing {
             if (avoid.motorway) ex.add("motorway")
             if (avoid.unpaved) ex.add("unpaved")
         }
-        val url = "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords?" +
+        val url = "https://api.mapbox.com/directions/v5/mapbox/$profile/$coords?" +
             (if (ex.isEmpty()) "" else "exclude=${ex.joinToString(",")}&") +
-            (if (departAt.isNullOrEmpty()) "" else "depart_at=$departAt&") +
+            (if (departAt.isNullOrEmpty() || profile != "driving-traffic") "" else "depart_at=$departAt&") +
             "alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
             "&voice_instructions=true&voice_units=metric&roundabout_exits=true&annotations=maxspeed,congestion&language=$lang&access_token=$token"
         val r = Net.getJson("ROUTE", url)

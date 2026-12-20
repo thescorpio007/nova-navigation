@@ -39,6 +39,8 @@ import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
 import com.mapbox.maps.extension.style.sources.addSource
 import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
 import com.mapbox.maps.plugin.gestures.gestures
+import com.mapbox.maps.plugin.gestures.addOnMapClickListener
+import com.mapbox.maps.plugin.gestures.addOnMapLongClickListener
 import com.mapbox.maps.plugin.locationcomponent.OnIndicatorPositionChangedListener
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
@@ -201,6 +203,12 @@ class MainActivity : AppCompatActivity() {
                 if (routes.isNotEmpty()) drawRoutes()
             }
             try {
+                mv.mapboxMap.addOnMapClickListener { p -> onMapTap(p) }
+                mv.mapboxMap.addOnMapLongClickListener { p -> onMapLong(p) }
+            } catch (e: Throwable) {
+                NovaLog.warn("MAP", "Could not add the map tap handlers: ${e.message}")
+            }
+            try {
                 mv.scalebar.updateSettings {
                     enabled = true
                     isMetricUnits = true
@@ -288,7 +296,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- menu
 
     private fun addMenu() {
-        val layer = FrameLayout(this).apply { visibility = View.GONE; isClickable = true }
+        val layer = FrameLayout(this).apply { visibility = View.GONE; isClickable = true; elevation = dp(60).toFloat() }
         layer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#99000000")); setOnClickListener { showMenu(false) } },
             FrameLayout.LayoutParams(-1, -1))
         val panelV = LinearLayout(this).apply {
@@ -324,16 +332,19 @@ class MainActivity : AppCompatActivity() {
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
         item("🧾", "Issues & history") { startActivity(Intent(this, LogActivity::class.java)) }
-        item("⏻", "Shut off") { nav?.end(false); finishAffinity() }
+        item("🔴", "Shut off") { nav?.end(false); finishAffinity() }
         panelV.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         panelV.addView(TextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
-        layer.addView(panelV, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
+        val menuScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(pal.card) }
+        menuScroll.addView(panelV)
+        layer.addView(menuScroll, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         menuLayer = layer
     }
 
     private fun showMenu(on: Boolean) {
         menuLayer?.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) menuLayer?.bringToFront()
     }
 
     // ---------------------------------------------------------------- bottom sheet: search, chips, recent
@@ -502,6 +513,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showRecents() {
         resultsBox.removeAllViews()
+        resultsBox.addView(placeRow(Routing.Place("Choose on map", "Pan the map and confirm", Point.fromLngLat(0.0, 0.0)), "📍").apply {
+            setOnClickListener { collapse(); pickOnMap("Choose destination", "Go here", null) { chooseDestination(it) } }
+        })
         val r = recents()
         val fav = Saved.favourites(this)
         if (r.isEmpty() && fav.isEmpty()) { resultsBox.addView(note("Type a place, or tap the microphone.")); return }
@@ -532,12 +546,12 @@ class MainActivity : AppCompatActivity() {
         val label = if (kind == "home") "Home" else "Work"
         val old = if (kind == "home") Saved.home(this) else Saved.work(this)
         fun pick() {
-            PlacePicker.show(this, root, pal, "Set $label", false, lastPoint, { p ->
-                if (p != null) {
-                    Saved.setKind(this, kind, p)
-                    Toast.makeText(this, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
-                }
-            }, {})
+            val save = { p: Routing.Place ->
+                Saved.setKind(this, kind, p)
+                Toast.makeText(this, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
+            }
+            PlacePicker.show(this, root, pal, "Set $label", false, lastPoint, { p -> if (p != null) save(p) }, {},
+                { pickOnMap("Set $label", "Save as $label", null) { save(it) } })
         }
         if (old == null) { pick(); return }
         androidx.appcompat.app.AlertDialog.Builder(this)
@@ -562,7 +576,21 @@ class MainActivity : AppCompatActivity() {
                     if (expanded) showRecents()
                 }
                 .show()
-        }, {})
+        }, {}, { pickOnMap("Save a place", "Use this place", null) { addFavouriteFrom(it) } })
+    }
+
+    private fun addFavouriteFrom(p: Routing.Place) {
+        val input = EditText(this).apply { setText(p.name); setSelectAllOnFocus(true); setSingleLine() }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Name this place")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                Saved.addFav(this, p, input.text.toString().trim())
+                Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+                if (expanded) showRecents()
+            }
+            .show()
     }
 
     private fun favouriteMenu(f: Saved.Item) {
@@ -589,6 +617,60 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    // ---------------------------------------------------------------- choose on map, route tap
+
+    private var mapPicker: MapPicker? = null
+
+    /** Shows the crosshair picker over the map and hides the other screens while it is open. */
+    internal fun pickOnMap(title: String, confirm: String, fixed: Point?, onPick: (Routing.Place) -> Unit) {
+        val mv = mapView ?: return
+        if (nav != null || mapPicker?.isOpen == true) return
+        val wasOverview = overview.isOpen
+        overview.hide()
+        chrome.forEach { it.visibility = View.GONE }
+        menuBtn?.visibility = View.GONE
+        showMenu(false)
+        val pk = MapPicker(this, root, mv, pal)
+        mapPicker = pk
+        pk.show(title, confirm, fixed, { p -> restoreAfterPick(wasOverview); onPick(p) }, { restoreAfterPick(wasOverview) })
+    }
+
+    private fun restoreAfterPick(wasOverview: Boolean) {
+        mapPicker = null
+        if (nav != null) return
+        if (wasOverview) {
+            overview.show()
+            if (routes.isNotEmpty()) fitToRoutes()
+        } else {
+            chrome.forEach { it.visibility = View.VISIBLE }
+            menuBtn?.visibility = View.VISIBLE
+            showSheet(true)
+        }
+    }
+
+    /** Tapping a route line (not only its label) makes that route the main route. */
+    private fun onMapTap(p: Point): Boolean {
+        if (nav != null || mapPicker?.isOpen == true || routes.size < 2 || !overview.isOpen) return false
+        val mv = mapView ?: return false
+        val z = try { mv.mapboxMap.cameraState.zoom } catch (_: Throwable) { return false }
+        val mpp = 78271.5 * Math.cos(Math.toRadians(p.latitude())) / Math.pow(2.0, z)
+        val limit = dp(36) * mpp
+        val dists = routes.map { Routing.distToRouteM(it, p) }
+        val best = dists.minOrNull() ?: return false
+        if (best > limit) return false
+        // on shared stretches prefer a route that is not selected yet
+        val pick = dists.indices.filter { dists[it] <= best + 5.0 }.firstOrNull { it != selected } ?: selected
+        if (pick != selected) selectRoute(pick)
+        return true
+    }
+
+    /** Long-press on the main map: choose that spot as the destination. */
+    private fun onMapLong(p: Point): Boolean {
+        if (nav != null || overview.isOpen || mapPicker?.isOpen == true || menuLayer?.visibility == View.VISIBLE) return false
+        pickOnMap("Go to this place", "Go here", p) { chooseDestination(it) }
+        return true
     }
 
     // ---------------------------------------------------------------- search
@@ -667,7 +749,7 @@ class MainActivity : AppCompatActivity() {
         val lang = Prefs.guideLang(this)
         val dep = departAt
         thread {
-            val (list, fail) = Providers.routes(this, from, to.point, lang, dep)
+            val (list, fail) = Providers.smartRoutes(this, from, to.point, lang, dep)
             runOnUiThread {
                 Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || destination !== to) return@runOnUiThread

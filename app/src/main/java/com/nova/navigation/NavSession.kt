@@ -120,6 +120,7 @@ class NavSession(
     private var rerouteCount = 0
     private var activeS = 0.0
     private var searchView: View? = null
+    private var mapPicker: MapPicker? = null
     private var markerPoint: Point? = null
     private var markerBearing = 0.0
 
@@ -314,7 +315,7 @@ class NavSession(
         updateGpsBanner()
         updateMarker()
         val ar = Prefs.autoReturn(act)
-        if (ar > 0 && (!follow || overviewMode || userZoom != null) && searchView == null && now - lastTouchAt > ar * 1000L) recenter()
+        if (ar > 0 && (!follow || overviewMode || userZoom != null) && searchView == null && mapPicker == null && now - lastTouchAt > ar * 1000L) recenter()
     }
 
     private fun tryReroute(from: Point) {
@@ -954,11 +955,29 @@ class NavSession(
         val near = engine.currentFix().snapped
         searchView = PlacePicker.show(act, root, pal, "Search", false, near, { p ->
             if (p != null) changeDestination(p)
-        }, { searchView = null })
+        }, { searchView = null }, { startMapPick() })
         lastTouchAt = SystemClock.elapsedRealtime()
     }
 
+    /** Choose the new destination on the map while driving: the driving controls hide, following pauses. */
+    private fun startMapPick() {
+        if (mapPicker != null || ended) return
+        val saved = views.map { it to it.visibility }
+        views.forEach { it.visibility = View.GONE }
+        follow = false
+        val pk = MapPicker(act, root, mv, pal)
+        mapPicker = pk
+        fun restore() {
+            mapPicker = null
+            if (ended) return
+            saved.forEach { (v, vis) -> v.visibility = vis }
+            recenter()
+        }
+        pk.show("Choose destination", "Go here", null, { p -> restore(); changeDestination(p) }, { restore() })
+    }
+
     private fun closeSearch() {
+        mapPicker?.close(); mapPicker = null
         searchView?.let { (it.parent as? FrameLayout)?.removeView(it) }
         searchView = null
     }
