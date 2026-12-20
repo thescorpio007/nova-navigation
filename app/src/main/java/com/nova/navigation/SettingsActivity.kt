@@ -169,8 +169,8 @@ class SettingsActivity : NovaActivity() {
         }
         block(null, listOf("general", "map", "voice"))
         block("Driving preferences", listOf("navigation", "vehicle", "alerts", "providers"))
+        block("Nova", listOf("gps", "connector", "issues", "about", "simulation"))
         block("Data and tools", listOf("trips", "ai", "offline", "backup"))
-        block("Nova", listOf("gps", "connector", "issues", "simulation", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
