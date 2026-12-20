@@ -202,8 +202,10 @@ open class NButton(c: Context) : Button(c) {
 }
 
 open class NEditText(c: Context) : EditText(c) {
-    override fun setHint(hint: CharSequence?) {
-        super.setHint(T.tc(hint))
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val h = hint
+        if (h != null) { val t = T.tc(h); if (t != h.toString()) hint = t }
     }
 }
 
