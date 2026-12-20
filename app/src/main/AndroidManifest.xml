@@ -10,6 +10,8 @@
     <application
         android:name=".NovaApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Nova Navigation"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
@@ -33,6 +35,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:label="Help &amp; tutorials" />
 
         <activity
             android:name=".LogActivity"

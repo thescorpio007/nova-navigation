@@ -40,6 +40,10 @@ object Prefs {
         secure(c)?.edit()?.putString("relay_token", v.trim())?.apply()
     }
 
+    fun guideLang(c: Context): String =
+        sp(c).getString("guide_lang", null) ?: when (java.util.Locale.getDefault().language) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
+    fun setGuideLang(c: Context, v: String) = sp(c).edit().putString("guide_lang", v).apply()
+
     fun lastUpdateCheck(c: Context): Long = sp(c).getLong("update_check", 0L)
     fun setLastUpdateCheck(c: Context, t: Long) = sp(c).edit().putLong("update_check", t).apply()
     fun lastUpdateCheckText(c: Context): String {
