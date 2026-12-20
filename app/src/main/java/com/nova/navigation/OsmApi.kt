@@ -41,11 +41,11 @@ object OsmApi {
             NovaLog.warn("ROUTE", "OpenStreetMap did not accept the avoid choices; routing without them")
             r = Net.getJson("ROUTE", url)
         }
-        if (r.json == null) return null to Routing.Failure(Providers.httpMessage("OpenStreetMap", r.code))
-        if (r.json.optString("code") != "Ok") {
-            return null to Routing.Failure(if (r.json.optString("code") == "NoRoute") "No driving route was found to this place." else "OpenStreetMap routing failed.")
+        val rj = r.json ?: return null to Routing.Failure(Providers.httpMessage("OpenStreetMap", r.code))
+        if (rj.optString("code") != "Ok") {
+            return null to Routing.Failure(if (rj.optString("code") == "NoRoute") "No driving route was found to this place." else "OpenStreetMap routing failed.")
         }
-        val arr = r.json.optJSONArray("routes") ?: return null to Routing.Failure("No route returned.")
+        val arr = rj.optJSONArray("routes") ?: return null to Routing.Failure("No route returned.")
         val out = ArrayList<Routing.RouteInfo>()
         for (i in 0 until arr.length()) {
             try {
