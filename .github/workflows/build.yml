@@ -23,7 +23,15 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build release APK
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon assembleRelease 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Keep the log of a failed build
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "buildlog-${NOVA_BUILD_NUMBER}" build.log \
+            --title "Failed build ${NOVA_BUILD_NUMBER} - log" \
+            --notes "Build log of a failed build (issue record)." --prerelease
       - name: Name the APK
         run: |
           mkdir -p out
