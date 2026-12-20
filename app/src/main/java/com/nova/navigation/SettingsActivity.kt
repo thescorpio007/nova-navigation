@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 
 /**
  * Settings, numbered and sorted like Nova Glucose, with a search box. Numbers never move or get reused.
- *  1 Help & tutorials          5 Claude connector
+ *  1 Help & tutorials          5 Claude connector        9 Navigation
  *  2 Map provider & keys       6 Updates
  *  3 Units & language          7 Issues & history
  *  4 Location & GPS            8 About
@@ -156,6 +156,32 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(section("8", "About", "about build version signature") { s ->
             s.addView(sub("8.1", "Nova Navigation"))
             s.addView(note(BuildInfo.footer(this)))
+        })
+
+        // 9 · Navigation
+        col.addView(section("9", "Navigation", "navigation voice guidance roundabout screen on test") { s ->
+            fun check(label: String, get: Boolean, set: (Boolean) -> Unit) = android.widget.CheckBox(this).apply {
+                text = label
+                isChecked = get
+                setOnCheckedChangeListener { _, v -> set(v) }
+            }
+            s.addView(sub("9.1", "Voice guidance"))
+            s.addView(check("Speak the directions", Prefs.voiceOn(this)) { Prefs.setVoiceOn(this, it) })
+            s.addView(btn("🔊 Test the voice") {
+                val l = Prefs.guideLang(this)
+                val vg = VoiceGuide(this, l)
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (!vg.languageOk) {
+                        Toast.makeText(this, "No voice installed for this language. Install it in Android settings › Text-to-speech.", Toast.LENGTH_LONG).show()
+                    }
+                    vg.speak(VoiceGuide.phrase(l, "test"))
+                }, 1200)
+            })
+            s.addView(sub("9.2", "Roundabout view"))
+            s.addView(check("Show the roundabout diagram before a roundabout", Prefs.roundaboutOn(this)) { Prefs.setRoundaboutOn(this, it) })
+            s.addView(sub("9.3", "Screen"))
+            s.addView(check("Keep the screen on while navigating", Prefs.keepScreen(this)) { Prefs.setKeepScreen(this, it) })
+            s.addView(note("Navigation works while the app is open on screen. Use a car holder and charger."))
         })
 
         col.addView(btn("Save") {

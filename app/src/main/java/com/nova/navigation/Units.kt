@@ -7,6 +7,13 @@ object Units {
     fun distance(m: Double): String =
         if (m < 100) "0.1 km" else String.format(Locale.US, "%.1f km", m / 1000.0)
 
+    /** Short distances (under 1 km) are shown in metres, rounded: 350 m. Longer ones in km. */
+    fun distanceShort(m: Double): String = when {
+        m >= 1000 -> String.format(Locale.US, "%.1f km", m / 1000.0)
+        m >= 100 -> "${(Math.round(m / 50.0) * 50).toInt()} m"
+        else -> "${(Math.round(m / 10.0) * 10).toInt()} m"
+    }
+
     fun speed(mps: Double): String = String.format(Locale.US, "%.0f km/h", mps * 3.6)
 
     fun duration(s: Double): String {

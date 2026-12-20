@@ -1,12 +1,50 @@
 package com.nova.navigation
 
 import com.mapbox.geojson.Point
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** Search and routes with Mapbox (stage 2). Other providers arrive in stage 5. */
+/** Search and routes with Mapbox. Other providers arrive in stage 5. */
 object Routing {
     class Place(val name: String, val detail: String, val point: Point)
 
-    class RouteInfo(val points: List<Point>, val distanceM: Double, val durationS: Double, val typicalS: Double?)
+    class Voice(val distanceAlong: Double, val text: String)
+
+    class Lane(val directions: List<String>, val active: Boolean)
+
+    class Banner(
+        val distanceAlong: Double,
+        val text: String,
+        val type: String,
+        val modifier: String,
+        val lanes: List<Lane>
+    )
+
+    class Intersection(val bearings: List<Int>, val entry: List<Boolean>, val inIdx: Int, val outIdx: Int)
+
+    class Step(
+        val distance: Double,
+        val name: String,
+        val type: String,
+        val modifier: String,
+        val exit: Int,
+        val bearingBefore: Int,
+        val bearingAfter: Int,
+        val drivingSide: String,
+        val voice: List<Voice>,
+        val banners: List<Banner>,
+        val intersections: List<Intersection>
+    ) {
+        val isRoundabout get() = type == "roundabout" || type == "rotary"
+    }
+
+    class RouteInfo(
+        val points: List<Point>,
+        val distanceM: Double,
+        val durationS: Double,
+        val typicalS: Double?,
+        val steps: List<Step>
+    )
 
     class Failure(val message: String)
 
@@ -41,7 +79,8 @@ object Routing {
     fun routes(token: String, from: Point, to: Point, lang: String): Pair<List<RouteInfo>?, Failure?> {
         val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
         val url = "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords" +
-            "?alternatives=true&geometries=geojson&overview=full&language=$lang&access_token=$token"
+            "?alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
+            "&voice_instructions=true&voice_units=metric&roundabout_exits=true&language=$lang&access_token=$token"
         val r = Net.getJson("ROUTE", url)
         if (r.json == null) {
             return null to Failure(if (r.code == -1) "No internet connection. Try again." else "Routing is not available now (HTTP ${r.code}).")
@@ -55,16 +94,106 @@ object Routing {
         val arr = r.json.optJSONArray("routes") ?: return null to Failure("No route returned.")
         val out = ArrayList<RouteInfo>()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val cs = o.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
-            val pts = ArrayList<Point>(cs.length())
-            for (k in 0 until cs.length()) {
-                val c = cs.getJSONArray(k)
-                pts.add(Point.fromLngLat(c.getDouble(0), c.getDouble(1)))
+            try {
+                val o = arr.getJSONObject(i)
+                val cs = o.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+                val pts = ArrayList<Point>(cs.length())
+                for (k in 0 until cs.length()) {
+                    val c = cs.getJSONArray(k)
+                    pts.add(Point.fromLngLat(c.getDouble(0), c.getDouble(1)))
+                }
+                val typical = if (o.has("duration_typical")) o.optDouble("duration_typical") else null
+                out.add(RouteInfo(pts, o.optDouble("distance"), o.optDouble("duration"), typical, parseSteps(o)))
+            } catch (e: Throwable) {
+                NovaLog.error("ROUTE", "Could not read route $i", e)
             }
-            val typical = if (o.has("duration_typical")) o.optDouble("duration_typical") else null
-            out.add(RouteInfo(pts, o.optDouble("distance"), o.optDouble("duration"), typical))
         }
         return out to null
+    }
+
+    private fun parseSteps(route: JSONObject): List<Step> {
+        val out = ArrayList<Step>()
+        val legs = route.optJSONArray("legs") ?: return out
+        for (li in 0 until legs.length()) {
+            val steps = legs.getJSONObject(li).optJSONArray("steps") ?: continue
+            for (si in 0 until steps.length()) {
+                val s = steps.getJSONObject(si)
+                val m = s.optJSONObject("maneuver") ?: JSONObject()
+                val voice = ArrayList<Voice>()
+                s.optJSONArray("voiceInstructions")?.let { a ->
+                    for (k in 0 until a.length()) {
+                        val v = a.getJSONObject(k)
+                        voice.add(Voice(v.optDouble("distanceAlongGeometry"), v.optString("announcement")))
+                    }
+                }
+                val banners = ArrayList<Banner>()
+                s.optJSONArray("bannerInstructions")?.let { a ->
+                    for (k in 0 until a.length()) {
+                        val b = a.getJSONObject(k)
+                        val prim = b.optJSONObject("primary")
+                        val lanes = ArrayList<Lane>()
+                        b.optJSONObject("sub")?.optJSONArray("components")?.let { comps ->
+                            for (c in 0 until comps.length()) {
+                                val comp = comps.getJSONObject(c)
+                                if (comp.optString("type") == "lane") {
+                                    val d = ArrayList<String>()
+                                    comp.optJSONArray("directions")?.let { da -> for (x in 0 until da.length()) d.add(da.getString(x)) }
+                                    lanes.add(Lane(d, comp.optBoolean("active")))
+                                }
+                            }
+                        }
+                        banners.add(
+                            Banner(
+                                b.optDouble("distanceAlongGeometry"),
+                                prim?.optString("text") ?: "",
+                                prim?.optString("type") ?: "",
+                                prim?.optString("modifier") ?: "",
+                                lanes
+                            )
+                        )
+                    }
+                }
+                val inter = ArrayList<Intersection>()
+                s.optJSONArray("intersections")?.let { a ->
+                    for (k in 0 until a.length()) {
+                        val x = a.getJSONObject(k)
+                        inter.add(
+                            Intersection(
+                                ints(x.optJSONArray("bearings")),
+                                bools(x.optJSONArray("entry")),
+                                if (x.has("in")) x.optInt("in") else -1,
+                                if (x.has("out")) x.optInt("out") else -1
+                            )
+                        )
+                    }
+                }
+                out.add(
+                    Step(
+                        s.optDouble("distance"),
+                        s.optString("name"),
+                        m.optString("type"),
+                        m.optString("modifier"),
+                        m.optInt("exit", 0),
+                        m.optInt("bearing_before", 0),
+                        m.optInt("bearing_after", 0),
+                        s.optString("driving_side", "right"),
+                        voice, banners, inter
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private fun ints(a: JSONArray?): List<Int> {
+        val l = ArrayList<Int>()
+        if (a != null) for (i in 0 until a.length()) l.add(a.optInt(i))
+        return l
+    }
+
+    private fun bools(a: JSONArray?): List<Boolean> {
+        val l = ArrayList<Boolean>()
+        if (a != null) for (i in 0 until a.length()) l.add(a.optBoolean(i))
+        return l
     }
 }

@@ -1,0 +1,124 @@
+package com.nova.navigation
+
+import com.mapbox.geojson.Point
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * Follows a route: snaps GPS fixes to the road, tracks the current step and the distance left.
+ * No Android code here, so it can be reasoned about and tested on its own.
+ */
+class NavEngine(val route: Routing.RouteInfo) {
+    private val n = route.points.size
+    private val cum = DoubleArray(n)
+    val totalM: Double
+    private val stepEnd = DoubleArray(route.steps.size)
+
+    var along = 0.0
+        private set
+    private var lastSeg = 0
+
+    class Fix(val snapped: Point, val bearing: Double, val offRouteM: Double)
+
+    init {
+        for (i in 1 until n) cum[i] = cum[i - 1] + dist(route.points[i - 1], route.points[i])
+        totalM = if (n > 0) cum[n - 1] else 0.0
+        var s = 0.0
+        route.steps.forEachIndexed { i, st -> s += st.distance; stepEnd[i] = s }
+    }
+
+    /** Snaps a GPS fix to the route. Progress never goes backwards by more than a few metres. */
+    fun update(lon: Double, lat: Double): Fix {
+        var best = Double.MAX_VALUE
+        var bestSeg = lastSeg
+        var bestT = 0.0
+        fun scan(from: Int, to: Int) {
+            for (i in from..to) {
+                val (d, t) = project(lon, lat, route.points[i], route.points[i + 1])
+                if (d < best) { best = d; bestSeg = i; bestT = t }
+            }
+        }
+        if (n >= 2) {
+            scan(max(0, lastSeg - 3), min(n - 2, lastSeg + 300))
+            if (best > 80.0) scan(0, n - 2)   // jumped or rejoined: look everywhere once
+        }
+        val segLen = if (n >= 2) cum[bestSeg + 1] - cum[bestSeg] else 0.0
+        val proj = if (n >= 2) cum[bestSeg] + bestT * segLen else 0.0
+        if (best < 60.0 && proj >= along - 15.0) {
+            if (proj > along) along = proj
+            lastSeg = bestSeg
+        }
+        return fixAt(best)
+    }
+
+    /** Moves forward without a GPS fix (short gaps in tunnels or between buildings). */
+    fun advance(m: Double) {
+        along = min(totalM, along + m)
+        while (lastSeg < n - 2 && cum[lastSeg + 1] < along) lastSeg++
+    }
+
+    fun currentFix(): Fix = fixAt(0.0)
+
+    private fun fixAt(off: Double): Fix {
+        if (n < 2) return Fix(route.points.firstOrNull() ?: Point.fromLngLat(0.0, 0.0), 0.0, off)
+        var i = lastSeg
+        while (i < n - 2 && cum[i + 1] < along) i++
+        val segLen = max(cum[i + 1] - cum[i], 0.01)
+        val t = ((along - cum[i]) / segLen).coerceIn(0.0, 1.0)
+        val a = route.points[i]
+        val b = route.points[i + 1]
+        val p = Point.fromLngLat(a.longitude() + (b.longitude() - a.longitude()) * t, a.latitude() + (b.latitude() - a.latitude()) * t)
+        return Fix(p, bearing(a, b), off)
+    }
+
+    fun stepIndex(): Int {
+        for (i in stepEnd.indices) if (along < stepEnd[i]) return i
+        return max(0, stepEnd.size - 1)
+    }
+
+    fun remainingInStep(): Double {
+        if (stepEnd.isEmpty()) return 0.0
+        return max(0.0, stepEnd[stepIndex()] - along)
+    }
+
+    fun remainingRoute(): Double = max(0.0, totalM - along)
+
+    fun remainingSeconds(): Double = if (totalM > 0) route.durationS * remainingRoute() / totalM else 0.0
+
+    companion object {
+        fun dist(a: Point, b: Point): Double {
+            val lat = Math.toRadians((a.latitude() + b.latitude()) / 2)
+            val dx = Math.toRadians(b.longitude() - a.longitude()) * cos(lat) * 6371000.0
+            val dy = Math.toRadians(b.latitude() - a.latitude()) * 6371000.0
+            return hypot(dx, dy)
+        }
+
+        fun bearing(a: Point, b: Point): Double {
+            val lat = Math.toRadians((a.latitude() + b.latitude()) / 2)
+            val dx = Math.toRadians(b.longitude() - a.longitude()) * cos(lat)
+            val dy = Math.toRadians(b.latitude() - a.latitude())
+            val deg = Math.toDegrees(atan2(dx, dy))
+            return (deg + 360.0) % 360.0
+        }
+
+        /** Distance in metres from the point to the segment, and where on the segment (0..1). */
+        fun project(lon: Double, lat: Double, a: Point, b: Point): Pair<Double, Double> {
+            val k = cos(Math.toRadians(lat))
+            val ax = (a.longitude() - lon) * k * 111320.0
+            val ay = (a.latitude() - lat) * 110540.0
+            val bx = (b.longitude() - lon) * k * 111320.0
+            val by = (b.latitude() - lat) * 110540.0
+            val dx = bx - ax
+            val dy = by - ay
+            val len2 = dx * dx + dy * dy
+            val t = if (len2 < 1e-9) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+            val px = ax + t * dx
+            val py = ay + t * dy
+            return sqrt(px * px + py * py) to t
+        }
+    }
+}

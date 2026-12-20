@@ -62,6 +62,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var resultsBox: LinearLayout
     private lateinit var panel: LinearLayout
     private var searchRunnable: Runnable? = null
+    private var nav: NavSession? = null
+    private val chrome = ArrayList<View>()
+    private var searchContainer: View? = null
 
     private val positionListener = OnIndicatorPositionChangedListener { point: Point ->
         lastPoint = point
@@ -132,6 +135,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildScreenInner() {
         root.removeAllViews()
+        chrome.clear()
+        nav = null
         mapView = null
         styleReady = false
 
@@ -187,16 +192,19 @@ class MainActivity : AppCompatActivity() {
     private fun addButtons() {
         val gear = roundButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
         root.addView(gear, FrameLayout.LayoutParams(130, 130, Gravity.TOP or Gravity.END).apply { setMargins(0, 110, 24, 0) })
+        chrome.add(gear)
 
         if (mapView != null) {
             val gps = roundButton("📡") { startActivity(Intent(this, GpsActivity::class.java)) }
             root.addView(gps, FrameLayout.LayoutParams(130, 130, Gravity.TOP or Gravity.END).apply { setMargins(0, 260, 24, 0) })
+            chrome.add(gps)
 
             val recenter = roundButton("◎") {
                 follow = true
                 lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
             }
             root.addView(recenter, FrameLayout.LayoutParams(130, 130, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, 24, 330) })
+            chrome.add(recenter)
         }
     }
 
@@ -220,6 +228,8 @@ class MainActivity : AppCompatActivity() {
         box.addView(searchBox)
         box.addView(resultsBox)
         root.addView(box, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(24, 100, 180, 0) })
+        searchContainer = box
+        chrome.add(box)
 
         searchBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -317,6 +327,7 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        chrome.add(panel)
     }
 
     private fun showPanelMessage(t: String) {
@@ -355,7 +366,16 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(row)
         panel.addView(scroll)
 
-        panel.addView(note("Blue = the route you chose. Grey = other routes: tap a grey one above to switch. Turn-by-turn voice comes in stage 3."))
+        panel.addView(note("Blue = the route you chose. Grey = other routes: tap one above to switch."))
+        panel.addView(TextView(this).apply {
+            text = "▶ Start navigation"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0A84FF"))
+            setPadding(24, 24, 24, 24)
+            setOnClickListener { startNavigation() }
+        })
         panel.addView(TextView(this).apply {
             text = "✕ Clear route"
             textSize = 16f
@@ -363,6 +383,56 @@ class MainActivity : AppCompatActivity() {
             setPadding(8, 16, 8, 16)
             setOnClickListener { clearRoute() }
         })
+    }
+
+    private fun startNavigation() {
+        val mv = mapView ?: return
+        val d = destination ?: return
+        val r = routes.getOrNull(selected) ?: return
+        if (nav != null) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Allow Location first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            chrome.forEach { it.visibility = View.GONE }
+            removeRouteLayers()
+            nav = NavSession(this, root, mv, r, d.point, Prefs.guideLang(this), Prefs.mapboxToken(this)) {
+                nav = null
+                chrome.forEach { it.visibility = View.VISIBLE }
+                panel.visibility = View.GONE
+                routes = emptyList()
+                destination = null
+                searchBox.setText("")
+                follow = true
+            }
+            nav?.start()
+        } catch (e: Throwable) {
+            NovaLog.error("NAV", "Could not start navigation", e)
+            nav = null
+            chrome.forEach { it.visibility = View.VISIBLE }
+            Toast.makeText(this, "Navigation could not start. See Issues & history.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val n = nav
+        if (n != null) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("End navigation?")
+                .setNegativeButton("No, continue", null)
+                .setPositiveButton("Yes, end") { _, _ -> n.end(false) }
+                .show()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        nav?.end(false)
     }
 
     private fun clearRoute() {

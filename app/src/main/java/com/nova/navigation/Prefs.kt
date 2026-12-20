@@ -44,6 +44,13 @@ object Prefs {
         sp(c).getString("guide_lang", null) ?: when (java.util.Locale.getDefault().language) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
     fun setGuideLang(c: Context, v: String) = sp(c).edit().putString("guide_lang", v).apply()
 
+    fun voiceOn(c: Context) = sp(c).getBoolean("voice_on", true)
+    fun setVoiceOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("voice_on", v).apply()
+    fun roundaboutOn(c: Context) = sp(c).getBoolean("roundabout_on", true)
+    fun setRoundaboutOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("roundabout_on", v).apply()
+    fun keepScreen(c: Context) = sp(c).getBoolean("keep_screen", true)
+    fun setKeepScreen(c: Context, v: Boolean) = sp(c).edit().putBoolean("keep_screen", v).apply()
+
     fun lastUpdateCheck(c: Context): Long = sp(c).getLong("update_check", 0L)
     fun setLastUpdateCheck(c: Context, t: Long) = sp(c).edit().putLong("update_check", t).apply()
     fun lastUpdateCheckText(c: Context): String {

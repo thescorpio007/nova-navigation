@@ -1,0 +1,80 @@
+package com.nova.navigation
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+/** Spoken guidance in English, Arabic or French. Voice data comes from the phone's own text-to-speech. */
+class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpeech.OnInitListener {
+    private val tts = TextToSpeech(ctx, this)
+    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var ready = false
+    var languageOk = false
+        private set
+    var enabled = true
+    private val queue = ArrayList<String>()
+    private var focus: AudioFocusRequest? = null
+
+    override fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) {
+            NovaLog.error("VOICE", "Text-to-speech engine did not start (status $status)")
+            return
+        }
+        val loc = when (lang) { "ar" -> Locale("ar"); "fr" -> Locale.FRENCH; else -> Locale.US }
+        val r = tts.setLanguage(loc)
+        languageOk = r >= TextToSpeech.LANG_AVAILABLE
+        if (!languageOk) NovaLog.warn("VOICE", "No voice installed for '$lang' (result $r). Install it in Android settings › Text-to-speech.")
+        tts.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
+        ready = true
+        queue.forEach { say(it) }
+        queue.clear()
+    }
+
+    fun speak(text: String) {
+        if (!enabled || text.isBlank()) return
+        if (!ready) { queue.add(text); return }
+        say(text)
+    }
+
+    private fun say(text: String) {
+        try {
+            if (focus == null) {
+                val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    ).build()
+                focus = f
+            }
+            am.requestAudioFocus(focus!!)
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova-${System.nanoTime()}")
+        } catch (e: Throwable) {
+            NovaLog.warn("VOICE", "Could not speak: ${e.message}")
+        }
+    }
+
+    fun shutdown() {
+        try { tts.stop(); tts.shutdown() } catch (_: Throwable) {}
+        try { focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Throwable) {}
+    }
+
+    companion object {
+        fun phrase(lang: String, key: String): String = when (key) {
+            "reroute" -> when (lang) { "ar" -> "إعادة حساب المسار"; "fr" -> "Recalcul de l'itinéraire"; else -> "Recalculating the route" }
+            "rerouted" -> when (lang) { "ar" -> "تم تحديث المسار"; "fr" -> "Itinéraire mis à jour"; else -> "Route updated" }
+            "arrive" -> when (lang) { "ar" -> "لقد وصلت إلى وجهتك"; "fr" -> "Vous êtes arrivé"; else -> "You have arrived" }
+            "test" -> when (lang) { "ar" -> "هذا اختبار للصوت"; "fr" -> "Ceci est un test de la voix"; else -> "This is a voice test" }
+            else -> ""
+        }
+    }
+}
