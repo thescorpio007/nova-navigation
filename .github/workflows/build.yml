@@ -36,10 +36,11 @@ jobs:
         run: |
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk"
+          (cd out && sha256sum "NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" > "NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256")
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 1)" \
-            --notes "Stage 1: map, your GPS position, Settings (Map provider, Mapbox token). Android phone."
+          gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 1 + connector + updates)" \
+            --notes "Stage 1: map, GPS position, Settings, issue log, Claude connector, self-update. Files in Download/NovaNavigation. Android phone."

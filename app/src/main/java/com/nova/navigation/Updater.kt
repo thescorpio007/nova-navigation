@@ -1,0 +1,101 @@
+package com.nova.navigation
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/** Self-update from GitHub Releases: check, download, verify SHA-256, one tap to install. */
+object Updater {
+    private const val LATEST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases/latest"
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .build()
+
+    class Info(val build: Int, val apkUrl: String, val shaUrl: String, val pageUrl: String)
+
+    fun currentBuild(c: Context): Int = (BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull()) ?: 0
+
+    /** Returns the newer release, or null when up to date or when the check failed. */
+    fun check(c: Context): Info? = try {
+        http.newCall(Request.Builder().url(LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+            Prefs.setLastUpdateCheck(c, System.currentTimeMillis())
+            if (!r.isSuccessful) {
+                NovaLog.warn("UPDATE", "Check: HTTP ${r.code}")
+                null
+            } else {
+                val j = JSONObject(r.body?.string() ?: "{}")
+                val tag = j.optString("tag_name")
+                val build = tag.removePrefix("build-").toIntOrNull() ?: 0
+                var apk = ""
+                var sha = ""
+                val assets = j.optJSONArray("assets")
+                if (assets != null) for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    val n = a.optString("name")
+                    if (n.endsWith(".apk")) apk = a.optString("browser_download_url")
+                    if (n.endsWith(".sha256")) sha = a.optString("browser_download_url")
+                }
+                if (build > currentBuild(c) && apk.isNotEmpty()) {
+                    NovaLog.info("UPDATE", "New build $build available")
+                    Info(build, apk, sha, j.optString("html_url"))
+                } else {
+                    NovaLog.info("UPDATE", "Up to date (build ${currentBuild(c)})")
+                    null
+                }
+            }
+        }
+    } catch (e: Throwable) {
+        NovaLog.warn("UPDATE", "Check failed: ${e.javaClass.simpleName} ${e.message}")
+        null
+    }
+
+    /** Downloads and verifies the APK. Returns the file or null (reason is logged). */
+    fun download(c: Context, info: Info): File? = try {
+        val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
+        val out = File(dir, "NovaNavigation-build-${info.build}.apk")
+        http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
+            if (!r.isSuccessful) throw RuntimeException("download HTTP ${r.code}")
+            r.body!!.byteStream().use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+        }
+        if (info.shaUrl.isNotEmpty()) {
+            val expected = http.newCall(Request.Builder().url(info.shaUrl).build()).execute().use {
+                (it.body?.string() ?: "").trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: ""
+            }
+            val actual = MessageDigest.getInstance("SHA-256").let { md ->
+                out.inputStream().use { s ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                }
+                md.digest().joinToString("") { "%02x".format(it) }
+            }
+            if (expected != actual) {
+                out.delete()
+                throw RuntimeException("checksum does not match - update refused")
+            }
+        } else {
+            NovaLog.warn("UPDATE", "No checksum file in the release; installing without verification")
+        }
+        // Keep a copy in the main Download folder, like the other Nova apps.
+        DownloadStore.write(c, "Updates", out.name, out.readBytes(), "application/vnd.android.package-archive")
+        out
+    } catch (e: Throwable) {
+        NovaLog.error("UPDATE", "Download failed", e)
+        null
+    }
+
+    fun install(c: Context, apk: File) {
+        val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", apk)
+        val i = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        c.startActivity(i)
+    }
+}

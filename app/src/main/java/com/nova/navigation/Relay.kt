@@ -1,0 +1,127 @@
+package com.nova.navigation
+
+import android.content.Context
+import android.os.Build
+import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Claude test connector, same design as Nova Glucose and Nova IPTV.
+ * Relay repo: thescorpio007/nova-test-relay, folder navigation/
+ *   navigation/<device>/status.md   written by the app (cleaned report, no personal data)
+ *   navigation/requests/<id>.json   written by Claude: {"tool":"report"|"errors"|"devices","args":{}}
+ *   navigation/responses/<id>.md    written by the app after the user pressed Accept
+ * Requests are only checked while the app is open. Nothing is answered without Accept.
+ */
+object Relay {
+    private const val REPO = "thescorpio007/nova-test-relay"
+    private const val API = "https://api.github.com/repos/$REPO/contents"
+    private val JSON = "application/json".toMediaType()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    class PendingRequest(val id: String, val sha: String, val tool: String)
+
+    fun device(): String = (Build.MODEL ?: "phone").replace(Regex("[^A-Za-z0-9_-]"), "-").lowercase()
+
+    private fun req(c: Context, url: String) = Request.Builder().url(url)
+        .header("Authorization", "Bearer ${Prefs.relayToken(c)}")
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "NovaNavigation")
+
+    /** Lists waiting requests. Returns an empty list on any problem (and logs it). */
+    fun pending(c: Context): List<PendingRequest> {
+        if (Prefs.relayToken(c).isEmpty()) return emptyList()
+        return try {
+            http.newCall(req(c, "$API/navigation/requests").get().build()).execute().use { r ->
+                if (r.code == 404) return emptyList()
+                if (!r.isSuccessful) {
+                    NovaLog.warn("RELAY", "List requests: HTTP ${r.code}")
+                    return emptyList()
+                }
+                val arr = JSONArray(r.body?.string() ?: "[]")
+                val out = ArrayList<PendingRequest>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val name = o.getString("name")
+                    if (!name.endsWith(".json")) continue
+                    val body = http.newCall(req(c, o.getString("url")).get().build()).execute().use { rr ->
+                        JSONObject(rr.body?.string() ?: "{}")
+                    }
+                    val text = String(Base64.decode(body.getString("content"), Base64.DEFAULT))
+                    val tool = try { JSONObject(text).optString("tool", "") } catch (_: Exception) { "" }
+                    val target = try { JSONObject(text).optString("device", "") } catch (_: Exception) { "" }
+                    if (target.isNotEmpty() && target != device()) continue
+                    out.add(PendingRequest(name.removeSuffix(".json"), o.getString("sha"), tool))
+                }
+                out
+            }
+        } catch (e: Throwable) {
+            NovaLog.warn("RELAY", "Check failed: ${e.javaClass.simpleName} ${e.message}")
+            emptyList()
+        }
+    }
+
+    /** Builds the answer for one of the only three commands that exist. */
+    fun answer(c: Context, tool: String): String = when (tool) {
+        "report" -> Report.status(c)
+        "errors" -> Report.errors()
+        "devices" -> "${device()} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} · build ${BuildInfo.label(c)}"
+        else -> "Refused: unknown command."
+    }
+
+    fun respond(c: Context, p: PendingRequest, accepted: Boolean) {
+        val ts = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+        val body = if (accepted) answer(c, p.tool) else "Declined by the user (No)."
+        val md = "# ${p.id} · ${p.tool} · answered $ts · Nova Navigation build ${BuildInfo.label(c)}\n\n$body\n"
+        if (put(c, "navigation/responses/${p.id}.md", md, "Answer ${p.id}")) {
+            delete(c, "navigation/requests/${p.id}.json", p.sha, "Done ${p.id}")
+        }
+    }
+
+    /** Hourly and on a problem: cleaned records for Claude to read. */
+    fun pushStatus(c: Context) {
+        if (Prefs.relayToken(c).isEmpty()) return
+        val d = device()
+        put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
+        put(c, "navigation/$d/record.log", Report.errors(300), "Log $d")
+    }
+
+    private fun put(c: Context, path: String, text: String, msg: String): Boolean = try {
+        // The file may already exist: GitHub needs its current sha to replace it.
+        val sha = http.newCall(req(c, "$API/$path").get().build()).execute().use { r ->
+            if (r.isSuccessful) JSONObject(r.body?.string() ?: "{}").optString("sha", "") else ""
+        }
+        val j = JSONObject()
+            .put("message", msg)
+            .put("content", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
+        if (sha.isNotEmpty()) j.put("sha", sha)
+        http.newCall(req(c, "$API/$path").put(j.toString().toRequestBody(JSON)).build()).execute().use { r ->
+            if (!r.isSuccessful) NovaLog.warn("RELAY", "Write $path: HTTP ${r.code}")
+            r.isSuccessful
+        }
+    } catch (e: Throwable) {
+        NovaLog.warn("RELAY", "Write $path failed: ${e.javaClass.simpleName} ${e.message}")
+        false
+    }
+
+    private fun delete(c: Context, path: String, sha: String, msg: String) {
+        try {
+            val j = JSONObject().put("message", msg).put("sha", sha)
+            http.newCall(req(c, "$API/$path").delete(j.toString().toRequestBody(JSON)).build()).execute().close()
+        } catch (e: Throwable) {
+            NovaLog.warn("RELAY", "Delete $path failed: ${e.message}")
+        }
+    }
+}

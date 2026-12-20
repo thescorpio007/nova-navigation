@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (buildNumber.toIntOrNull() ?: 0) + 1
-        versionName = "stage1-build-$buildNumber"
+        versionName = buildNumber
     }
 
     signingConfigs {
@@ -48,4 +48,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.mapbox.maps:android:11.10.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 }

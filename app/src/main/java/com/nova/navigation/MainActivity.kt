@@ -36,10 +36,82 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var polling = false
+    private var asking = false
+    private var lastStatusPush = 0L
+    private val answered = HashSet<String>()
+
+    private val pollTask = object : Runnable {
+        override fun run() {
+            if (!polling) return
+            pollRelay()
+            handler.postDelayed(this, 60_000)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = FrameLayout(this)
         setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        polling = true
+        handler.postDelayed(pollTask, 5_000)
+        // Daily update check
+        if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 24L * 3600 * 1000) {
+            UpdateFlow.run(this, manual = false)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        polling = false
+        handler.removeCallbacks(pollTask)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        kotlin.concurrent.thread { DownloadStore.exportAll(applicationContext) }
+    }
+
+    /** Claude connector: checked once a minute, only while the app is open. */
+    private fun pollRelay() {
+        if (Prefs.relayToken(this).isEmpty()) return
+        kotlin.concurrent.thread {
+            val now = System.currentTimeMillis()
+            if (now - lastStatusPush > 3600_000) {
+                lastStatusPush = now
+                Relay.pushStatus(applicationContext)
+            }
+            val next = Relay.pending(applicationContext).firstOrNull { it.id !in answered }
+            if (next != null) runOnUiThread { askAboutRequest(next) }
+        }
+    }
+
+    private fun askAboutRequest(p: Relay.PendingRequest) {
+        if (asking || isFinishing) return
+        asking = true
+        var decided = false
+        fun finish(ok: Boolean) {
+            if (decided) return
+            decided = true
+            asking = false
+            answered.add(p.id)
+            kotlin.concurrent.thread { Relay.respond(applicationContext, p, ok) }
+        }
+        val dlg = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Claude test request")
+            .setMessage("Claude asks for: ${p.tool}\n\nNothing personal is sent (no tokens, positions or trips).")
+            .setCancelable(false)
+            .setPositiveButton("Accept") { _, _ -> finish(true) }
+            .setNegativeButton("No") { _, _ -> finish(false) }
+            .create()
+        dlg.show()
+        // No answer = No, after 2 minutes.
+        handler.postDelayed({ if (!decided) { dlg.dismiss(); finish(false) } }, 120_000)
     }
 
     override fun onStart() {

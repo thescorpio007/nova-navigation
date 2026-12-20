@@ -1,6 +1,11 @@
 package com.nova.navigation
 
 import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Settings stored on the phone only. Keys are never part of the code or the repo. */
 object Prefs {
@@ -11,9 +16,34 @@ object Prefs {
 
     private fun sp(c: Context) = c.getSharedPreferences("nova_nav", Context.MODE_PRIVATE)
 
+    /** Secrets (connector token) are kept encrypted with the Android Keystore. */
+    private fun secure(c: Context) = try {
+        val key = MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            c, "nova_secure", key,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (e: Throwable) {
+        NovaLog.error("PREFS", "Encrypted storage unavailable", e)
+        null
+    }
+
     fun provider(c: Context): String = sp(c).getString("provider", MAPBOX) ?: MAPBOX
     fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
 
     fun mapboxToken(c: Context): String = sp(c).getString("mapbox_token", "") ?: ""
     fun setMapboxToken(c: Context, v: String) = sp(c).edit().putString("mapbox_token", v.trim()).apply()
+
+    fun relayToken(c: Context): String = secure(c)?.getString("relay_token", "") ?: ""
+    fun setRelayToken(c: Context, v: String) {
+        secure(c)?.edit()?.putString("relay_token", v.trim())?.apply()
+    }
+
+    fun lastUpdateCheck(c: Context): Long = sp(c).getLong("update_check", 0L)
+    fun setLastUpdateCheck(c: Context, t: Long) = sp(c).edit().putLong("update_check", t).apply()
+    fun lastUpdateCheckText(c: Context): String {
+        val t = lastUpdateCheck(c)
+        return if (t == 0L) "never" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(t))
+    }
 }

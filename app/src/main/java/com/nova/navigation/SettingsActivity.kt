@@ -46,6 +46,15 @@ class SettingsActivity : AppCompatActivity() {
         }
         col.addView(token)
 
+        col.addView(label("Claude connector token (GitHub, relay repo only)"))
+        val relay = EditText(this).apply {
+            setText(Prefs.relayToken(this@SettingsActivity))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "github_pat_…"
+            isSingleLine = true
+        }
+        col.addView(relay)
+
         val save = Button(this).apply {
             text = "Save"
             setOnClickListener {
@@ -56,11 +65,19 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 Prefs.setProvider(context, chosen)
                 Prefs.setMapboxToken(context, token.text.toString())
+                Prefs.setRelayToken(context, relay.text.toString())
+                NovaLog.info("SETTINGS", "Saved (provider $chosen)")
                 Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
         col.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val upd = Button(this).apply {
+            text = "Check for updates"
+            setOnClickListener { UpdateFlow.run(this@SettingsActivity, manual = true) }
+        }
+        col.addView(upd, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val log = Button(this).apply {
             text = "Issues & history"

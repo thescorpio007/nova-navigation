@@ -8,5 +8,5 @@ object BuildInfo {
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?"
     } catch (_: Exception) { "?" }
 
-    fun footer(c: Context): String = "A.HAMROUNI · ${label(c)}"
+    fun footer(c: Context): String = "A.HAMROUNI · build ${label(c)}"
 }
