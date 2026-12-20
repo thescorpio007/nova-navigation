@@ -62,6 +62,19 @@ class SettingsActivity : AppCompatActivity() {
         }
         col.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        val log = Button(this).apply {
+            text = "Issues & history"
+            setOnClickListener { startActivity(android.content.Intent(context, LogActivity::class.java)) }
+        }
+        col.addView(log, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        col.addView(TextView(this).apply {
+            text = BuildInfo.footer(context)
+            textSize = 12f
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 48, 0, 0)
+        })
+
         setContentView(col)
     }
 

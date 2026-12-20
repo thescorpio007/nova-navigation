@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
+        android:name=".NovaApp"
         android:allowBackup="false"
         android:label="Nova Navigation"
         android:supportsRtl="true"
@@ -21,6 +22,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".LogActivity"
+            android:exported="false"
+            android:label="Issues &amp; history" />
 
         <activity
             android:name=".SettingsActivity"

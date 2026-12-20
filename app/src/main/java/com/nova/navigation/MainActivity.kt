@@ -14,6 +14,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
+import com.mapbox.maps.MapLoadingErrorCallback
 import com.mapbox.maps.MapView
 import com.mapbox.maps.MapboxOptions
 import com.mapbox.maps.Style
@@ -47,8 +48,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildScreen() {
+        try {
+            buildScreenInner()
+        } catch (e: Throwable) {
+            // The app must survive any map problem: log it, show a plain message, offer a retry.
+            NovaLog.error("MAP", "Could not build the map screen", e)
+            root.removeAllViews()
+            mapView = null
+            message("The map could not start.\nThe problem was recorded in Settings › Issues & history.\n\nTap to retry.")
+            root.setOnClickListener { root.setOnClickListener(null); buildScreen() }
+            addSettingsButton()
+        }
+    }
+
+    private fun buildScreenInner() {
         root.removeAllViews()
         mapView = null
+
+        NovaLog.takeLastCrash()?.let {
+            NovaLog.warn("RECOVERED", "The app closed unexpectedly last time: $it")
+            android.widget.Toast.makeText(this, "Nova recovered from an unexpected close. See Issues & history.", android.widget.Toast.LENGTH_LONG).show()
+        }
 
         val token = Prefs.mapboxToken(this)
         if (Prefs.provider(this) != Prefs.MAPBOX) {
@@ -60,7 +80,12 @@ class MainActivity : AppCompatActivity() {
             val mv = MapView(this)
             mapView = mv
             root.addView(mv, FrameLayout.LayoutParams(-1, -1))
-            mv.mapboxMap.loadStyle(Style.MAPBOX_STREETS)
+            mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
+                NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
+            })
+            mv.mapboxMap.loadStyle(Style.MAPBOX_STREETS) {
+                NovaLog.info("MAP", "Style loaded")
+            }
             askLocation()
         }
         addSettingsButton()
