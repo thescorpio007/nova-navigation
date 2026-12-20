@@ -242,6 +242,50 @@ class Overview(private val m: MainActivity) {
         }
     }
 
+    /** "Recent simulations": the last 30 drives, one tap puts that start and end back. */
+    private fun addSimHistory() {
+        val l = SimHistory.list(m)
+        if (l.isEmpty()) return
+        bottom.addView(Ui.header(m, pal, "Recent simulations (last ${SimHistory.MAX}; hold to pin or remove)"))
+        val box = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+        val df = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault())
+        l.forEach { e ->
+            val r = LinearLayout(m).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setOnClickListener {
+                    m.fromPlace = e.from()
+                    m.destination = e.to()
+                    m.afterEndsChanged()
+                }
+                setOnLongClickListener {
+                    androidx.appcompat.app.AlertDialog.Builder(m)
+                        .setTitle("${e.fromName} → ${e.toName}")
+                        .setItems(arrayOf(if (e.pinned) "Unpin" else "Pin (keep it always)", "Remove")) { _, w ->
+                            if (w == 0) SimHistory.togglePin(m, e) else SimHistory.remove(m, e)
+                            renderBottom()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                    true
+                }
+            }
+            r.addView(TextView(m).apply {
+                text = (if (e.pinned) "📌 " else "🎬 ") + e.fromName + "  →  " + e.toName
+                textSize = 16f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            r.addView(TextView(m).apply {
+                text = df.format(java.util.Date(e.ts)) + (if (e.runs > 1) "  ·  ${e.runs} runs" else "")
+                textSize = 13f; setTextColor(pal.sub)
+            })
+            box.addView(r)
+        }
+        val sc = android.widget.ScrollView(m)
+        sc.addView(box)
+        bottom.addView(sc, LinearLayout.LayoutParams(-1, (m.resources.displayMetrics.heightPixels * 0.38).toInt()))
+    }
+
     private fun renderBottom() {
         bottom.removeAllViews()
         bottom.addView(View(m).apply { background = Ui.round(pal.line, dp(3).toFloat()) },
@@ -256,7 +300,7 @@ class Overview(private val m: MainActivity) {
                 setTextColor(pal.sub)
                 setPadding(dp(8), dp(12), dp(8), dp(12))
             })
-            if (m.simMode && m.routes.isEmpty() && m.overviewMessage == null) return
+            if (m.simMode && m.routes.isEmpty() && m.overviewMessage == null) { addSimHistory(); return }
             if (m.overviewMessage != null && !m.overviewLoading) {
                 bottom.addView(TextView(m).apply {
                     text = "✕ Close"

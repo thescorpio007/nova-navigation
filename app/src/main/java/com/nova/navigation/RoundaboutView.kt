@@ -44,8 +44,19 @@ class RoundaboutView(ctx: Context) : View(ctx) {
     private var ringM = 22.0
     private var numApprox = false
 
-    fun show(step: Routing.Step) {
-        computeArms(step)
+    /** What was drawn, for the test log. */
+    val chosenAngleDeg: Int get() = Math.round(arms.firstOrNull { it.chosen }?.angle ?: 0.0).toInt()
+    val realAngles: Boolean get() = !approx
+    val ringMetres: Int get() = Math.round(ringM).toInt()
+    val armCount: Int get() = arms.size
+    val numbersApproximate: Boolean get() = numApprox
+
+    /**
+     * [entryBearing] and [exitBearing] come from the route line itself (a short stretch before and after the
+     * roundabout). They make your exit exact whatever the provider sends.
+     */
+    fun show(step: Routing.Step, entryBearing: Double? = null, exitBearing: Double? = null) {
+        computeArms(step, entryBearing, exitBearing)
         title = if (step.exit < 1) "Roundabout" else "Take exit ${step.exit}"
         invalidate()
     }
@@ -94,10 +105,12 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         return if (r in 4.0..90.0) r else null
     }
 
-    private fun computeArms(step: Routing.Step) {
-        val before = step.bearingBefore.toDouble()
+    private fun computeArms(step: Routing.Step, entryBearing: Double?, exitBearing: Double?) {
+        val before = entryBearing ?: step.bearingBefore.toDouble()
         val n = max1(step.exit)
-        val chosenAngle = rel(step.bearingAfter.toDouble(), before)
+        val lastX = step.intersections.lastOrNull()
+        val provExit = if (lastX != null && lastX.outIdx in lastX.bearings.indices) lastX.bearings[lastX.outIdx].toDouble() else step.bearingAfter.toDouble()
+        val chosenAngle = rel(exitBearing ?: provExit, before)
         val found = ArrayList<Double>()
         val inter = step.intersections
         for (k in 1 until inter.size - 1) {
@@ -118,10 +131,7 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             if (found.size != n - 1) numApprox = true
             out.add(Arm(chosenAngle, num, true))
         } else {
-            // No road angles from the provider: spread the earlier exits evenly (counter-clockwise from the entry).
-            val phi = ((180.0 - chosenAngle) + 360.0) % 360.0
-            val total = if (phi < 1.0) 360.0 else phi
-            for (e in 1 until n) out.add(Arm(180.0 - total * e / n, e, false))
+            // No road angles for the other exits: draw only your own exit, at its true angle.
             out.add(Arm(chosenAngle, n, true))
             approx = true
         }
@@ -148,7 +158,7 @@ class RoundaboutView(ctx: Context) : View(ctx) {
 
         if (!compact) {
             c.drawText(title, 16f, 44f, head)
-            if (approx) c.drawText("exit angles approximate", 16f, 80f, small)
+            if (approx) c.drawText("other exits not available", 16f, 80f, small)
             else if (numApprox) c.drawText("exit numbers approximate", 16f, 80f, small)
         }
 

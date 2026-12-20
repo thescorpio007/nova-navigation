@@ -179,6 +179,16 @@ class SettingsActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ pages
 
+    /** Confirmation with Cancel as the default (the safe button). */
+    private fun confirmClear(title: String, onYes: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("This cannot be undone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Yes, clear") { _, _ -> onYes() }
+            .show()
+    }
+
     private fun choose(title: String, items: List<String>, current: Int, onPick: (Int) -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(title)
@@ -410,7 +420,24 @@ class SettingsActivity : AppCompatActivity() {
                     Ui.row(ctx, p, "🕘", "#3DBE6E", "13.2", "Open trips & reports", "$count saved") {
                         startActivity(Intent(ctx, TripsActivity::class.java))
                     },
-                    Ui.switchRow(ctx, p, "🎬", "#FF8A00", "13.3", "Count simulated drives in the totals", Prefs.simInTotals(ctx)) { Prefs.setSimInTotals(ctx, it) }
+                    Ui.switchRow(ctx, p, "🎬", "#FF8A00", "13.3", "Count simulated drives in the totals", Prefs.simInTotals(ctx)) { Prefs.setSimInTotals(ctx, it) },
+                    Ui.row(ctx, p, "🧹", "#3DBE6E", "13.4", "Clear destination history", "${Recents.entries(ctx).size} saved (last ${Recents.MAX} plus pinned)") {
+                        confirmClear("Clear the destination history?") { Recents.clear(ctx); Toast.makeText(ctx, "Cleared.", Toast.LENGTH_SHORT).show() }
+                    },
+                    Ui.row(ctx, p, "🧹", "#FF8A00", "13.5", "Clear simulation history", "${SimHistory.list(ctx).size} saved (last ${SimHistory.MAX} plus pinned)") {
+                        confirmClear("Clear the simulation history?") { SimHistory.clear(ctx); Toast.makeText(ctx, "Cleared.", Toast.LENGTH_SHORT).show() }
+                    },
+                    Ui.row(ctx, p, "📤", "#7E57C2", "13.6", "Share the roundabout test log", "${RoundLog.list(ctx).size} roundabouts recorded") {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Nova Navigation roundabout test log")
+                            putExtra(Intent.EXTRA_TEXT, RoundLog.text(ctx))
+                        }
+                        startActivity(Intent.createChooser(send, "Share the test log"))
+                    },
+                    Ui.row(ctx, p, "🧹", "#7E57C2", "13.7", "Clear the roundabout test log", "") {
+                        confirmClear("Clear the roundabout test log?") { RoundLog.clear(ctx); Toast.makeText(ctx, "Cleared.", Toast.LENGTH_SHORT).show() }
+                    }
                 ))
                 val saved = Saved.list(ctx).size
                 addNote("Saved places: $saved. On the main screen tap Home or Work to go there, or to set it the first time; hold to change it. ＋ New saves any place with your own name; hold a saved place in the list to rename it or make it Home or Work. Trips are kept on this phone only (up to 500). Simulated drives are always listed with 🎬.")

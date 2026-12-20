@@ -19,6 +19,8 @@ import kotlin.math.sin
 class ArrowView(c: Context) : View(c) {
     var type = ""
     var modifier = ""
+    /** Roundabout icon: the exact exit angle in degrees from straight ahead (+ right); null = from the modifier. */
+    var exitAngle: Float? = null
     var color = 0xFFFFFFFF.toInt()
         set(v) { field = v; invalidate() }
 
@@ -143,7 +145,7 @@ class ArrowView(c: Context) : View(c) {
         val k = s * 0.17f
         cv.drawCircle(cx, oy, r, line)
         cv.drawLine(cx, s * 0.94f, cx, oy + r, line)
-        val ang = angle(modifier) * 0.6f
+        val ang = exitAngle ?: (angle(modifier) * 0.6f)
         val rad = Math.toRadians(ang.toDouble())
         val ex = cx + (r * 2.1f) * sin(rad).toFloat()
         val ey = oy - (r * 2.1f) * cos(rad).toFloat()

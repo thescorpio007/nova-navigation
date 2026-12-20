@@ -41,7 +41,11 @@ object Providers {
 
     fun search(c: Context, q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
         var fail: Routing.Failure? = null
-        val ord = order(c)
+        var empty: Pair<List<Routing.Place>?, Routing.Failure?>? = null
+        val base = order(c)
+        // Names of places (clinics, hospitals, buildings, shops) go to Google first when there is a key; addresses
+        // (anything with a number) keep the chosen order.
+        val ord = if (Prefs.GOOGLE in base && !q.any { it.isDigit() }) listOf(Prefs.GOOGLE) + base.filter { it != Prefs.GOOGLE } else base
         for ((i, p) in ord.withIndex()) {
             val r = try {
                 when (p) {
@@ -54,13 +58,20 @@ object Providers {
                 NovaLog.error("SEARCH", "${name(p)} search crashed", e)
                 null to Routing.Failure("${name(p)} search failed.")
             }
-            if (r.first != null) {
-                if (i > 0) note = "${name(ord[0])} failed, used ${name(p)}"
+            if (!r.first.isNullOrEmpty()) {
+                if (i > 0) note = "${name(ord[0])} found nothing, used ${name(p)}"
                 return r
+            }
+            if (r.first != null) {
+                // an empty answer is not an error, but the next provider may know the place
+                empty = r
+                NovaLog.info("SEARCH", "${name(p)} found nothing for the query")
+                continue
             }
             fail = r.second
             NovaLog.warn("SEARCH", "${name(p)} failed: ${fail?.message}")
         }
+        empty?.let { return it }
         return null to (fail ?: Routing.Failure("Search is not available now."))
     }
 

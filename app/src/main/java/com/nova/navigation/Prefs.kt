@@ -67,6 +67,8 @@ object Prefs {
     fun setAllowUnpaved(c: Context, v: Boolean) = sp(c).edit().putBoolean("allow_unpaved", v).apply()
     fun recentsJson(c: Context): String = sp(c).getString("recents", "[]") ?: "[]"
     fun setRecentsJson(c: Context, v: String) = sp(c).edit().putString("recents", v).apply()
+    fun simHistoryJson(c: Context): String = sp(c).getString("sim_history", "[]") ?: "[]"
+    fun setSimHistoryJson(c: Context, v: String) = sp(c).edit().putString("sim_history", v).apply()
     fun lastLoc(c: Context): Pair<Double, Double>? {
         val a = sp(c).getString("last_lat", null)?.toDoubleOrNull() ?: return null
         val b = sp(c).getString("last_lon", null)?.toDoubleOrNull() ?: return null

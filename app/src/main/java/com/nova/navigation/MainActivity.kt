@@ -470,32 +470,21 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- recent places
 
-    internal fun recents(): List<Routing.Place> {
-        val out = ArrayList<Routing.Place>()
-        try {
-            val a = JSONArray(Prefs.recentsJson(this))
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                out.add(Routing.Place(o.getString("n"), o.optString("d", ""), Point.fromLngLat(o.getDouble("x"), o.getDouble("y"))))
-            }
-        } catch (e: Throwable) {
-            NovaLog.warn("SEARCH", "Could not read recent places: ${e.message}")
-        }
-        return out
-    }
+    internal fun recents(): List<Routing.Place> = Recents.list(this)
 
-    internal fun addRecent(p: Routing.Place) {
-        try {
-            val list = recents().filter { it.name != p.name || it.detail != p.detail }.toMutableList()
-            list.add(0, p)
-            val a = JSONArray()
-            list.take(8).forEach {
-                a.put(JSONObject().put("n", it.name).put("d", it.detail).put("x", it.point.longitude()).put("y", it.point.latitude()))
+    internal fun addRecent(p: Routing.Place) = Recents.add(this, p)
+
+    /** Hold a place in the history: pin it, or remove it. */
+    private fun historyMenu(p: Routing.Place) {
+        val pinned = Recents.isPinned(this, p)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(p.name)
+            .setItems(arrayOf(if (pinned) "Unpin" else "Pin (keep it always)", "Remove from history")) { _, w ->
+                if (w == 0) Recents.togglePin(this, p) else Recents.remove(this, p)
+                showRecents()
             }
-            Prefs.setRecentsJson(this, a.toString())
-        } catch (e: Throwable) {
-            NovaLog.warn("SEARCH", "Could not save recent place: ${e.message}")
-        }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun placeRow(p: Routing.Place, icon: String) = LinearLayout(this).apply {
@@ -527,9 +516,18 @@ class MainActivity : AppCompatActivity() {
                 })
             }
         }
+        val usual = Recents.usual(this)
+        if (usual.isNotEmpty()) {
+            resultsBox.addView(Ui.header(this, pal, "Usual for this time"))
+            usual.forEach { resultsBox.addView(placeRow(it, "🔁")) }
+        }
         if (r.isNotEmpty()) {
-            resultsBox.addView(Ui.header(this, pal, "Recent"))
-            r.forEach { resultsBox.addView(placeRow(it, "🕘")) }
+            resultsBox.addView(Ui.header(this, pal, "Recent (last ${Recents.MAX}; hold to pin or remove)"))
+            r.forEach { p ->
+                resultsBox.addView(placeRow(p, if (Recents.isPinned(this, p)) "📌" else "🕘").apply {
+                    setOnLongClickListener { historyMenu(p); true }
+                })
+            }
         }
     }
 
@@ -827,6 +825,10 @@ class MainActivity : AppCompatActivity() {
             overview.hide()
             chrome.forEach { it.visibility = View.GONE }
             removeRouteLayers()
+            if (simMode) {
+                val fp = fromPlace ?: lastPoint?.let { Routing.Place("My location", "", it) }
+                if (fp != null) SimHistory.add(this, fp, d)
+            }
             nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.guideLang(this), Prefs.mapboxToken(this), simMode) {
                 nav = null
                 chrome.forEach { it.visibility = View.VISIBLE }

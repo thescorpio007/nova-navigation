@@ -1090,24 +1090,72 @@ class NavSession(
         return st
     }
 
+    private fun relDeg(b: Double, before: Double): Double {
+        var d = (b - before) % 360.0
+        if (d > 180) d -= 360.0
+        if (d <= -180) d += 360.0
+        return d
+    }
+
+    /**
+     * Direction of the route line just before the roundabout (entry) and just after it (exit), read from the route
+     * geometry, so your exit is exact whatever the provider sends. [entryIdx] is the step that ends at the entry.
+     */
+    private fun roundBearings(entryIdx: Int): Pair<Double, Double>? = try {
+        val entryAt = if (entryIdx < 0) 0.0 else engine.stepEndAlong(entryIdx)
+        val exitAt = engine.stepEndAlong(entryIdx + 1)
+        if (exitAt - entryAt < 3.0) null
+        else NavEngine.bearing(engine.pointAt(max(0.0, entryAt - 30.0)), engine.pointAt(entryAt + 1.0)) to
+            NavEngine.bearing(engine.pointAt(max(0.0, exitAt - 1.0)), engine.pointAt(min(engine.totalM, exitAt + 30.0)))
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun roundExitAngle(entryIdx: Int): Float? = roundBearings(entryIdx)?.let { relDeg(it.second, it.first).toFloat() }
+
+    private val roundLogged = HashSet<Int>()
+
+    /** One test-log line per roundabout, written once the road data (or the lack of it) has settled. */
+    private fun logRound(st: Routing.Step, real: Routing.Step, entryIdx: Int) {
+        if (!roundLogged.add(entryIdx)) return
+        val ready = real.intersections.size >= 2 || token.isEmpty() || entryIdx < 0 || geoCache.containsKey(entryIdx + 1)
+        if (!ready) { roundLogged.remove(entryIdx); return }
+        try {
+            val source = when {
+                st.intersections.size >= 2 -> "road angles from the route data"
+                real !== st -> "road angles from a Mapbox lookup"
+                else -> "your exit only (from the route line)"
+            }
+            val at = engine.pointAt(if (entryIdx < 0) 0.0 else engine.stepEndAlong(entryIdx))
+            RoundLog.add(act, RoundLog.Rec(
+                System.currentTimeMillis(), sim, fromName, destName, at.latitude(), at.longitude(),
+                st.exit, roundabout.chosenAngleDeg, source, roundabout.ringMetres, roundabout.armCount, roundabout.numbersApproximate
+            ))
+        } catch (e: Throwable) {
+            NovaLog.warn("ROUNDABOUT", "Test log failed: ${e.message}")
+        }
+    }
+
     private fun showBigRoundabout() {
         if (bigRound != null) { dismissBigRoundabout(); return }
         val steps = engine.route.steps
         val idx = engine.stepIndex()
         val cur = steps.getOrNull(idx)
         val next = steps.getOrNull(idx + 1)
+        val entryIdx = if (cur != null && cur.isRoundabout) idx - 1 else idx
         val st = when {
             cur != null && cur.isRoundabout -> roundGeometry(cur, idx - 1)
             next != null && next.isRoundabout -> roundGeometry(next, idx)
             else -> return
         }
+        val rb = roundBearings(entryIdx)
         val box = FrameLayout(act).apply {
             setBackgroundColor(Color.parseColor("#CC000000"))
             elevation = dp(60).toFloat()
             isClickable = true
             setOnClickListener { dismissBigRoundabout() }
         }
-        val v = RoundaboutView(act).apply { style(Color.WHITE, Color.parseColor("#8A8F96"), pal.accent); show(st) }
+        val v = RoundaboutView(act).apply { style(Color.WHITE, Color.parseColor("#8A8F96"), pal.accent); show(st, rb?.first, rb?.second) }
         val size = min(act.resources.displayMetrics.widthPixels - dp(24), (act.resources.displayMetrics.heightPixels * 0.7).toInt())
         box.addView(v, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         box.addView(TextView(act).apply {
@@ -1230,6 +1278,7 @@ class NavSession(
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
             bannerText.maxLines = 1
+            arrowView.exitAngle = if (steps.getOrNull(idx + 1)?.isRoundabout == true) roundExitAngle(idx) else null
             arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
             val ref = (steps.getOrNull(idx + 1)?.ref ?: cur?.ref).orEmpty()
@@ -1270,11 +1319,14 @@ class NavSession(
             else -> null
         }
         if (show != null && !offRoute) {
-            val real = roundGeometry(show, if (show === cur) idx - 1 else idx)
-            roundabout.show(real)
+            val entryIdx = if (show === cur) idx - 1 else idx
+            val real = roundGeometry(show, entryIdx)
+            val rb = roundBearings(entryIdx)
+            roundabout.show(real, rb?.first, rb?.second)
             roundabout.visibility = View.VISIBLE
             arrowView.visibility = View.INVISIBLE
-            bigRoundView?.show(real)
+            bigRoundView?.show(real, rb?.first, rb?.second)
+            logRound(show, real, entryIdx)
         } else {
             roundabout.visibility = View.GONE
             dismissBigRoundabout()
@@ -1285,8 +1337,11 @@ class NavSession(
         val afterB = after?.banners?.firstOrNull()
         if (!offRoute && after != null && afterB != null && after.type != "arrive" && remain <= 400.0 && after.distance <= 600.0
             && steps.getOrNull(idx + 2) != null && afterB.type.isNotEmpty()) {
-            thenArrow.set(afterB.type, afterB.modifier)
-            thenText.text = Units.distanceShort(after.distance)
+            val thenRound = steps.getOrNull(idx + 2)?.isRoundabout == true
+            thenArrow.exitAngle = if (thenRound) roundExitAngle(idx + 1) else null
+            thenArrow.set(if (thenRound) "roundabout" else afterB.type, afterB.modifier)
+            val thenExit = steps.getOrNull(idx + 2)?.exit ?: 0
+            thenText.text = Units.distanceShort(after.distance) + (if (thenRound && thenExit > 0) "  ·  exit $thenExit" else "")
             thenRow.visibility = View.VISIBLE
         } else if (!offRoute) {
             thenRow.visibility = View.GONE
