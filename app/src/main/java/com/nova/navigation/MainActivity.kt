@@ -149,6 +149,35 @@ class MainActivity : NovaActivity() {
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 24L * 3600 * 1000) {
             UpdateFlow.run(this, manual = false)
         }
+        offlineUpdateCard()
+    }
+
+    /** Once a day at most: a country map older than 30 days can be refreshed (Later is the default). */
+    private fun offlineUpdateCard() {
+        try {
+            val day = System.currentTimeMillis() / 86_400_000L
+            if (nav != null || Prefs.offlineAskedDay(this) == day) return
+            val m = OfflineMaps.dueForUpdate(this) ?: return
+            Prefs.setOfflineAskedDay(this, day)
+            TBuilder(this).setTitle("Update the map of ${m.name}?")
+                .setMessage("This map is older than 30 days. Only map pieces that expired are fetched again. It may use your mobile data.")
+                .setNegativeButton("Later", null)
+                .setPositiveButton("Update") { _, _ ->
+                    var handle: com.mapbox.common.Cancelable? = null
+                    var cancelled = false
+                    val dlg = TBuilder(this).setTitle("Updating ${m.name}").setMessage("0 %").setCancelable(false)
+                        .setNegativeButton("Cancel download") { _, _ -> cancelled = true; try { handle?.cancel() } catch (_: Throwable) {} }.show()
+                    OfflineMaps.update(this, m, { pc -> runOnUiThread { dlg.setMessage("$pc %") } }, { h -> handle = h; h }) { err ->
+                        runOnUiThread {
+                            if (cancelled) return@runOnUiThread
+                            dlg.dismiss()
+                            T.toast(this, err ?: "Area saved for offline use ✔", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.show()
+        } catch (e: Throwable) {
+            NovaLog.warn("OFFLINE", "Update card failed: ${e.message}")
+        }
     }
 
     override fun onPause() {

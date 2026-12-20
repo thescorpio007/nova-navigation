@@ -1,0 +1,41 @@
+Data and tools	البيانات والأدوات	Données et outils
+Download a country	تنزيل دولة	Télécharger un pays
+Search a country, choose the detail, confirm	ابحث عن دولة، اختر مستوى التفصيل، ثم أكّد	Cherchez un pays, choisissez le détail, confirmez
+Countries and route areas	الدول ومناطق المسار	Pays et zones d'itinéraire
+Update or delete what you downloaded	حدّث أو احذف ما نزّلته	Mettez à jour ou supprimez ce que vous avez téléchargé
+Route update width	عرض منطقة تحديث المسار	Largeur de mise à jour de l'itinéraire
+{} km each side of the route	{} كم على كل جانب من المسار	{} km de chaque côté de l'itinéraire
+{} km each side	{} كم على كل جانب	{} km de chaque côté
+Country (for example Oman, UAE, Tunisia, Saudi)	الدولة (مثلاً عُمان، الإمارات، تونس، السعودية)	Pays (par exemple Oman, Émirats, Tunisie, Arabie saoudite)
+Search	بحث	Rechercher
+Reading the border	جارٍ قراءة الحدود	Lecture de la frontière
+Searching…	جارٍ البحث…	Recherche…
+No country found.	لم يُعثر على دولة.	Aucun pays trouvé.
+Choose the country	اختر الدولة	Choisissez le pays
+Detail for {}	مستوى التفصيل لـ {}	Détail pour {}
+Roads only (zoom 12)  ·  about {}	الطرق فقط (تقريب 12)  ·  حوالي {}	Routes uniquement (zoom 12)  ·  environ {}
+Streets (zoom 14)  ·  about {}	الشوارع (تقريب 14)  ·  حوالي {}	Rues (zoom 14)  ·  environ {}
+Not enough space	المساحة غير كافية	Espace insuffisant
+{} needs about {} but the phone has {} free.	تحتاج {} إلى حوالي {} لكن المتاح على الهاتف {}.	{} nécessite environ {} mais le téléphone dispose de {} libres.
+Download {}?	تنزيل {}؟	Télécharger {} ?
+Detail: {}\nEstimated size: {} (a guess)\nFree space: {}\nUse Wi-Fi if you can.	التفصيل: {}\nالحجم المقدّر: {} (تخمين)\nالمساحة الفارغة: {}\nاستخدم الواي فاي إن أمكن.	Détail : {}\nTaille estimée : {} (une estimation)\nEspace libre : {}\nUtilisez le Wi-Fi si possible.
+roads only	الطرق فقط	routes uniquement
+streets	الشوارع	rues
+roads	الطرق	routes
+route	مسار	itinéraire
+Download	تنزيل	Télécharger
+Cancel download	إلغاء التنزيل	Annuler le téléchargement
+Download cancelled.	تم إلغاء التنزيل.	Téléchargement annulé.
+The border could not be read.	تعذّرت قراءة الحدود.	La frontière n'a pas pu être lue.
+Update	تحديث	Mettre à jour
+Updating {}	جارٍ تحديث {}	Mise à jour de {}
+The map is removed from this phone. This cannot be undone.	تُزال الخريطة من هذا الهاتف. لا يمكن التراجع عن هذا.	La carte est supprimée de ce téléphone. Cette action est irréversible.
+Update the map of {}?	تحديث خريطة {}؟	Mettre à jour la carte de {} ?
+This map is older than 30 days. Only map pieces that expired are fetched again. It may use your mobile data.	هذه الخريطة أقدم من 30 يوماً. تُجلب مجدداً قطع الخريطة المنتهية فقط. قد يستهلك هذا بيانات الجوال.	Cette carte a plus de 30 jours. Seules les parties de carte expirées sont téléchargées de nouveau. Cela peut utiliser vos données mobiles.
+The offline map along your route is out of date. Update the route area ({} km each side)? It may use mobile data.	الخريطة دون اتصال على طول مسارك قديمة. هل تريد تحديث منطقة المسار ({} كم على كل جانب)؟ قد يستهلك ذلك بيانات الجوال.	La carte hors ligne le long de votre itinéraire est périmée. Mettre à jour la zone de l'itinéraire ({} km de chaque côté) ? Cela peut utiliser les données mobiles.
+Updating the map along your route…	جارٍ تحديث الخريطة على طول مسارك…	Mise à jour de la carte le long de votre itinéraire…
+Route area updated ✔	تم تحديث منطقة المسار ✔	Zone d'itinéraire mise à jour ✔
+Route to {}	مسار إلى {}	Itinéraire vers {}
+Add the Mapbox token first (Settings 7).	أضف رمز Mapbox أولاً (الإعدادات 7).	Ajoutez d'abord le jeton Mapbox (Réglages 7).
+The border could not be read.	تعذّرت قراءة الحدود.	La frontière n'a pas pu être lue.
+Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 15.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 15.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (15.6).	تنزّل صور الخريطة (الشوارع والنمط الليلي حتى تقريب قريب للشوارع) لتظهر الخريطة حتى دون إشارة. استخدم الواي فاي: منطقة 25 كم تبلغ عادةً عشرات الميغابايت. تحتاج المسارات والبحث والحركة واسأل الذكاء الاصطناعي إلى الإنترنت. قد تحذف Mapbox المناطق القديمة عندما تقلّ مساحة الهاتف. 15.4 ينزّل دولة كاملة ضمن حدودها الحقيقية؛ والحجم المعروض قبل التأكيد تقدير فقط. 15.5 يحدّث دولة (تُجلب مجدداً قطع الخريطة المنتهية فقط). أثناء الملاحة تُستخدم البيانات المباشرة أولاً دائماً؛ وإذا تغيّرت الخريطة على طول مسارك منذ تنزيلك يعرض نوفا تحديث شريط حول المسار (15.6).	Télécharge les images de la carte (rues et style nuit, jusqu'à un zoom rapproché) pour que la carte s'affiche sans réseau. Utilisez le Wi-Fi : une zone de 25 km représente souvent des dizaines de Mo. Itinéraires, recherche, trafic et Demander à l'IA ont toujours besoin d'Internet. Mapbox peut supprimer d'anciennes zones quand le téléphone manque d'espace. 15.4 télécharge un pays entier dans sa frontière réelle ; la taille affichée avant confirmation n'est qu'une estimation. 15.5 met à jour un pays (seules les parties de carte expirées sont retéléchargées). Pendant la navigation, les données en direct passent toujours en premier ; si la carte le long de votre itinéraire a changé depuis votre téléchargement, Nova propose de mettre à jour une bande autour de l'itinéraire (15.6).

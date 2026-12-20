@@ -12,7 +12,24 @@ import com.mapbox.maps.OfflineManager
 import com.mapbox.maps.Style
 import com.mapbox.maps.StylePackLoadOptions
 import com.mapbox.maps.TilesetDescriptorOptions
+import com.mapbox.common.Cancelable
+import com.mapbox.geojson.Geometry
+import com.mapbox.geojson.MultiPolygon
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.tan
 
 /** Offline map areas (Mapbox tile store). Map pictures only: routes and search still need internet. */
 object OfflineMaps {
@@ -30,36 +47,58 @@ object OfflineMaps {
         )))
     }
 
-    /** Downloads the style and the tiles up to zoom 14. onProgress gets 0..100; onDone gets null or a message. */
+    /** Downloads the style and the tiles up to zoom 14 around a point. */
     fun download(c: Context, label: String, centre: Point, km: Double, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+        val ts = System.currentTimeMillis()
+        val id = "${label.replace('|', ' ')}|${km.toInt()}|$ts"
+        val g = box(centre, km)
+        load(c, id, g, 14, false, onProgress, { h -> h }) { err ->
+            if (err == null) {
+                val ring = g.coordinates()[0]
+                addMeta(c, Meta(id, label, "area", 14, ts, ts, ring.minOf { it.longitude() }, ring.minOf { it.latitude() }, ring.maxOf { it.longitude() }, ring.maxOf { it.latitude() }))
+                saveGeo(c, ts, g.toJson())
+            }
+            onDone(err)
+        }
+    }
+
+    /**
+     * Downloads the style packs and the tile region for any shape.
+     * acceptExpired false asks the server again for tiles that expired, so an update fetches what changed.
+     * onHandle receives the cancel handle once the tile download has started.
+     */
+    fun load(
+        c: Context, id: String, geometry: Geometry, maxZoom: Int, acceptExpired: Boolean,
+        onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit
+    ) {
         try {
             MapboxOptions.accessToken = Prefs.mapboxToken(c)
             val manager = OfflineManager()
             val store = TileStore.create()
             val descriptors = styles.map {
-                manager.createTilesetDescriptor(TilesetDescriptorOptions.Builder().styleURI(it).minZoom(5.toByte()).maxZoom(14.toByte()).build())
+                manager.createTilesetDescriptor(TilesetDescriptorOptions.Builder().styleURI(it).minZoom(5.toByte()).maxZoom(maxZoom.toByte()).build())
             }
             var stylesLeft = styles.size
             var failed: String? = null
             fun startRegion() {
-                val id = "${label.replace('|', ' ')}|${km.toInt()}|${System.currentTimeMillis()}"
                 val opts = TileRegionLoadOptions.Builder()
-                    .geometry(box(centre, km))
+                    .geometry(geometry)
                     .descriptors(descriptors)
-                    .acceptExpired(true)
+                    .acceptExpired(acceptExpired)
                     .networkRestriction(NetworkRestriction.NONE)
                     .build()
-                store.loadTileRegion(id, opts, { p ->
+                val handle = store.loadTileRegion(id, opts, { p ->
                     if (p.requiredResourceCount > 0) onProgress((p.completedResourceCount * 100 / p.requiredResourceCount).toInt())
                 }) { res ->
                     if (res.isError) {
                         NovaLog.warn("OFFLINE", "Tile download failed: ${res.error?.message}")
                         onDone("The download failed: ${res.error?.message ?: "unknown"}")
                     } else {
-                        NovaLog.info("OFFLINE", "Area saved: $label ${km.toInt()} km")
+                        NovaLog.info("OFFLINE", "Region saved: ${id.substringBefore('|')}")
                         onDone(null)
                     }
                 }
+                onHandle(handle)
             }
             for (st in styles) {
                 manager.loadStylePack(st, StylePackLoadOptions.Builder().glyphsRasterizationMode(GlyphsRasterizationMode.IDEOGRAPHS_RASTERIZED_LOCALLY).acceptExpired(true).build(), { }) { res ->
@@ -77,12 +116,266 @@ object OfflineMaps {
         }
     }
 
+    // ---------- records (countries, route areas, areas) ----------
+
+    /** A downloaded region we know about. created is also the name of its saved shape file. */
+    class Meta(val id: String, val name: String, val kind: String, val maxZoom: Int, val created: Long, var updated: Long,
+               val w: Double, val s: Double, val e: Double, val n: Double)
+
+    fun metas(c: Context): List<Meta> = try {
+        val a = JSONArray(Prefs.offlineMeta(c))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            Meta(o.getString("id"), o.getString("name"), o.getString("kind"), o.getInt("z"), o.getLong("c"), o.getLong("u"),
+                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"))
+        }
+    } catch (e: Throwable) { emptyList() }
+
+    private fun saveMetas(c: Context, list: List<Meta>) {
+        val a = JSONArray()
+        list.forEach {
+            a.put(JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("z", it.maxZoom)
+                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n))
+        }
+        Prefs.setOfflineMeta(c, a.toString())
+    }
+
+    @Synchronized fun addMeta(c: Context, m: Meta) = saveMetas(c, metas(c).filter { it.id != m.id } + m)
+    @Synchronized fun touchMeta(c: Context, id: String) {
+        val l = metas(c); l.firstOrNull { it.id == id }?.updated = System.currentTimeMillis(); saveMetas(c, l)
+    }
+
+    private fun geoFile(c: Context, created: Long): File {
+        val d = File(c.filesDir, "offline_geo"); d.mkdirs(); return File(d, "$created.json")
+    }
+    private fun saveGeo(c: Context, created: Long, json: String) {
+        try { geoFile(c, created).writeText(json) } catch (e: Throwable) { NovaLog.warn("OFFLINE", "Could not save the shape: ${e.message}") }
+    }
+    private fun readGeometry(c: Context, created: Long): Geometry? = try {
+        val t = geoFile(c, created).readText()
+        if (JSONObject(t).optString("type") == "MultiPolygon") MultiPolygon.fromJson(t) else Polygon.fromJson(t)
+    } catch (e: Throwable) { null }
+
+    // ---------- countries ----------
+
+    class Country(val name: String, val geoJson: String, val w: Double, val s: Double, val e: Double, val n: Double, val areaKm2: Double)
+
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
+    }
+
+    /** Looks a country up on OpenStreetMap (Nominatim) with its border. Runs on a background thread; cb gets (list, error). */
+    fun searchCountry(query: String, lang: String, cb: (List<Country>, String?) -> Unit) {
+        Thread {
+            try {
+                val url = "https://nominatim.openstreetmap.org/search?q=${Net.enc(query)}&format=jsonv2&limit=6&featureType=country" +
+                    "&polygon_geojson=1&polygon_threshold=0.02&accept-language=$lang"
+                val req = Request.Builder().url(url).header("User-Agent", "NovaNavigation/1.0 (offline maps)").build()
+                http.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) { cb(emptyList(), "Search is not available now."); return@Thread }
+                    val arr = JSONArray(r.body?.string() ?: "[]")
+                    val out = ArrayList<Country>()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val g = o.optJSONObject("geojson") ?: continue
+                        val type = g.optString("type")
+                        if (type != "Polygon" && type != "MultiPolygon") continue
+                        if (o.optString("addresstype", o.optString("type")) != "country" && o.optString("type") != "administrative") continue
+                        val bb = o.optJSONArray("boundingbox") ?: continue
+                        val name = (o.optString("name").ifBlank { o.optString("display_name").substringBefore(",") }).trim()
+                        val gj = g.toString()
+                        out.add(Country(name, gj, bb.getString(2).toDouble(), bb.getString(0).toDouble(), bb.getString(3).toDouble(), bb.getString(1).toDouble(), areaKm2(gj)))
+                    }
+                    cb(out, null)
+                }
+            } catch (e: Throwable) {
+                NovaLog.warn("OFFLINE", "Country search failed: ${e.javaClass.simpleName} ${e.message}")
+                cb(emptyList(), "No internet connection. Try again.")
+            }
+        }.start()
+    }
+
+    private fun rings(geoJson: String): List<JSONArray> {
+        val g = JSONObject(geoJson)
+        val co = g.getJSONArray("coordinates")
+        val out = ArrayList<JSONArray>()
+        if (g.getString("type") == "Polygon") { for (i in 0 until co.length()) out.add(co.getJSONArray(i)) }
+        else for (p in 0 until co.length()) { val poly = co.getJSONArray(p); for (i in 0 until poly.length()) out.add(poly.getJSONArray(i)) }
+        return out
+    }
+
+    /** Land area from the border (outer rings add, holes subtract), flat approximation. */
+    fun areaKm2(geoJson: String): Double {
+        var total = 0.0
+        val g = JSONObject(geoJson)
+        val co = g.getJSONArray("coordinates")
+        fun ringArea(r: JSONArray): Double {
+            var a = 0.0
+            for (i in 0 until r.length() - 1) {
+                val p = r.getJSONArray(i); val q = r.getJSONArray(i + 1)
+                val lat = Math.toRadians((p.getDouble(1) + q.getDouble(1)) / 2)
+                val x1 = Math.toRadians(p.getDouble(0)) * cos(lat); val x2 = Math.toRadians(q.getDouble(0)) * cos(lat)
+                a += x1 * Math.toRadians(q.getDouble(1)) - x2 * Math.toRadians(p.getDouble(1))
+            }
+            return abs(a) / 2 * 6371.0 * 6371.0
+        }
+        fun polyArea(poly: JSONArray): Double {
+            var a = ringArea(poly.getJSONArray(0))
+            for (i in 1 until poly.length()) a -= ringArea(poly.getJSONArray(i))
+            return a
+        }
+        if (g.getString("type") == "Polygon") total = polyArea(co) else for (p in 0 until co.length()) total += polyArea(co.getJSONArray(p))
+        return total
+    }
+
+    /** Rough size in bytes of the vector map tiles inside an area, from zoom 5 to maxZoom. A guess, not a promise. */
+    fun estimateBytes(areaKm2: Double, centreLat: Double, maxZoom: Int): Long {
+        var total = 0.0
+        val lat = cos(Math.toRadians(centreLat)).coerceAtLeast(0.2)
+        for (z in 5..maxZoom) {
+            val tileKm = 40075.0 * lat / 2.0.pow(z)
+            val tiles = areaKm2 / (tileKm * tileKm) * 1.15 + 1
+            val kb = when { z <= 10 -> 30.0; z == 11 -> 25.0; z == 12 -> 20.0; z == 13 -> 18.0; else -> 15.0 }
+            total += tiles * kb * 1024
+        }
+        return (total + 6_000_000).toLong()
+    }
+
+    fun freeBytes(c: Context): Long = try { c.filesDir.usableSpace } catch (_: Throwable) { Long.MAX_VALUE }
+
+    /** Starts a country download; returns nothing, the handle goes to onHandle. maxZoom 12 = roads, 14 = streets. */
+    fun downloadCountry(c: Context, country: Country, maxZoom: Int, onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit): String {
+        val ts = System.currentTimeMillis()
+        val id = "${country.name.replace('|', ' ')}|z$maxZoom|$ts"
+        val geo = try {
+            if (JSONObject(country.geoJson).getString("type") == "MultiPolygon") MultiPolygon.fromJson(country.geoJson) else Polygon.fromJson(country.geoJson)
+        } catch (e: Throwable) { onDone("The border could not be read."); return id }
+        saveGeo(c, ts, country.geoJson)
+        load(c, id, geo, maxZoom, false, onProgress, onHandle) { err ->
+            if (err == null) addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n))
+            else { try { geoFile(c, ts).delete() } catch (_: Throwable) {} }
+            onDone(err)
+        }
+        return id
+    }
+
+    /** Asks the server for newer tiles of a saved region (expired tiles are fetched again). */
+    fun update(c: Context, m: Meta, onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit) {
+        val g = readGeometry(c, m.created)
+        if (g == null) { onDone("The border could not be read."); return }
+        load(c, m.id, g, m.maxZoom, false, onProgress, onHandle) { err ->
+            if (err == null) touchMeta(c, m.id)
+            onDone(err)
+        }
+    }
+
+    /** First country older than 30 days, or null. */
+    fun dueForUpdate(c: Context): Meta? {
+        val limit = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+        return metas(c).firstOrNull { it.kind == "country" && it.updated < limit }
+    }
+
+    fun forgetMeta(c: Context, id: String) {
+        val l = metas(c); l.firstOrNull { it.id == id }?.let { try { geoFile(c, it.created).delete() } catch (_: Throwable) {} }
+        saveMetas(c, l.filter { it.id != id })
+    }
+
+    // ---------- route area ----------
+
+    private fun distM(a: Point, b: Point): Double {
+        val dLat = Math.toRadians(b.latitude() - a.latitude()); val dLon = Math.toRadians(b.longitude() - a.longitude())
+        val x = Math.sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude())) * cos(Math.toRadians(b.latitude())) * Math.sin(dLon / 2).pow(2)
+        return 6371000.0 * 2 * Math.asin(Math.sqrt(x))
+    }
+
+    /** Points along the route about every stepM metres (always includes the end). */
+    fun samples(points: List<Point>, stepM: Double): List<Point> {
+        if (points.isEmpty()) return emptyList()
+        val out = ArrayList<Point>(); out.add(points[0]); var acc = 0.0
+        for (i in 1 until points.size) {
+            acc += distM(points[i - 1], points[i])
+            if (acc >= stepM) { out.add(points[i]); acc = 0.0 }
+        }
+        if (out.last() !== points.last()) out.add(points.last())
+        return out
+    }
+
+    /** A strip around the route made of overlapping squares, at most 150 of them. */
+    fun corridor(points: List<Point>, halfKm: Double): MultiPolygon {
+        var step = halfKm * 1.6 * 1000
+        val total = points.zipWithNext { a, b -> distM(a, b) }.sum()
+        if (total / step > 150) step = total / 150
+        val half = maxOf(halfKm, step / 1000.0 / 1.6)
+        val polys = samples(points, step).map { box(it, half).coordinates() }
+        return MultiPolygon.fromLngLats(polys)
+    }
+
+    fun routeUpdate(c: Context, name: String, points: List<Point>, halfKm: Int, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+        val ts = System.currentTimeMillis()
+        val id = "${name.replace('|', ' ')}|$halfKm|$ts"
+        val g = corridor(points, halfKm.toDouble())
+        load(c, id, g, 14, false, onProgress, { h -> h }) { err ->
+            if (err == null) {
+                val all = points
+                addMeta(c, Meta(id, name, "route", 14, ts, ts, all.minOf { it.longitude() } - 0.05, all.minOf { it.latitude() } - 0.05, all.maxOf { it.longitude() } + 0.05, all.maxOf { it.latitude() } + 0.05))
+            }
+            onDone(err)
+        }
+    }
+
+    /** 0 = no offline map on this route, 1 = looks current, 2 = changed or old, -1 = could not tell. Needs the network; call off the main thread. */
+    fun routeStatus(c: Context, points: List<Point>): Int {
+        try {
+            val pts = samples(points, 8000.0)
+            val covering = metas(c).filter { m -> pts.any { it.longitude() in m.w..m.e && it.latitude() in m.s..m.n } }
+            if (covering.isEmpty()) return 0
+            val ref = covering.maxOf { it.updated }
+            val token = Prefs.mapboxToken(c)
+            if (token.isBlank()) return -1
+            val pick = if (pts.size <= 12) pts else (0 until 12).map { pts[it * (pts.size - 1) / 11] }
+            val fmt = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US)
+            var seen = 0
+            for (p in pick.distinctBy { tileKey(it) }) {
+                val (x, y) = tileXY(p, 12)
+                val url = "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8/12/$x/$y.vector.pbf?access_token=$token"
+                try {
+                    http.newCall(Request.Builder().url(url).head().header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+                        val lm = r.header("Last-Modified")
+                        if (r.isSuccessful && lm != null) {
+                            seen++
+                            val t = fmt.parse(lm)?.time ?: 0L
+                            if (t > ref) return 2
+                        }
+                    }
+                } catch (_: Throwable) { }
+            }
+            if (seen > 0) return 1
+            // the server gave no dates: fall back to the age of the download (10 days)
+            return if (System.currentTimeMillis() - ref > 10L * 24 * 3600 * 1000) 2 else 1
+        } catch (e: Throwable) {
+            NovaLog.warn("OFFLINE", "Route check failed: ${e.javaClass.simpleName} ${e.message}")
+            return -1
+        }
+    }
+
+    private fun tileKey(p: Point): String { val (x, y) = tileXY(p, 12); return "$x/$y" }
+
+    private fun tileXY(p: Point, z: Int): Pair<Int, Int> {
+        val n = 2.0.pow(z)
+        val x = floor((p.longitude() + 180.0) / 360.0 * n).toInt()
+        val lat = Math.toRadians(p.latitude().coerceIn(-85.0, 85.0))
+        val y = floor((1.0 - ln(tan(lat) + 1.0 / cos(lat)) / PI) / 2.0 * n).toInt()
+        return Pair(x.coerceIn(0, n.toInt() - 1), y.coerceIn(0, n.toInt() - 1))
+    }
+
     fun list(c: Context, cb: (List<Area>) -> Unit) {
         try {
             TileStore.create().getAllTileRegions { res ->
                 val out = res.value?.map {
                     val parts = it.id.split("|")
-                    Area(it.id, "${parts.getOrNull(0) ?: it.id} · ${parts.getOrNull(1) ?: "?"} km", it.completedResourceSize)
+                    val second = parts.getOrNull(1) ?: "?"
+                    val detail = if (second.startsWith("z")) (if (second == "z12") "roads" else "streets") else "$second km"
+                    Area(it.id, "${parts.getOrNull(0) ?: it.id} · $detail", it.completedResourceSize)
                 } ?: emptyList()
                 cb(out)
             }
@@ -92,7 +385,7 @@ object OfflineMaps {
         }
     }
 
-    fun remove(id: String) {
-        try { TileStore.create().removeTileRegion(id) } catch (e: Throwable) { NovaLog.error("OFFLINE", "Could not remove the area", e) }
+    fun remove(c: Context, id: String) {
+        try { TileStore.create().removeTileRegion(id); forgetMeta(c, id) } catch (e: Throwable) { NovaLog.error("OFFLINE", "Could not remove the area", e) }
     }
 }

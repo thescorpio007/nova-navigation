@@ -169,6 +169,7 @@ class SettingsActivity : NovaActivity() {
         }
         block(null, listOf("general", "map", "voice"))
         block("Driving preferences", listOf("navigation", "vehicle", "alerts", "providers"))
+        block("Data and tools", listOf("trips", "ai", "offline", "backup"))
         block("Nova", listOf("gps", "connector", "issues", "simulation", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
@@ -533,15 +534,26 @@ class SettingsActivity : NovaActivity() {
                                 .setItems(areas.map { "${it.label}  ·  ${it.bytes / 1_000_000} MB" }.toTypedArray()) { _, i ->
                                     TBuilder(ctx).setTitle("Delete ${areas[i].label}?")
                                         .setNegativeButton("Cancel", null)
-                                        .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(areas[i].id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
+                                        .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(ctx, areas[i].id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
                                         .show()
                                 }
                                 .setNegativeButton("Close", null).show()
                         }
                     }
                 }
-                addCard(listOf(here, home, mine))
-                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space.")
+                val country = Ui.row(ctx, p, "🌍", "#1EA7E8", "15.4", "Download a country", "Search a country, choose the detail, confirm")
+                country.setOnClickListener { countrySearch() }
+                val managed = Ui.row(ctx, p, "🔄", "#1EA7E8", "15.5", "Countries and route areas", "Update or delete what you downloaded")
+                managed.setOnClickListener { managedList() }
+                val widthRow = Ui.row(ctx, p, "↔", "#1EA7E8", "15.6", "Route update width", "${Prefs.offlineRouteKm(ctx)} km each side of the route")
+                widthRow.setOnClickListener {
+                    val v = listOf(2, 5, 10)
+                    choose("Route update width", v.map { "$it km each side" }, v.indexOf(Prefs.offlineRouteKm(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setOfflineRouteKm(ctx, v[i]); Ui.setSub(widthRow, "${v[i]} km each side of the route")
+                    }
+                }
+                addCard(listOf(here, home, country, managed, widthRow, mine))
+                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 15.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 15.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (15.6).")
             }
             "backup" -> {
                 val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
@@ -687,6 +699,130 @@ class SettingsActivity : NovaActivity() {
     }
 
     // ------------------------------------------------------------------ Ask AI provider page
+
+    private fun fmtMb(b: Long): String = if (b >= 1_000_000_000L) String.format(java.util.Locale.US, "%.1f GB", b / 1e9) else "${b / 1_000_000} MB"
+
+    /** 15.4: search a country, choose the detail, confirm, download inside the border. */
+    private fun countrySearch() {
+        val ctx = this
+        if (Prefs.mapboxToken(ctx).isBlank()) { T.toast(ctx, "Add the Mapbox token first (Settings 7).", Toast.LENGTH_LONG).show(); return }
+        val field = NEditText(ctx).apply { hint = "Country (for example Oman, UAE, Tunisia, Saudi)"; setSingleLine(true) }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0); addView(field) }
+        TBuilder(ctx).setTitle("Download a country").setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search") { _, _ ->
+                val q = field.text.toString().trim()
+                if (q.length < 2) return@setPositiveButton
+                val wait = TBuilder(ctx).setTitle("Searching…").setMessage("Reading the border").setCancelable(false).show()
+                OfflineMaps.searchCountry(q, T.cur) { list, err ->
+                    runOnUiThread {
+                        wait.dismiss()
+                        if (err != null) { T.toast(ctx, err, Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                        if (list.isEmpty()) { T.toast(ctx, "No country found.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                        TBuilder(ctx).setTitle("Choose the country")
+                            .setItems(list.map { it.name }.toTypedArray()) { _, i -> countryDetail(list[i]) }
+                            .setNegativeButton("Cancel", null).show()
+                    }
+                }
+            }.show()
+    }
+
+    private fun countryDetail(c: OfflineMaps.Country) {
+        val ctx = this
+        val lat = (c.s + c.n) / 2
+        val roads = OfflineMaps.estimateBytes(c.areaKm2, lat, 12)
+        val streets = OfflineMaps.estimateBytes(c.areaKm2, lat, 14)
+        val labels = arrayOf("Roads only (zoom 12)  ·  about ${fmtMb(roads)}", "Streets (zoom 14)  ·  about ${fmtMb(streets)}")
+        TBuilder(ctx).setTitle("Detail for ${c.name}")
+            .setItems(labels) { _, i ->
+                val z = if (i == 0) 12 else 14
+                val size = if (i == 0) roads else streets
+                val free = OfflineMaps.freeBytes(ctx)
+                if (size > free) {
+                    TBuilder(ctx).setTitle("Not enough space")
+                        .setMessage("${c.name} needs about ${fmtMb(size)} but the phone has ${fmtMb(free)} free.")
+                        .setPositiveButton("Close", null).show()
+                    return@setItems
+                }
+                TBuilder(ctx).setTitle("Download ${c.name}?")
+                    .setMessage("Detail: ${if (z == 12) "roads only" else "streets"}\nEstimated size: ${fmtMb(size)} (a guess)\nFree space: ${fmtMb(free)}\nUse Wi-Fi if you can.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Download") { _, _ -> runCountryDownload(c, z) }
+                    .show()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun runCountryDownload(c: OfflineMaps.Country, z: Int) {
+        val ctx = this
+        var handle: com.mapbox.common.Cancelable? = null
+        var id = ""
+        var cancelled = false
+        val dlg = TBuilder(ctx).setTitle("Downloading ${c.name}").setMessage("0 %").setCancelable(false)
+            .setNegativeButton("Cancel download") { _, _ ->
+                cancelled = true
+                try { handle?.cancel() } catch (_: Throwable) {}
+                if (id.isNotEmpty()) OfflineMaps.remove(ctx, id)
+                T.toast(ctx, "Download cancelled.", Toast.LENGTH_SHORT).show()
+            }.show()
+        id = OfflineMaps.downloadCountry(ctx, c, z, { pc -> runOnUiThread { dlg.setMessage("$pc %") } }, { h -> handle = h; h }) { err ->
+            runOnUiThread {
+                if (cancelled) return@runOnUiThread
+                dlg.dismiss()
+                T.toast(ctx, err ?: "Area saved for offline use ✔", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** 15.5: countries and route areas with Update and Delete. */
+    private fun managedList() {
+        val ctx = this
+        val ms = OfflineMaps.metas(ctx).filter { it.kind != "area" }.sortedByDescending { it.created }
+        if (ms.isEmpty()) { T.toast(ctx, "No offline areas yet.", Toast.LENGTH_LONG).show(); return }
+        val df = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US)
+        OfflineMaps.list(ctx) { areas ->
+            runOnUiThread {
+                val labels = ms.map { m ->
+                    val bytes = areas.firstOrNull { it.id == m.id }?.bytes ?: 0L
+                    val kind = when (m.kind) { "country" -> if (m.maxZoom == 12) "roads" else "streets"; else -> "route" }
+                    "${m.name}  ·  $kind  ·  ${fmtMb(bytes)}  ·  ${df.format(java.util.Date(m.updated))}"
+                }.toTypedArray()
+                TBuilder(ctx).setTitle("Countries and route areas")
+                    .setItems(labels) { _, i -> managedOne(ms[i]) }
+                    .setNegativeButton("Close", null).show()
+            }
+        }
+    }
+
+    private fun managedOne(m: OfflineMaps.Meta) {
+        val ctx = this
+        val b = TBuilder(ctx).setTitle(m.name)
+            .setNegativeButton("Close", null)
+            .setNeutralButton("Delete") { _, _ ->
+                TBuilder(ctx).setTitle("Delete ${m.name}?")
+                    .setMessage("The map is removed from this phone. This cannot be undone.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(ctx, m.id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
+                    .show()
+            }
+        if (m.kind == "country") b.setPositiveButton("Update") { _, _ -> runUpdate(m) }
+        b.show()
+    }
+
+    fun runUpdate(m: OfflineMaps.Meta) {
+        val ctx = this
+        var handle: com.mapbox.common.Cancelable? = null
+        var cancelled = false
+        val dlg = TBuilder(ctx).setTitle("Updating ${m.name}").setMessage("0 %").setCancelable(false)
+            .setNegativeButton("Cancel download") { _, _ -> cancelled = true; try { handle?.cancel() } catch (_: Throwable) {} }.show()
+        OfflineMaps.update(ctx, m, { pc -> runOnUiThread { dlg.setMessage("$pc %") } }, { h -> handle = h; h }) { err ->
+            runOnUiThread {
+                if (cancelled) return@runOnUiThread
+                dlg.dismiss()
+                T.toast(ctx, err ?: "Area saved for offline use ✔", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     /** 10.3: the person writes the text that is wrong and the correct text; it goes into the log so it can be fixed in the next build. */
     private fun reportTranslation() {

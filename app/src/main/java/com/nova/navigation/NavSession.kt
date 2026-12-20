@@ -76,6 +76,11 @@ class NavSession(
     private val onEnd: () -> Unit
 ) {
     private var engine = NavEngine(route)
+    private val firstRoutePoints = route.points
+    private var offlineChecked = false
+    private var mapOffer = false
+    private var keepBtn: TextView? = null
+    private var goBtn: TextView? = null
     private var dest: Point = destPoint
     private val pal = Theme.pal(act)
     private val voice = VoiceGuide(act, lang).also { it.enabled = Prefs.voiceOn(act) }
@@ -331,6 +336,10 @@ class NavSession(
             now - lastEarly > 120000 && engine.remainingRoute() > 2500) {
             lastEarly = now
             checkAhead()
+        }
+        if (!sim && !offlineChecked && now - startedAt > 20000 && offerHideAt == 0L && arrivedAt == 0L) {
+            offlineChecked = true
+            checkOfflineMap()
         }
         updateGpsBanner()
         updateMarker()
@@ -669,15 +678,17 @@ class NavSession(
         }
         offerText = NTextView(act).apply { textSize = 18f; setTextColor(pal.text) }
         val btns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-        btns.addView(NTextView(act).apply {
+        keepBtn = NTextView(act).apply {
             text = "Keep"; textSize = 18f; setTextColor(pal.sub); setPadding(dp(18), dp(10), dp(18), dp(10))
             setOnClickListener { hideOffer() }
-        })
-        btns.addView(NTextView(act).apply {
+        }
+        btns.addView(keepBtn)
+        goBtn = NTextView(act).apply {
             text = "Switch"; textSize = 18f; setTextColor(Color.BLACK)
             background = Ui.round(pal.accent, dp(20).toFloat()); setPadding(dp(22), dp(10), dp(22), dp(10))
             setOnClickListener { switchToOffer() }
-        })
+        }
+        btns.addView(goBtn)
         offerBox.addView(offerText)
         offerBox.addView(btns)
         add(offerBox, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(lift + 70)) })
@@ -1526,6 +1537,33 @@ class NavSession(
         }
     }
 
+    /** Once per trip: if an offline map covers the route and it changed since the download, offer to update a strip around the route. Live data is always used first. */
+    private fun checkOfflineMap() {
+        val pts = firstRoutePoints
+        thread {
+            val st = OfflineMaps.routeStatus(act, pts)
+            if (st != 2) return@thread
+            act.runOnUiThread {
+                if (ended || offerHideAt != 0L) return@runOnUiThread
+                mapOffer = true
+                keepBtn?.text = "Later"; goBtn?.text = "Update"
+                offerText.text = "The offline map along your route is out of date. Update the route area (${Prefs.offlineRouteKm(act)} km each side)? It may use mobile data."
+                offerBox.visibility = View.VISIBLE
+                offerHideAt = SystemClock.elapsedRealtime() + 30000
+                NovaLog.info("OFFLINE", "Offline map along the route looks out of date; update offered")
+            }
+        }
+    }
+
+    private fun updateRouteMap() {
+        val pts = firstRoutePoints
+        val name = "Route to $destName"
+        T.toast(act, "Updating the map along your route…", Toast.LENGTH_LONG).show()
+        OfflineMaps.routeUpdate(act, name, pts, Prefs.offlineRouteKm(act), { }) { err ->
+            act.runOnUiThread { T.toast(act, err ?: "Route area updated ✔", Toast.LENGTH_LONG).show() }
+        }
+    }
+
     private fun checkFaster() {
         val from = engine.currentFix().snapped
         val eng = engine
@@ -1551,12 +1589,14 @@ class NavSession(
     private fun routeHex(): String = String.format("#%06X", 0xFFFFFF and pal.accent)
 
     private fun hideOffer() {
+        if (mapOffer) { mapOffer = false; keepBtn?.text = "Keep"; goBtn?.text = "Switch" }
         offerBox.visibility = View.GONE
         offerHideAt = 0L
         offerRoute = null
     }
 
     private fun switchToOffer() {
+        if (mapOffer) { hideOffer(); updateRouteMap(); return }
         val r = offerRoute ?: return
         hideOffer()
         swapEngine(NavEngine(r))

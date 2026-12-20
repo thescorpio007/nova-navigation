@@ -208,6 +208,16 @@ object Prefs {
         secure(c)?.let { load(it.edit(), o.getJSONObject("secure")) }
     }
 
+    /** Offline map records (countries, route areas, areas); the map files themselves stay in the Mapbox tile store. */
+    fun offlineMeta(c: Context): String = sp(c).getString("offline_meta", "[]") ?: "[]"
+    fun setOfflineMeta(c: Context, v: String) = sp(c).edit().putString("offline_meta", v).apply()
+    /** Half-width of the strip downloaded around a route: 2, 5 or 10 km. */
+    fun offlineRouteKm(c: Context): Int = sp(c).getInt("offline_route_km", 2).let { if (it == 5 || it == 10) it else 2 }
+    fun setOfflineRouteKm(c: Context, v: Int) = sp(c).edit().putInt("offline_route_km", v).apply()
+    /** Day number (epoch days) when the 30-day update card was last shown. */
+    fun offlineAskedDay(c: Context): Long = sp(c).getLong("offline_asked_day", 0L)
+    fun setOfflineAskedDay(c: Context, v: Long) = sp(c).edit().putLong("offline_asked_day", v).apply()
+
     fun earlyWarning(c: Context) = sp(c).getBoolean("early_warning", true)
     fun setEarlyWarning(c: Context, v: Boolean) = sp(c).edit().putBoolean("early_warning", v).apply()
     fun tomtomKeyForIncidents(c: Context) = tomtomKey(c)
