@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationListener
@@ -22,6 +23,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.TextViewCompat
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
 import com.mapbox.geojson.LineString
@@ -146,6 +148,15 @@ class NavSession(
     private lateinit var tabReports: TextView
     private lateinit var roundabout: RoundaboutView
     private lateinit var bottom: LinearLayout
+    private lateinit var rightColView: LinearLayout
+    private lateinit var thenRow: LinearLayout
+    private lateinit var thenArrow: ArrowView
+    private lateinit var thenText: TextView
+    private var bannerSpacer: View? = null
+    private var bigRound: FrameLayout? = null
+    private var bigRoundView: RoundaboutView? = null
+    private val geoCache = HashMap<Int, Routing.Step?>()
+    private val geoAsked = HashSet<Int>()
     private lateinit var barTitle: TextView
     private lateinit var barSub: TextView
     private lateinit var overviewPill: TextView
@@ -417,7 +428,19 @@ class NavSession(
 
         // ---- top: GPS note, banner, lanes, next-turns panel
         topBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.bg) }
-        topBox.addView(View(act), LinearLayout.LayoutParams(-1, dp(30)))
+        bannerSpacer = View(act)
+        topBox.addView(bannerSpacer, LinearLayout.LayoutParams(-1, dp(8)))
+        root.post {
+            try {
+                val inset = androidx.core.view.ViewCompat.getRootWindowInsets(root)
+                    ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top ?: dp(24)
+                val loc = IntArray(2)
+                root.getLocationOnScreen(loc)
+                val need = max(dp(4), inset - loc[1] + dp(4))
+                bannerSpacer?.layoutParams = LinearLayout.LayoutParams(-1, need)
+            } catch (_: Throwable) {
+            }
+        }
         gpsBanner = TextView(act).apply {
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
@@ -431,19 +454,20 @@ class NavSession(
         bannerBox = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(6), dp(16), dp(12))
+            setPadding(dp(14), dp(2), dp(14), dp(6))
             setOnClickListener { toggleTurns() }
         }
         val arrowSlot = FrameLayout(act)
         arrowView = ArrowView(act).apply { color = pal.text }
-        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(124), dp(124)))
+        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
         roundabout = RoundaboutView(act).apply {
             compact = true
             style(pal.text, pal.sub, pal.accent)
             visibility = View.GONE
+            setOnClickListener { showBigRoundabout() }
         }
-        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(124), dp(124)))
-        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(124), dp(124)).apply { marginEnd = dp(12) })
+        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.CENTER))
+        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(136), dp(136)).apply { marginEnd = dp(10) })
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         bannerDist = TextView(act).apply { textSize = 40f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -457,7 +481,8 @@ class NavSession(
         }
         bannerText = TextView(act).apply {
             textSize = 24f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 1
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 13, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         streetRow.addView(bannerRef, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         streetRow.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -465,8 +490,22 @@ class NavSession(
         col.addView(streetRow)
         bannerBox.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         topBox.addView(bannerBox)
-        lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), dp(2), dp(16), dp(10)) }
+        lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(14), dp(2), dp(14), dp(6)) }
         topBox.addView(lanesRow, LinearLayout.LayoutParams(-1, -2))
+        thenRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.round(pal.chip, dp(16).toFloat())
+            setPadding(dp(12), dp(4), dp(14), dp(4))
+            visibility = View.GONE
+        }
+        thenRow.addView(TextView(act).apply { text = "Then"; textSize = 15f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
+            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        thenArrow = ArrowView(act).apply { color = pal.text }
+        thenRow.addView(thenArrow, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) })
+        thenText = TextView(act).apply { textSize = 15f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
+        thenRow.addView(thenText)
+        topBox.addView(thenRow, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(14), 0, 0, dp(8)) })
 
         turnsPanel = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(pal.card) }
@@ -542,6 +581,7 @@ class NavSession(
 
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        rightColView = rightCol
         rightCol.addView(circleText("🤖", pal.card).apply { setOnClickListener { act.startActivity(android.content.Intent(act, AskActivity::class.java)) } },
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("🔍", pal.card).apply { setOnClickListener { openSearch() } },
@@ -645,8 +685,12 @@ class NavSession(
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
         bar.addView(TextView(act).apply {
-            text = "🎬"; textSize = 18f; setPadding(dp(4), 0, dp(8), 0)
-        })
+            text = "SIMULATION"; textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.BLACK)
+            background = Ui.round(Color.parseColor("#FFB300"), dp(10).toFloat())
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         val play = TextView(act).apply {
             text = "⏸"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener {
@@ -673,14 +717,6 @@ class NavSession(
         }, LinearLayout.LayoutParams(dp(44), dp(40)).apply { marginStart = dp(6) })
         simBar = bar
         add(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(112)) })
-        add(TextView(act).apply {
-            text = "🎬 SIMULATION"
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.BLACK)
-            background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(158), dp(12), 0) })
     }
 
     // ------------------------------------------------------------------ buttons
@@ -1029,26 +1065,125 @@ class NavSession(
         }
     }
 
-    private fun updateBubbles() {
-        val show = follow && !overviewMode
+    /** Real roundabout geometry for [st]: the provider's own when it has road angles, otherwise Mapbox's (asked once). */
+    private fun roundGeometry(st: Routing.Step, entryStepIdx: Int): Routing.Step {
+        if (st.intersections.size >= 2 || entryStepIdx < 0) return st
+        val key = entryStepIdx + 1
+        if (geoCache.containsKey(key)) return geoCache[key] ?: st
+        if (token.isNotEmpty() && geoAsked.add(key)) {
+            val steps = engine.route.steps
+            val entryAt = engine.stepEndAlong(entryStepIdx)
+            val exitAt = engine.stepEndAlong(entryStepIdx + 1)
+            val a = engine.pointAt(max(0.0, entryAt - 45.0))
+            val b = engine.pointAt(exitAt + 45.0)
+            val ex = steps.getOrNull(entryStepIdx + 1)?.exit ?: st.exit
+            thread {
+                val g = Routing.roundaboutGeometry(token, a, b)
+                // keep the provider's exit number; Mapbox supplies the angles and the size
+                val patched = if (g == null) null else Routing.Step(
+                    st.distance, st.name, st.type, st.modifier, if (ex > 0) ex else g.exit,
+                    g.bearingBefore, g.bearingAfter, g.drivingSide, st.voice, st.banners, g.intersections, st.ref, st.toll, st.duration
+                )
+                act.runOnUiThread { geoCache[key] = patched; if (!ended) refresh() }
+            }
+        }
+        return st
+    }
+
+    private fun showBigRoundabout() {
+        if (bigRound != null) { dismissBigRoundabout(); return }
         val steps = engine.route.steps
         val idx = engine.stepIndex()
+        val cur = steps.getOrNull(idx)
+        val next = steps.getOrNull(idx + 1)
+        val st = when {
+            cur != null && cur.isRoundabout -> roundGeometry(cur, idx - 1)
+            next != null && next.isRoundabout -> roundGeometry(next, idx)
+            else -> return
+        }
+        val box = FrameLayout(act).apply {
+            setBackgroundColor(Color.parseColor("#CC000000"))
+            elevation = dp(60).toFloat()
+            isClickable = true
+            setOnClickListener { dismissBigRoundabout() }
+        }
+        val v = RoundaboutView(act).apply { style(Color.WHITE, Color.parseColor("#8A8F96"), pal.accent); show(st) }
+        val size = min(act.resources.displayMetrics.widthPixels - dp(24), (act.resources.displayMetrics.heightPixels * 0.7).toInt())
+        box.addView(v, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        box.addView(TextView(act).apply {
+            text = "Tap anywhere to close"; textSize = 15f; setTextColor(Color.WHITE)
+        }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(48) })
+        root.addView(box, FrameLayout.LayoutParams(-1, -1))
+        views.add(box)
+        bigRound = box
+        bigRoundView = v
+    }
+
+    private fun dismissBigRoundabout() {
+        bigRound?.let { root.removeView(it); views.remove(it) }
+        bigRound = null
+        bigRoundView = null
+    }
+
+    private fun rectOf(v: View, layer: View): RectF {
+        val a = IntArray(2); val b = IntArray(2)
+        v.getLocationOnScreen(a); layer.getLocationOnScreen(b)
+        return RectF((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat(), (a[0] - b[0] + v.width).toFloat(), (a[1] - b[1] + v.height).toFloat())
+    }
+
+    /**
+     * Street-name bubbles sit beside the road after the turn, never on the manoeuvre itself: hidden near turns and
+     * roundabouts, and hidden when they would touch the buttons, the banner, the bottom bar or the vehicle.
+     */
+    private fun updateBubbles() {
+        val show = follow && !overviewMode && mapPicker == null
+        val steps = engine.route.steps
+        val idx = engine.stepIndex()
+        val cur = steps.getOrNull(idx)
+        val avoid = ArrayList<RectF>()
+        if (show) {
+            try {
+                avoid.add(rectOf(topBox, bubbleLayer))
+                avoid.add(rectOf(bottom, bubbleLayer))
+                avoid.add(rectOf(rightColView, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
+                avoid.add(rectOf(markerView, bubbleLayer).also { it.inset(-dp(14).toFloat(), -dp(14).toFloat()) })
+                backBtn.takeIf { it.visibility == View.VISIBLE }?.let { avoid.add(rectOf(it, bubbleLayer)) }
+            } catch (_: Throwable) {
+            }
+        }
+        val zones = ArrayList<RectF>()
         for (k in 0..1) {
             val b = bubbles[k]
             val nxt = steps.getOrNull(idx + k + 1)
             val name = nxt?.name.orEmpty()
             val at = engine.stepEndAlong(idx + k)
-            if (!show || nxt == null || name.isEmpty() || nxt.type == "arrive" || at - engine.along > 1500 || at - engine.along < 0) {
+            val ahead = at - engine.along
+            if (!show || nxt == null || name.isEmpty() || nxt.type == "arrive" || ahead > 1500 || ahead < 0
+                || (cur?.isRoundabout == true) || nxt.isRoundabout || ahead < 300.0) {
                 b.visibility = View.GONE
                 continue
             }
             try {
-                val sc = mv.mapboxMap.pixelForCoordinate(engine.pointAt(at))
+                // keep clear of every manoeuvre point on screen
+                val man = mv.mapboxMap.pixelForCoordinate(engine.pointAt(at))
+                zones.add(RectF((man.x - dp(80)).toFloat(), (man.y - dp(80)).toFloat(), (man.x + dp(80)).toFloat(), (man.y + dp(80)).toFloat()))
+                val on = mv.mapboxMap.pixelForCoordinate(engine.pointAt(min(engine.totalM, at + 90.0)))
                 b.text = name
                 b.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                b.translationX = (sc.x - b.measuredWidth / 2).toFloat()
-                b.translationY = (sc.y - b.measuredHeight - dp(14)).toFloat()
-                b.visibility = View.VISIBLE
+                val bw = b.measuredWidth.toFloat(); val bh = b.measuredHeight.toFloat()
+                val sw = bubbleLayer.width.toFloat()
+                var placed = false
+                for (side in listOf(-1f, 1f)) {
+                    val x = (on.x + side * (bw / 2 + dp(22))).toFloat().coerceIn(bw / 2 + dp(6), sw - bw / 2 - dp(6))
+                    val y = on.y.toFloat()
+                    val r = RectF(x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2)
+                    if (avoid.none { RectF.intersects(it, r) } && zones.none { RectF.intersects(it, r) }) {
+                        b.translationX = r.left; b.translationY = r.top
+                        placed = true
+                        break
+                    }
+                }
+                b.visibility = if (placed) View.VISIBLE else View.GONE
             } catch (_: Throwable) {
                 b.visibility = View.GONE
             }
@@ -1084,19 +1219,27 @@ class NavSession(
             arrowView.visibility = View.GONE
             bannerDist.visibility = View.GONE
             bannerRef.visibility = View.GONE
+            TextViewCompat.setAutoSizeTextTypeWithDefaults(bannerText, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
             bannerText.maxLines = 2
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
-            bannerText.textSize = 28f
+            bannerText.textSize = 24f
             lanesRow.removeAllViews()
+            thenRow.visibility = View.GONE
         } else {
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 13, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
             bannerText.maxLines = 1
-            bannerText.textSize = 24f
             arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
-            bannerText.text = banner?.text ?: cur?.name.orEmpty()
             val ref = (steps.getOrNull(idx + 1)?.ref ?: cur?.ref).orEmpty()
+            var nameText = banner?.text ?: cur?.name.orEmpty()
+            if (ref.isNotEmpty()) {
+                // the number is in the shield already: take it off the front of the name
+                val stripped = nameText.replace(Regex("^\\s*" + Regex.escape(ref) + "\\s*[/\\-–|·:]?\\s*", RegexOption.IGNORE_CASE), "").trim()
+                if (stripped.isNotEmpty()) nameText = stripped
+            }
+            bannerText.text = nameText
             bannerRef.text = ref
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
             lanesRow.removeAllViews()
@@ -1104,15 +1247,15 @@ class NavSession(
                 val box = LinearLayout(act).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
                     background = Ui.round(if (lane.active) pal.accent else pal.chip, dp(8).toFloat())
                 }
                 val dirs = lane.directions.ifEmpty { listOf("straight") }
                 dirs.forEach { d ->
                     box.addView(ArrowView(act).apply {
-                        color = if (lane.active) Color.BLACK else pal.sub
+                        color = if (lane.active) Color.BLACK else pal.sub and 0x00FFFFFF or 0xCC000000.toInt()
                         set("turn", if (d == "straight") "straight" else d)
-                    }, LinearLayout.LayoutParams(dp(30), dp(30)))
+                    }, LinearLayout.LayoutParams(dp(34), dp(34)))
                 }
                 lanesRow.addView(box, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
             }
@@ -1127,11 +1270,26 @@ class NavSession(
             else -> null
         }
         if (show != null && !offRoute) {
-            roundabout.show(show)
+            val real = roundGeometry(show, if (show === cur) idx - 1 else idx)
+            roundabout.show(real)
             roundabout.visibility = View.VISIBLE
             arrowView.visibility = View.INVISIBLE
+            bigRoundView?.show(real)
         } else {
             roundabout.visibility = View.GONE
+            dismissBigRoundabout()
+        }
+
+        // "Then": the turn after the next one, when the next one is close
+        val after = steps.getOrNull(idx + 1)
+        val afterB = after?.banners?.firstOrNull()
+        if (!offRoute && after != null && afterB != null && after.type != "arrive" && remain <= 400.0 && after.distance <= 600.0
+            && steps.getOrNull(idx + 2) != null && afterB.type.isNotEmpty()) {
+            thenArrow.set(afterB.type, afterB.modifier)
+            thenText.text = Units.distanceShort(after.distance)
+            thenRow.visibility = View.VISIBLE
+        } else if (!offRoute) {
+            thenRow.visibility = View.GONE
         }
 
         updateBar()

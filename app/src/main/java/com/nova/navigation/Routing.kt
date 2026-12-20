@@ -20,7 +20,7 @@ object Routing {
         val lanes: List<Lane>
     )
 
-    class Intersection(val bearings: List<Int>, val entry: List<Boolean>, val inIdx: Int, val outIdx: Int)
+    class Intersection(val bearings: List<Int>, val entry: List<Boolean>, val inIdx: Int, val outIdx: Int, val lon: Double = 0.0, val lat: Double = 0.0)
 
     class Step(
         val distance: Double,
@@ -210,6 +210,25 @@ object Routing {
         return out to null
     }
 
+    /**
+     * Real roundabout geometry from Mapbox for a short piece of any route (used when another provider
+     * gives no road angles): the first roundabout step found between the two points, or null.
+     */
+    fun roundaboutGeometry(token: String, a: Point, b: Point): Step? {
+        if (token.isEmpty()) return null
+        return try {
+            val url = "https://api.mapbox.com/directions/v5/mapbox/driving/" +
+                "${a.longitude()},${a.latitude()};${b.longitude()},${b.latitude()}?" +
+                "geometries=geojson&overview=false&steps=true&roundabout_exits=true&access_token=$token"
+            val r = Net.getJson("ROUNDABOUT", url)
+            val route = r.json?.optJSONArray("routes")?.optJSONObject(0) ?: return null
+            parseSteps(route).firstOrNull { it.isRoundabout && it.intersections.size >= 2 }
+        } catch (e: Throwable) {
+            NovaLog.warn("ROUNDABOUT", "Geometry lookup failed: ${e.message}")
+            null
+        }
+    }
+
     internal fun parseSteps(route: JSONObject): List<Step> {
         val out = ArrayList<Step>()
         val legs = route.optJSONArray("legs") ?: return out
@@ -263,7 +282,9 @@ object Routing {
                                 ints(x.optJSONArray("bearings")),
                                 bools(x.optJSONArray("entry")),
                                 if (x.has("in")) x.optInt("in") else -1,
-                                if (x.has("out")) x.optInt("out") else -1
+                                if (x.has("out")) x.optInt("out") else -1,
+                                x.optJSONArray("location")?.optDouble(0, 0.0) ?: 0.0,
+                                x.optJSONArray("location")?.optDouble(1, 0.0) ?: 0.0
                             )
                         )
                     }

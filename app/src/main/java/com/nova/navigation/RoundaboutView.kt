@@ -41,10 +41,11 @@ class RoundaboutView(ctx: Context) : View(ctx) {
     private val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 40f; isFakeBoldText = true }
     private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 28f }
 
+    private var ringM = 22.0
+    private var numApprox = false
+
     fun show(step: Routing.Step) {
-        val (a, ap) = computeArms(step)
-        arms = a
-        approx = ap
+        computeArms(step)
         title = if (step.exit < 1) "Roundabout" else "Take exit ${step.exit}"
         invalidate()
     }
@@ -58,7 +59,42 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         return d
     }
 
-    private fun computeArms(step: Routing.Step): Pair<List<Arm>, Boolean> {
+    /** Radius in metres of the circle through the junctions of the roundabout (least squares), or null. */
+    private fun fitRadius(inter: List<Routing.Intersection>): Double? {
+        val pts = inter.filter { it.lon != 0.0 || it.lat != 0.0 }
+        if (pts.size < 3) return null
+        val lat0 = pts[0].lat
+        val kx = 111320.0 * Math.cos(Math.toRadians(lat0))
+        val xs = pts.map { (it.lon - pts[0].lon) * kx }
+        val ys = pts.map { (it.lat - pts[0].lat) * 110540.0 }
+        var sxx = 0.0; var sxy = 0.0; var syy = 0.0; var sx = 0.0; var sy = 0.0
+        var b1 = 0.0; var b2 = 0.0; var b3 = 0.0
+        val n = pts.size.toDouble()
+        for (i in pts.indices) {
+            val x = xs[i]; val y = ys[i]; val q = x * x + y * y
+            sxx += x * x; sxy += x * y; syy += y * y; sx += x; sy += y
+            b1 += x * q; b2 += y * q; b3 += q
+        }
+        // [sxx sxy sx; sxy syy sy; sx sy n] * [D E F] = -[b1 b2 b3]
+        val a = arrayOf(doubleArrayOf(sxx, sxy, sx, -b1), doubleArrayOf(sxy, syy, sy, -b2), doubleArrayOf(sx, sy, n, -b3))
+        for (c in 0..2) {
+            var piv = c
+            for (r in c + 1..2) if (Math.abs(a[r][c]) > Math.abs(a[piv][c])) piv = r
+            if (Math.abs(a[piv][c]) < 1e-9) return null
+            val t = a[c]; a[c] = a[piv]; a[piv] = t
+            for (r in 0..2) if (r != c) {
+                val f = a[r][c] / a[c][c]
+                for (k in c..3) a[r][k] -= f * a[c][k]
+            }
+        }
+        val d = a[0][3] / a[0][0]; val e = a[1][3] / a[1][1]; val f = a[2][3] / a[2][2]
+        val r2 = d * d / 4 + e * e / 4 - f
+        if (r2.isNaN() || r2 <= 0.0) return null
+        val r = Math.sqrt(r2)
+        return if (r in 4.0..90.0) r else null
+    }
+
+    private fun computeArms(step: Routing.Step) {
         val before = step.bearingBefore.toDouble()
         val n = max1(step.exit)
         val chosenAngle = rel(step.bearingAfter.toDouble(), before)
@@ -71,23 +107,25 @@ class RoundaboutView(ctx: Context) : View(ctx) {
                 if (j < x.entry.size && x.entry[j]) found.add(rel(x.bearings[j].toDouble(), before))
             }
         }
+        ringM = fitRadius(inter) ?: 22.0
         val out = ArrayList<Arm>()
-        return if (found.size == n - 1) {
+        numApprox = false
+        approx = false
+        if (inter.size >= 2 && (found.isNotEmpty() || n == 1)) {
+            // Real road angles. Numbers follow the order the exits are passed.
             found.forEachIndexed { i, a -> out.add(Arm(a, i + 1, false)) }
-            out.add(Arm(chosenAngle, n, true))
-            out to false
+            val num = if (found.size == n - 1) n else maxOf(n, found.size + 1)
+            if (found.size != n - 1) numApprox = true
+            out.add(Arm(chosenAngle, num, true))
         } else {
-            // Data does not match the exit count: spread the earlier exits evenly along the circle.
-            // Traffic circulates counter-clockwise from the entry at the bottom (right-hand traffic).
+            // No road angles from the provider: spread the earlier exits evenly (counter-clockwise from the entry).
             val phi = ((180.0 - chosenAngle) + 360.0) % 360.0
             val total = if (phi < 1.0) 360.0 else phi
-            for (e in 1 until n) {
-                val p = total * e / n
-                out.add(Arm(180.0 - p, e, false))
-            }
+            for (e in 1 until n) out.add(Arm(180.0 - total * e / n, e, false))
             out.add(Arm(chosenAngle, n, true))
-            out to true
+            approx = true
         }
+        arms = out
     }
 
     override fun onDraw(c: Canvas) {
@@ -96,23 +134,28 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         val h = height.toFloat()
         val s = min(w, h)
         val cx = w / 2
-        val cy = h * (if (compact) 0.54f else 0.46f)
-        val r = s * (if (compact) 0.15f else 0.17f)
-        ring.strokeWidth = s * 0.035f
-        grey.strokeWidth = s * 0.045f
-        blue.strokeWidth = s * 0.06f
-        dark.strokeWidth = s * 0.06f
-        txt.textSize = s * 0.075f
+        val cy = if (compact) h * 0.5f else h * 0.56f
+        val frac = ((ringM.coerceIn(8.0, 60.0) - 8.0) / 52.0).toFloat()
+        val r = s * (0.12f + 0.09f * frac)
+        val labelR = s * (if (compact) 0.075f else 0.065f)
+        val extent = if (compact) 0.49f else 0.44f
+        val len = s * extent - r - labelR * 1.6f
+        ring.strokeWidth = s * 0.04f
+        grey.strokeWidth = s * 0.05f
+        blue.strokeWidth = s * 0.07f
+        dark.strokeWidth = s * 0.07f
+        txt.textSize = labelR * 1.15f
 
         if (!compact) {
             c.drawText(title, 16f, 44f, head)
             if (approx) c.drawText("exit angles approximate", 16f, 80f, small)
+            else if (numApprox) c.drawText("exit numbers approximate", 16f, 80f, small)
         }
 
         // entry road from the bottom
-        c.drawLine(cx, h - 8f, cx, cy + r, dark)
+        c.drawLine(cx, h - 4f, cx, cy + r, dark)
         val ap = Path().apply {
-            moveTo(cx, cy + r + s * 0.04f)
+            moveTo(cx, cy + r + s * 0.03f)
             lineTo(cx - s * 0.05f, cy + r + s * 0.12f)
             lineTo(cx + s * 0.05f, cy + r + s * 0.12f)
             close()
@@ -121,7 +164,6 @@ class RoundaboutView(ctx: Context) : View(ctx) {
 
         c.drawCircle(cx, cy, r, ring)
 
-        val len = s * (if (compact) 0.22f else 0.30f)
         for (a in arms.sortedBy { if (it.chosen) 1 else 0 }) {
             val rad = Math.toRadians(a.angle)
             val sx = cx + (r * sin(rad)).toFloat()
@@ -129,10 +171,12 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             val ex = cx + ((r + len) * sin(rad)).toFloat()
             val ey = cy - ((r + len) * cos(rad)).toFloat()
             c.drawLine(sx, sy, ex, ey, if (a.chosen) blue else grey)
-            val lx = cx + ((r + len + s * (if (compact) 0.05f else 0.06f)) * sin(rad)).toFloat()
-            val ly = cy - ((r + len + s * (if (compact) 0.05f else 0.06f)) * cos(rad)).toFloat()
-            c.drawCircle(lx, ly, s * (if (compact) 0.075f else 0.065f), if (a.chosen) fillBlue else fillGrey)
+            val lr = r + len + labelR * 0.6f
+            val lx = cx + (lr * sin(rad)).toFloat()
+            val ly = cy - (lr * cos(rad)).toFloat()
+            c.drawCircle(lx, ly, labelR, if (a.chosen) fillBlue else fillGrey)
             c.drawText(a.number.toString(), lx, ly + txt.textSize * 0.35f, txt)
         }
+        if (compact && approx) c.drawText("≈", w - s * 0.1f, s * 0.12f, small)
     }
 }
