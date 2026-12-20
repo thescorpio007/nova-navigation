@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 4)" \
-            --notes "Stage 4: live traffic colours, speed limit sign, over-speed alert, speed camera alerts, faster-route suggestions, plus turn-by-turn voice, rerouting, lanes, roundabout view. Includes search, routes, GPS status, connector, updates, issue log. Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 5)" \
+            --notes "Stage 5: TomTom, Google and OpenStreetMap providers with automatic fallback, plus traffic colours, speed limit sign, over-speed and camera alerts, turn-by-turn voice, rerouting, lanes, roundabout view. Includes search, routes, GPS status, connector, updates, issue log. Android phone."

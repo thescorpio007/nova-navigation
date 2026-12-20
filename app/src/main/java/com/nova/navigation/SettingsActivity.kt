@@ -36,9 +36,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private val providers = listOf(
         Prefs.MAPBOX to "Mapbox",
-        Prefs.TOMTOM to "TomTom (stage 5)",
-        Prefs.GOOGLE to "Google (stage 5)",
-        Prefs.OSM to "OpenStreetMap (stage 5)"
+        Prefs.TOMTOM to "TomTom",
+        Prefs.GOOGLE to "Google",
+        Prefs.OSM to "OpenStreetMap (no key)"
     )
 
     private class Section(val view: LinearLayout, val keywords: String)
@@ -71,8 +71,10 @@ class SettingsActivity : AppCompatActivity() {
         val spinner = Spinner(this)
         val token = EditText(this)
         val relay = EditText(this)
+        val tomtom = EditText(this)
+        val google = EditText(this)
         col.addView(section("2", "Map provider & keys", "map provider mapbox tomtom google openstreetmap key token") { s ->
-            s.addView(sub("2.1", "Map provider"))
+            s.addView(sub("2.1", "Search & route provider (the map picture stays Mapbox)"))
             spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, providers.map { it.second })
             spinner.setSelection(providers.indexOfFirst { it.first == Prefs.provider(this) }.coerceAtLeast(0))
             s.addView(spinner)
@@ -87,10 +89,17 @@ class SettingsActivity : AppCompatActivity() {
             s.addView(token)
             s.addView(keyRow(token, "mapbox", Guides.mapbox.url) { KeyTest.mapbox(it) })
 
-            s.addView(sub("2.3", "Other providers (available in stage 5)"))
-            s.addView(linkRow("TomTom", "tomtom", Guides.tomtom.url))
-            s.addView(linkRow("Google Maps", "google", Guides.google.url))
+            s.addView(sub("2.3", "TomTom key"))
+            tomtom.apply { setText(Prefs.tomtomKey(this@SettingsActivity)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; isSingleLine = true }
+            s.addView(tomtom)
+            s.addView(keyRow(tomtom, "tomtom", Guides.tomtom.url) { KeyTest.tomtom(it) })
+            s.addView(sub("2.4", "Google key (Places API New + Routes API)"))
+            google.apply { setText(Prefs.googleKey(this@SettingsActivity)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; isSingleLine = true }
+            s.addView(google)
+            s.addView(keyRow(google, "google", Guides.google.url) { KeyTest.google(it) })
+            s.addView(sub("2.5", "OpenStreetMap"))
             s.addView(linkRow("OpenStreetMap (no key needed)", "osm", Guides.osm.url))
+            s.addView(note("If the chosen provider fails, Nova tries the others that have a key, and OpenStreetMap last. OpenStreetMap has no live traffic or speed limits, and its free servers are for light use."))
         })
 
         // 3 · Units & language
@@ -214,11 +223,9 @@ class SettingsActivity : AppCompatActivity() {
 
         col.addView(btn("Save") {
             val chosen = providers[spinner.selectedItemPosition].first
-            if (chosen != Prefs.MAPBOX) {
-                Toast.makeText(this, "Only Mapbox works in this build", Toast.LENGTH_LONG).show()
-                return@btn
-            }
             Prefs.setProvider(this, chosen)
+            Prefs.setTomtomKey(this, tomtom.text.toString())
+            Prefs.setGoogleKey(this, google.text.toString())
             Prefs.setMapboxToken(this, token.text.toString())
             Prefs.setRelayToken(this, relay.text.toString())
             NovaLog.info("SETTINGS", "Saved (provider $chosen)")

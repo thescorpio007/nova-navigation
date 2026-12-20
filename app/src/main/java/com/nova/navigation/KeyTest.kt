@@ -1,6 +1,8 @@
 package com.nova.navigation
 
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
@@ -29,6 +31,44 @@ object KeyTest {
         } catch (e: Throwable) {
             NovaLog.warn("KEYTEST", "Mapbox test failed: ${e.javaClass.simpleName} ${e.message}")
             "No internet connection or Mapbox is unreachable. Check your connection and try again."
+        }
+    }
+
+    fun tomtom(key: String): String {
+        val k = key.trim()
+        if (k.isEmpty()) return "Paste the TomTom key first."
+        return try {
+            http.newCall(Request.Builder().url("https://api.tomtom.com/search/2/search/london.json?limit=1&key=$k").build()).execute().use { r ->
+                NovaLog.info("KEYTEST", "TomTom: HTTP ${r.code}")
+                when {
+                    r.isSuccessful -> "✓ The TomTom key works for Search. Routing must also be enabled for the key."
+                    r.code == 401 || r.code == 403 -> "✗ TomTom refused this key (${r.code}). Check it in your TomTom dashboard."
+                    else -> "TomTom answered HTTP ${r.code}. Try again later."
+                }
+            }
+        } catch (e: Throwable) {
+            NovaLog.warn("KEYTEST", "TomTom test failed: ${e.javaClass.simpleName} ${e.message}")
+            "No internet connection or TomTom is unreachable."
+        }
+    }
+
+    fun google(key: String): String {
+        val k = key.trim()
+        if (k.isEmpty()) return "Paste the Google key first."
+        return try {
+            val body = """{"textQuery":"london"}""".toRequestBody("application/json".toMediaType())
+            http.newCall(Request.Builder().url("https://places.googleapis.com/v1/places:searchText")
+                .header("X-Goog-Api-Key", k).header("X-Goog-FieldMask", "places.displayName").post(body).build()).execute().use { r ->
+                NovaLog.info("KEYTEST", "Google: HTTP ${r.code}")
+                when {
+                    r.isSuccessful -> "✓ The Google key works for Places. The Routes API must also be enabled."
+                    r.code == 400 || r.code == 403 -> "✗ Google refused this key (${r.code}). Enable Places API (New) and Routes API, and check billing."
+                    else -> "Google answered HTTP ${r.code}. Try again later."
+                }
+            }
+        } catch (e: Throwable) {
+            NovaLog.warn("KEYTEST", "Google test failed: ${e.javaClass.simpleName} ${e.message}")
+            "No internet connection or Google is unreachable."
         }
     }
 

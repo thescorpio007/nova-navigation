@@ -36,7 +36,7 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         val (a, ap) = computeArms(step)
         arms = a
         approx = ap
-        title = "Take exit ${max1(step.exit)}"
+        title = if (step.exit < 1) "Roundabout" else "Take exit ${step.exit}"
         invalidate()
     }
 

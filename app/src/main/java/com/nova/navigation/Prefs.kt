@@ -35,6 +35,11 @@ object Prefs {
     fun mapboxToken(c: Context): String = sp(c).getString("mapbox_token", "") ?: ""
     fun setMapboxToken(c: Context, v: String) = sp(c).edit().putString("mapbox_token", v.trim()).apply()
 
+    fun tomtomKey(c: Context): String = sp(c).getString("tomtom_key", "") ?: ""
+    fun setTomtomKey(c: Context, v: String) = sp(c).edit().putString("tomtom_key", v.trim()).apply()
+    fun googleKey(c: Context): String = sp(c).getString("google_key", "") ?: ""
+    fun setGoogleKey(c: Context, v: String) = sp(c).edit().putString("google_key", v.trim()).apply()
+
     fun relayToken(c: Context): String = secure(c)?.getString("relay_token", "") ?: ""
     fun setRelayToken(c: Context, v: String) {
         secure(c)?.edit()?.putString("relay_token", v.trim())?.apply()

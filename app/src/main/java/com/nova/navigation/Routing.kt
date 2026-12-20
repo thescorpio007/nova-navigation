@@ -119,7 +119,7 @@ object Routing {
         return out to null
     }
 
-    private fun parseSteps(route: JSONObject): List<Step> {
+    internal fun parseSteps(route: JSONObject): List<Step> {
         val out = ArrayList<Step>()
         val legs = route.optJSONArray("legs") ?: return out
         for (li in 0 until legs.length()) {

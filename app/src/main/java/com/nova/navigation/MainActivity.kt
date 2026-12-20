@@ -146,10 +146,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val token = Prefs.mapboxToken(this)
-        if (Prefs.provider(this) != Prefs.MAPBOX) {
-            message("This map provider arrives in stage 5.\nChoose Mapbox in Settings for now.")
-        } else if (token.isEmpty()) {
-            message("Enter your Mapbox public token in Settings › 2.2 to show the map.")
+        if (token.isEmpty()) {
+            message("Enter your Mapbox public token in Settings › 2.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)")
         } else {
             MapboxOptions.accessToken = token
             val mv = MapView(this)
@@ -250,8 +248,9 @@ class MainActivity : AppCompatActivity() {
         val near = lastPoint
         val lang = Prefs.guideLang(this)
         thread {
-            val (places, fail) = Routing.search(token, q, near, lang)
+            val (places, fail) = Providers.search(this, q, near, lang)
             runOnUiThread {
+                Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || searchBox.text.toString().trim() != q) return@runOnUiThread
                 resultsBox.removeAllViews()
                 if (fail != null) { resultsBox.addView(note(fail.message)); return@runOnUiThread }
@@ -288,8 +287,9 @@ class MainActivity : AppCompatActivity() {
         val token = Prefs.mapboxToken(this)
         val lang = Prefs.guideLang(this)
         thread {
-            val (list, fail) = Routing.routes(token, from, p.point, lang)
+            val (list, fail) = Providers.routes(this, from, p.point, lang)
             runOnUiThread {
+                Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing) return@runOnUiThread
                 if (fail != null || list.isNullOrEmpty()) {
                     showPanelMessage(fail?.message ?: "No route found.")

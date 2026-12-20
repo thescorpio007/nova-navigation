@@ -99,7 +99,7 @@ object Guides {
 
     val tomtom = Guide(
         "tomtom",
-        T("TomTom (stage 5)", "TomTom (المرحلة 5)", "TomTom (étape 5)"),
+        T("TomTom", "TomTom", "TomTom"),
         "https://developer.tomtom.com",
         T("TomTom developer portal", "بوابة مطوري TomTom", "Portail développeur TomTom"),
         listOf(
@@ -113,14 +113,14 @@ object Guides {
               "انسخ المفتاح والصقه هنا.",
               "Copiez la clé et collez-la ici.")
         ),
-        T("Available in stage 5. TomTom is the provider with speed camera data.",
-          "متاح في المرحلة 5. TomTom هو المزوّد الذي يوفر بيانات رادارات السرعة.",
-          "Disponible à l'étape 5. TomTom est le fournisseur avec les données de radars.")
+        T("TomTom gives live traffic for search and routes. Paste the key in Settings 2.3 and tap Test key.",
+          "يوفر TomTom حركة المرور المباشرة للبحث والمسارات. الصق المفتاح في الإعدادات 2.3 واضغط اختبار المفتاح.",
+          "TomTom fournit le trafic en direct pour la recherche et les itinéraires. Collez la clé dans Réglages 2.3 et touchez Tester la clé.")
     )
 
     val google = Guide(
         "google",
-        T("Google Maps (stage 5)", "خرائط Google (المرحلة 5)", "Google Maps (étape 5)"),
+        T("Google Maps", "خرائط Google", "Google Maps"),
         "https://console.cloud.google.com/google/maps-apis",
         T("Google Maps Platform", "منصة خرائط Google", "Google Maps Platform"),
         listOf(
@@ -130,32 +130,32 @@ object Guides {
             T("Create a project and enable billing (Google asks for a card even for the free credit).",
               "أنشئ مشروعاً وفعّل الفوترة (تطلب Google بطاقة حتى للرصيد المجاني).",
               "Créez un projet et activez la facturation (Google demande une carte même pour le crédit gratuit)."),
-            T("Enable the Maps, Routes and Places APIs, then create an API key under Credentials.",
+            T("Enable the Routes API and Places API (New), then create an API key under Credentials.",
               "فعّل واجهات Maps وRoutes وPlaces ثم أنشئ مفتاح API من Credentials.",
               "Activez les API Maps, Routes et Places, puis créez une clé API dans Credentials."),
             T("Restrict the key to this app and set a spending limit.",
               "قيّد المفتاح بهذا التطبيق وحدّد سقفاً للإنفاق.",
               "Limitez la clé à cette appli et fixez un plafond de dépenses.")
         ),
-        T("Available in stage 5. This is the only provider that needs a payment card on file: set a budget alert.",
-          "متاح في المرحلة 5. هذا المزوّد الوحيد الذي يتطلب بطاقة دفع: فعّل تنبيه الميزانية.",
-          "Disponible à l'étape 5. Seul fournisseur qui demande une carte bancaire : activez une alerte de budget.")
+        T("Paste the key in Settings 2.4. Google is the only provider that needs a payment card on file: set a budget alert. Enable Places API (New) and Routes API.",
+          "الصق المفتاح في الإعدادات 2.4. Google هو المزوّد الوحيد الذي يتطلب بطاقة دفع: فعّل تنبيه الميزانية. فعّل Places API (New) وRoutes API.",
+          "Collez la clé dans Réglages 2.4. Seul fournisseur qui demande une carte bancaire : activez une alerte de budget. Activez Places API (New) et Routes API.")
     )
 
     val osm = Guide(
         "osm",
-        T("OpenStreetMap (stage 5)", "OpenStreetMap (المرحلة 5)", "OpenStreetMap (étape 5)"),
+        T("OpenStreetMap", "OpenStreetMap", "OpenStreetMap"),
         "https://www.openstreetmap.org",
         T("OpenStreetMap", "OpenStreetMap", "OpenStreetMap"),
         listOf(
             T("No account and no key are needed in Nova Navigation.",
               "لا حاجة لحساب ولا مفتاح في Nova Navigation.",
               "Aucun compte ni clé n'est nécessaire dans Nova Navigation."),
-            T("It is free and works offline, but has no live traffic.",
-              "مجاني ويعمل دون اتصال، لكن بلا حركة مرور مباشرة.",
-              "Gratuit et utilisable hors ligne, mais sans trafic en direct.")
+            T("It is free but needs internet, and has no live traffic or speed limits. The free servers are for light use.",
+              "مجاني لكنه يحتاج إلى الإنترنت، وبلا حركة مرور مباشرة أو حدود سرعة. الخوادم المجانية للاستخدام الخفيف.",
+              "Gratuit mais nécessite internet, sans trafic en direct ni limites de vitesse. Les serveurs gratuits sont pour un usage léger.")
         ),
-        T("Available in stage 5.", "متاح في المرحلة 5.", "Disponible à l'étape 5.")
+        T("Choose it in Settings 2.1. It is also the last fallback if the others fail.", "اختره من الإعدادات 2.1. وهو أيضاً الخيار الأخير إذا فشلت البقية.", "Choisissez-le dans Réglages 2.1. C'est aussi le dernier recours si les autres échouent.")
     )
 
     val all = listOf(overview, mapbox, github, tomtom, google, osm)

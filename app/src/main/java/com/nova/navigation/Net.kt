@@ -1,7 +1,9 @@
 package com.nova.navigation
 
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -17,11 +19,22 @@ object Net {
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    fun getJson(tag: String, url: String): Result {
+    fun getJson(tag: String, url: String): Result =
+        run(tag) { Request.Builder().url(url).header("User-Agent", "NovaNavigation").build() }
+
+    fun postJson(tag: String, url: String, headers: Map<String, String>, body: String): Result =
+        run(tag) {
+            val b = Request.Builder().url(url).header("User-Agent", "NovaNavigation")
+                .post(body.toRequestBody("application/json".toMediaType()))
+            headers.forEach { (k, v) -> b.header(k, v) }
+            b.build()
+        }
+
+    private fun run(tag: String, make: () -> Request): Result {
         var last: Result = Result(-1, null, "no attempt")
         for (attempt in 1..2) {
             try {
-                http.newCall(Request.Builder().url(url).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+                http.newCall(make()).execute().use { r ->
                     val body = r.body?.string() ?: ""
                     val j = try { JSONObject(body) } catch (_: Exception) { null }
                     last = Result(r.code, j, null)

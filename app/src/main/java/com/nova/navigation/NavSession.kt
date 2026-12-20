@@ -198,9 +198,10 @@ class NavSession(
         voice.speak(VoiceGuide.phrase(lang, "reroute"))
         NovaLog.info("NAV", "Off route: recalculating")
         thread {
-            val (list, fail) = Routing.routes(token, from, dest, lang)
+            val (list, fail) = Providers.routes(act, from, dest, lang)
             act.runOnUiThread {
                 rerouting = false
+                Providers.takeNote()?.let { Toast.makeText(act, it, Toast.LENGTH_LONG).show() }
                 if (ended) return@runOnUiThread
                 if (fail != null || list.isNullOrEmpty()) {
                     NovaLog.warn("NAV", "Reroute failed: ${fail?.message}")
@@ -491,7 +492,7 @@ class NavSession(
         val from = engine.currentFix().snapped
         val eng = engine
         thread {
-            val (list, fail) = Routing.routes(token, from, dest, lang)
+            val (list, fail) = Providers.routes(act, from, dest, lang)
             act.runOnUiThread {
                 if (ended || eng !== engine || fail != null || list.isNullOrEmpty()) return@runOnUiThread
                 val best = list[0]
