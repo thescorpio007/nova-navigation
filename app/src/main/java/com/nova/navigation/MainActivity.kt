@@ -156,6 +156,7 @@ class MainActivity : NovaActivity() {
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 24L * 3600 * 1000) {
             UpdateFlow.run(this, manual = false)
         }
+        connectorNotice()
         offlineUpdateCard()
     }
 
@@ -1116,8 +1117,22 @@ class MainActivity : NovaActivity() {
 
     // ---------------------------------------------------------------- Claude connector
 
+    /** The 24-hour switch: when it ended, the connector is off and the person is told once. */
+    private fun connectorNotice() {
+        try {
+            if (Prefs.connectorCheckExpiry(this)) NovaLog.info("RELAY", "Connector switched off after 24 hours")
+            if (Prefs.connectorNoticePending(this) && !isFinishing) {
+                Prefs.clearConnectorNotice(this)
+                TBuilder(this).setTitle("Claude connector")
+                    .setMessage("The connector switched off after 24 hours. Switch it on again if you need it.")
+                    .setPositiveButton("OK", null).show()
+            }
+        } catch (e: Throwable) { NovaLog.warn("RELAY", "Notice failed: ${e.message}") }
+    }
+
     private fun pollRelay() {
-        if (Prefs.relayToken(this).isEmpty()) return
+        runOnUiThread { connectorNotice() }
+        if (Prefs.relayToken(this).isEmpty() || !Prefs.connectorActive(this)) return
         thread {
             val now = System.currentTimeMillis()
             if (now - lastStatusPush > 3600_000) {

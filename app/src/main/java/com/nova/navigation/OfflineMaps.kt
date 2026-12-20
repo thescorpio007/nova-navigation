@@ -52,10 +52,12 @@ object OfflineMaps {
         val ts = System.currentTimeMillis()
         val id = "${label.replace('|', ' ')}|${km.toInt()}|$ts"
         val g = box(centre, km)
+        val need = packsFor((2 * km) * (2 * km))
+        if (need + packsUsed(c) > QUOTA) { onDone(overQuotaMessage(c, need)); return }
         load(c, id, g, 14, false, onProgress, { h -> h }) { err ->
             if (err == null) {
                 val ring = g.coordinates()[0]
-                addMeta(c, Meta(id, label, "area", 14, ts, ts, ring.minOf { it.longitude() }, ring.minOf { it.latitude() }, ring.maxOf { it.longitude() }, ring.maxOf { it.latitude() }))
+                addMeta(c, Meta(id, label, "area", 14, ts, ts, ring.minOf { it.longitude() }, ring.minOf { it.latitude() }, ring.maxOf { it.longitude() }, ring.maxOf { it.latitude() }, packsFor((2 * km) * (2 * km))))
                 saveGeo(c, ts, g.toJson())
             }
             onDone(err)
@@ -92,7 +94,7 @@ object OfflineMaps {
                 }) { res ->
                     if (res.isError) {
                         NovaLog.warn("OFFLINE", "Tile download failed: ${res.error?.message}")
-                        onDone("The download failed: ${res.error?.message ?: "unknown"}")
+                        onDone(friendly(res.error?.message))
                     } else {
                         NovaLog.info("OFFLINE", "Region saved: ${id.substringBefore('|')}")
                         onDone(null)
@@ -105,7 +107,7 @@ object OfflineMaps {
                     if (res.isError && failed == null) failed = res.error?.message ?: "style download failed"
                     stylesLeft--
                     if (stylesLeft == 0) {
-                        if (failed != null) { NovaLog.warn("OFFLINE", "Style pack failed: $failed"); onDone("The download failed: $failed") }
+                        if (failed != null) { NovaLog.warn("OFFLINE", "Style pack failed: $failed"); onDone(friendly(failed)) }
                         else startRegion()
                     }
                 }
@@ -116,18 +118,39 @@ object OfflineMaps {
         }
     }
 
+    // ---------- Mapbox offline limit ----------
+
+    /** Mapbox allows 750 offline map tiles (tile packs) in total on the account. One pack covers very roughly 100 km2. */
+    const val QUOTA = 750
+    private const val KM2_PER_PACK = 100.0
+
+    fun packsFor(areaKm2: Double): Int = Math.ceil(areaKm2 / KM2_PER_PACK).toInt().coerceAtLeast(1)
+
+    /** Packs used by the downloads Nova knows about (an estimate; downloads made before build 22 are not counted). */
+    fun packsUsed(c: Context): Int = metas(c).sumOf { it.packs }
+
+    fun overQuotaMessage(c: Context, need: Int): String =
+        "This needs about $need of the $QUOTA offline map tiles Mapbox allows, and about ${packsUsed(c)} are already used. " +
+            "Delete an old area (15.5) or choose a smaller area. Roads-only detail does not save tiles."
+
+    private fun friendly(msg: String?): String {
+        val m = msg ?: "unknown"
+        return if (m.contains("maximum allowed")) "Mapbox allows only $QUOTA offline map tiles in total and this download does not fit. Delete an old area or choose a smaller one."
+        else "The download failed: $m"
+    }
+
     // ---------- records (countries, route areas, areas) ----------
 
     /** A downloaded region we know about. created is also the name of its saved shape file. */
     class Meta(val id: String, val name: String, val kind: String, val maxZoom: Int, val created: Long, var updated: Long,
-               val w: Double, val s: Double, val e: Double, val n: Double)
+               val w: Double, val s: Double, val e: Double, val n: Double, val packs: Int = 0)
 
     fun metas(c: Context): List<Meta> = try {
         val a = JSONArray(Prefs.offlineMeta(c))
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
             Meta(o.getString("id"), o.getString("name"), o.getString("kind"), o.getInt("z"), o.getLong("c"), o.getLong("u"),
-                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"))
+                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("p", 0))
         }
     } catch (e: Throwable) { emptyList() }
 
@@ -135,7 +158,7 @@ object OfflineMaps {
         val a = JSONArray()
         list.forEach {
             a.put(JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("z", it.maxZoom)
-                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n))
+                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n).put("p", it.packs))
         }
         Prefs.setOfflineMeta(c, a.toString())
     }
@@ -252,7 +275,7 @@ object OfflineMaps {
         } catch (e: Throwable) { onDone("The border could not be read."); return id }
         saveGeo(c, ts, country.geoJson)
         load(c, id, geo, maxZoom, false, onProgress, onHandle) { err ->
-            if (err == null) addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n))
+            if (err == null) addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2)))
             else { try { geoFile(c, ts).delete() } catch (_: Throwable) {} }
             onDone(err)
         }
@@ -314,10 +337,13 @@ object OfflineMaps {
         val ts = System.currentTimeMillis()
         val id = "${name.replace('|', ' ')}|$halfKm|$ts"
         val g = corridor(points, halfKm.toDouble())
+        val routeKm = points.zipWithNext { a, b -> distM(a, b) }.sum() / 1000.0
+        val need = packsFor(routeKm * 2.0 * halfKm)
+        if (need + packsUsed(c) > QUOTA) { onDone(overQuotaMessage(c, need)); return }
         load(c, id, g, 14, false, onProgress, { h -> h }) { err ->
             if (err == null) {
                 val all = points
-                addMeta(c, Meta(id, name, "route", 14, ts, ts, all.minOf { it.longitude() } - 0.05, all.minOf { it.latitude() } - 0.05, all.maxOf { it.longitude() } + 0.05, all.maxOf { it.latitude() } + 0.05))
+                addMeta(c, Meta(id, name, "route", 14, ts, ts, all.minOf { it.longitude() } - 0.05, all.minOf { it.latitude() } - 0.05, all.maxOf { it.longitude() } + 0.05, all.maxOf { it.latitude() } + 0.05, packsFor(routeKm * 2.0 * halfKm)))
             }
             onDone(err)
         }

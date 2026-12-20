@@ -552,7 +552,13 @@ class SettingsActivity : NovaActivity() {
                         Prefs.setOfflineRouteKm(ctx, v[i]); Ui.setSub(widthRow, "${v[i]} km each side of the route")
                     }
                 }
-                addCard(listOf(here, home, country, managed, widthRow, mine))
+                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "15.7", "Offline map space", "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
+                space.setOnClickListener {
+                    TBuilder(ctx).setTitle("Offline map space")
+                        .setMessage("Mapbox allows ${OfflineMaps.QUOTA} offline map tiles in total. About ${OfflineMaps.packsUsed(ctx)} are used by the areas Nova knows about (an estimate; areas downloaded before build 22 are not counted). One tile covers roughly 100 km², so a whole country usually does not fit. Delete areas in 15.5 or 15.3 to free space.")
+                        .setPositiveButton("Close", null).show()
+                }
+                addCard(listOf(here, home, mine, country, managed, widthRow, space))
                 addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 15.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 15.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (15.6).")
             }
             "backup" -> {
@@ -597,6 +603,32 @@ class SettingsActivity : NovaActivity() {
                 ))
             }
             "connector" -> {
+                Prefs.connectorCheckExpiry(ctx)
+                var guard = false
+                val dfmt = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
+                lateinit var swRow: LinearLayout
+                swRow = Ui.switchRow(ctx, p, "⏱", "#7E57C2", "9.0", "Connector on / off", Prefs.connectorActive(ctx)) { v ->
+                    if (guard) return@switchRow
+                    val sw = swRow.getChildAt(swRow.childCount - 1) as androidx.appcompat.widget.SwitchCompat
+                    if (v) {
+                        Prefs.setConnectorOn(ctx, true)
+                        Ui.setSub(swRow, "On until ${dfmt.format(java.util.Date(Prefs.connectorUntil(ctx)))}")
+                        T.toast(ctx, "The connector is on for 24 hours, then it switches off by itself.", Toast.LENGTH_LONG).show()
+                    } else {
+                        guard = true; sw.isChecked = true; guard = false
+                        TBuilder(ctx).setTitle("Switch the connector off?")
+                            .setMessage("Nova stops sending status reports and stops checking for Claude's requests.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Yes, switch off") { _, _ ->
+                                Prefs.setConnectorOn(ctx, false)
+                                guard = true; sw.isChecked = false; guard = false
+                                Ui.setSub(swRow, "Off")
+                            }.show()
+                    }
+                }
+                Ui.setSub(swRow, if (Prefs.connectorActive(ctx)) "On until ${dfmt.format(java.util.Date(Prefs.connectorUntil(ctx)))}" else "Off")
+                addCard(listOf(swRow))
+                addNote("9.0  The connector switches itself off 24 hours after you switch it on. While it is off, Nova sends nothing to the relay and checks nothing.")
                 addNote("9.1  Connector token (GitHub, relay repo only)")
                 val f = field(Prefs.relayToken(ctx), "github_pat_…", true) { Prefs.setRelayToken(ctx, it) }
                 content.addView(f)
@@ -729,6 +761,13 @@ class SettingsActivity : NovaActivity() {
 
     private fun countryDetail(c: OfflineMaps.Country) {
         val ctx = this
+        val need = OfflineMaps.packsFor(c.areaKm2)
+        if (need + OfflineMaps.packsUsed(ctx) > OfflineMaps.QUOTA) {
+            TBuilder(ctx).setTitle("Too big for the Mapbox limit")
+                .setMessage("${c.name} needs about $need of the ${OfflineMaps.QUOTA} offline map tiles Mapbox allows, and about ${OfflineMaps.packsUsed(ctx)} are already used. Delete an old area (15.5) or use 15.1 and 15.2 for the area around you or Home. Roads-only detail does not save tiles.")
+                .setPositiveButton("Close", null).show()
+            return
+        }
         val lat = (c.s + c.n) / 2
         val roads = OfflineMaps.estimateBytes(c.areaKm2, lat, 12)
         val streets = OfflineMaps.estimateBytes(c.areaKm2, lat, 14)
@@ -745,7 +784,7 @@ class SettingsActivity : NovaActivity() {
                     return@setItems
                 }
                 TBuilder(ctx).setTitle("Download ${c.name}?")
-                    .setMessage("Detail: ${if (z == 12) "roads only" else "streets"}\nEstimated size: ${fmtMb(size)} (a guess)\nFree space: ${fmtMb(free)}\nUse Wi-Fi if you can.")
+                    .setMessage("Detail: ${if (z == 12) "roads only" else "streets"}\nEstimated size: ${fmtMb(size)} (a guess)\nFree space: ${fmtMb(free)}\nMap tiles used: about $need of ${OfflineMaps.QUOTA} (Mapbox limit)\nUse Wi-Fi if you can.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Download") { _, _ -> runCountryDownload(c, z) }
                     .show()

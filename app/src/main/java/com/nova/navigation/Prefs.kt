@@ -208,6 +208,23 @@ object Prefs {
         secure(c)?.let { load(it.edit(), o.getJSONObject("secure")) }
     }
 
+    /** Claude connector switch: epoch ms when it switches itself off; 0 = off. Always off after a fresh install or update. */
+    fun connectorUntil(c: Context): Long = sp(c).getLong("connector_until", 0L)
+    fun connectorActive(c: Context): Boolean = connectorUntil(c) > System.currentTimeMillis()
+    fun setConnectorOn(c: Context, on: Boolean) =
+        sp(c).edit().putLong("connector_until", if (on) System.currentTimeMillis() + 24L * 3600 * 1000 else 0L).apply()
+    /** True once, when the 24 hours ended: the switch is then turned off and a notice is waiting. */
+    fun connectorCheckExpiry(c: Context): Boolean {
+        val u = connectorUntil(c)
+        if (u != 0L && u <= System.currentTimeMillis()) {
+            sp(c).edit().putLong("connector_until", 0L).putBoolean("connector_notice", true).apply()
+            return true
+        }
+        return false
+    }
+    fun connectorNoticePending(c: Context): Boolean = sp(c).getBoolean("connector_notice", false)
+    fun clearConnectorNotice(c: Context) = sp(c).edit().putBoolean("connector_notice", false).apply()
+
     /** Offline map records (countries, route areas, areas); the map files themselves stay in the Mapbox tile store. */
     fun offlineMeta(c: Context): String = sp(c).getString("offline_meta", "[]") ?: "[]"
     fun setOfflineMeta(c: Context, v: String) = sp(c).edit().putString("offline_meta", v).apply()

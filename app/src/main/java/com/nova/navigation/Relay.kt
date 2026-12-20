@@ -42,7 +42,7 @@ object Relay {
 
     /** Lists waiting requests. Returns an empty list on any problem (and logs it). */
     fun pending(c: Context): List<PendingRequest> {
-        if (Prefs.relayToken(c).isEmpty()) return emptyList()
+        if (Prefs.relayToken(c).isEmpty() || !Prefs.connectorActive(c)) return emptyList()
         return try {
             http.newCall(req(c, "$API/navigation/requests").get().build()).execute().use { r ->
                 if (r.code == 404) return emptyList()
@@ -92,7 +92,7 @@ object Relay {
 
     /** Hourly and on a problem: cleaned records for Claude to read. */
     fun pushStatus(c: Context) {
-        if (Prefs.relayToken(c).isEmpty()) return
+        if (Prefs.relayToken(c).isEmpty() || !Prefs.connectorActive(c)) return
         val d = device()
         put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
         put(c, "navigation/$d/record.log", Report.errors(300), "Log $d")
