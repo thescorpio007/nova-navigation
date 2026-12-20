@@ -54,7 +54,7 @@ import kotlin.math.min
 import kotlin.math.tan
 
 /** Stage 2: search a destination, see every route: the chosen one in colour, the others in grey. */
-class MainActivity : AppCompatActivity() {
+class MainActivity : NovaActivity() {
 
     private lateinit var root: FrameLayout
     internal var mapView: MapView? = null
@@ -85,6 +85,9 @@ class MainActivity : AppCompatActivity() {
     private var expanded = false
     private var searchRunnable: Runnable? = null
     private var nav: NavSession? = null
+
+    /** A language change redraws this screen only when no trip is running. */
+    override fun canRedraw(): Boolean = nav == null
     private val chrome = ArrayList<View>()
     private var lastLocSave = 0L
     internal lateinit var pal: Theme.Pal
@@ -183,7 +186,7 @@ class MainActivity : AppCompatActivity() {
 
         NovaLog.takeLastCrash()?.let {
             NovaLog.warn("RECOVERED", "The app closed unexpectedly last time: $it")
-            Toast.makeText(this, "Nova recovered from an unexpected close. See Issues & history.", Toast.LENGTH_LONG).show()
+            T.toast(this, "Nova recovered from an unexpected close. See Issues & history.", Toast.LENGTH_LONG).show()
         }
 
         val token = Prefs.mapboxToken(this)
@@ -234,7 +237,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun message(text: String) {
-        val tv = TextView(this).apply {
+        val tv = NTextView(this).apply {
             this.text = text
             textSize = 18f
             setTextColor(pal.text)
@@ -246,7 +249,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
-    private fun squareButton(label: String, onClick: () -> Unit) = TextView(this).apply {
+    private fun squareButton(label: String, onClick: () -> Unit) = NTextView(this).apply {
         text = label
         textSize = 24f
         setTextColor(pal.text)
@@ -273,7 +276,7 @@ class MainActivity : AppCompatActivity() {
         recenterBtn = rc
         chrome.add(rc)
 
-        val chip = TextView(this).apply {
+        val chip = NTextView(this).apply {
             textSize = 16f
             setTextColor(Color.BLACK)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -307,17 +310,17 @@ class MainActivity : AppCompatActivity() {
         }
         val name = Prefs.userName(this).ifEmpty { "Driver" }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(24)) }
-        head.addView(TextView(this).apply {
+        head.addView(NTextView(this).apply {
             text = name.take(1).uppercase()
             textSize = 30f
             setTextColor(Color.BLACK)
             gravity = Gravity.CENTER
             background = Ui.round(pal.accent, dp(36).toFloat())
         }, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(16) })
-        head.addView(TextView(this).apply { text = name; textSize = 24f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        head.addView(NTextView(this).apply { text = name; textSize = 24f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
         panelV.addView(head)
         fun item(icon: String, label: String, f: () -> Unit) {
-            panelV.addView(TextView(this).apply {
+            panelV.addView(NTextView(this).apply {
                 text = "$icon   $label"
                 textSize = 19f
                 setTextColor(pal.text)
@@ -334,7 +337,7 @@ class MainActivity : AppCompatActivity() {
         item("🧾", "Issues & history") { startActivity(Intent(this, LogActivity::class.java)) }
         item("🔴", "Shut off") { nav?.end(false); finishAffinity() }
         panelV.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
-        panelV.addView(TextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
+        panelV.addView(NTextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
         val menuScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(pal.card) }
         menuScroll.addView(panelV)
         layer.addView(menuScroll, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
@@ -367,8 +370,8 @@ class MainActivity : AppCompatActivity() {
             background = Ui.round(pal.chip, dp(28).toFloat())
             setPadding(dp(16), 0, dp(8), 0)
         }
-        bar.addView(TextView(this).apply { text = "🔍"; textSize = 20f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-        searchBox = EditText(this).apply {
+        bar.addView(NTextView(this).apply { text = "🔍"; textSize = 20f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        searchBox = NEditText(this).apply {
             hint = "Where to?"
             isSingleLine = true
             textSize = 18f
@@ -379,7 +382,7 @@ class MainActivity : AppCompatActivity() {
             setOnFocusChangeListener { _, f -> if (f) expand() }
         }
         bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(56), 1f))
-        bar.addView(TextView(this).apply {
+        bar.addView(NTextView(this).apply {
             text = "🎤"
             textSize = 24f
             gravity = Gravity.CENTER
@@ -389,7 +392,7 @@ class MainActivity : AppCompatActivity() {
         sheet.addView(bar)
 
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
-        fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = TextView(this).apply {
+        fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
             text = "$icon  $label"
             textSize = 17f
             setTextColor(pal.text)
@@ -454,7 +457,7 @@ class MainActivity : AppCompatActivity() {
             speech.launch(i)
         } catch (e: ActivityNotFoundException) {
             NovaLog.warn("SEARCH", "Voice search not available on this phone")
-            Toast.makeText(this, "Voice search is not available on this phone.", Toast.LENGTH_LONG).show()
+            T.toast(this, "Voice search is not available on this phone.", Toast.LENGTH_LONG).show()
         } catch (e: Throwable) {
             NovaLog.error("SEARCH", "Voice search failed", e)
         }
@@ -477,9 +480,9 @@ class MainActivity : AppCompatActivity() {
     /** Hold a place in the history: pin it, or remove it. */
     private fun historyMenu(p: Routing.Place) {
         val pinned = Recents.isPinned(this, p)
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TBuilder(this)
             .setTitle(p.name)
-            .setItems(arrayOf(if (pinned) "Unpin" else "Pin (keep it always)", "Remove from history")) { _, w ->
+            .setItems(T.arr(arrayOf(if (pinned) "Unpin" else "Pin (keep it always)", "Remove from history"))) { _, w ->
                 if (w == 0) Recents.togglePin(this, p) else Recents.remove(this, p)
                 showRecents()
             }
@@ -491,11 +494,11 @@ class MainActivity : AppCompatActivity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), dp(12), dp(4), dp(12))
-        addView(TextView(context).apply { text = icon; textSize = 22f; setTextColor(pal.sub) },
+        addView(NTextView(context).apply { text = icon; textSize = 22f; setTextColor(pal.sub) },
             LinearLayout.LayoutParams(dp(44), -2))
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(TextView(context).apply { text = p.name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
-        if (p.detail.isNotEmpty()) col.addView(TextView(context).apply { text = p.detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        col.addView(NTextView(context).apply { text = p.name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        if (p.detail.isNotEmpty()) col.addView(NTextView(context).apply { text = p.detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         setOnClickListener { chooseDestination(p) }
     }
@@ -546,13 +549,13 @@ class MainActivity : AppCompatActivity() {
         fun pick() {
             val save = { p: Routing.Place ->
                 Saved.setKind(this, kind, p)
-                Toast.makeText(this, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
+                T.toast(this, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
             }
             PlacePicker.show(this, root, pal, "Set $label", false, lastPoint, { p -> if (p != null) save(p) }, {},
                 { pickOnMap("Set $label", "Save as $label", null) { save(it) } })
         }
         if (old == null) { pick(); return }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TBuilder(this)
             .setTitle("$label: ${old.name}")
             .setPositiveButton("Change") { _, _ -> pick() }
             .setNeutralButton("Go there") { _, _ -> chooseDestination(old.place()) }
@@ -563,14 +566,14 @@ class MainActivity : AppCompatActivity() {
     private fun addFavourite() {
         PlacePicker.show(this, root, pal, "Save a place", false, lastPoint, { p ->
             if (p == null) return@show
-            val input = EditText(this).apply { setText(p.name); setSelectAllOnFocus(true); setSingleLine() }
-            androidx.appcompat.app.AlertDialog.Builder(this)
+            val input = NEditText(this).apply { setText(p.name); setSelectAllOnFocus(true); setSingleLine() }
+            TBuilder(this)
                 .setTitle("Name this place")
                 .setView(input)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save") { _, _ ->
                     Saved.addFav(this, p, input.text.toString().trim())
-                    Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+                    T.toast(this, "Saved", Toast.LENGTH_SHORT).show()
                     if (expanded) showRecents()
                 }
                 .show()
@@ -578,14 +581,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addFavouriteFrom(p: Routing.Place) {
-        val input = EditText(this).apply { setText(p.name); setSelectAllOnFocus(true); setSingleLine() }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        val input = NEditText(this).apply { setText(p.name); setSelectAllOnFocus(true); setSingleLine() }
+        TBuilder(this)
             .setTitle("Name this place")
             .setView(input)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
                 Saved.addFav(this, p, input.text.toString().trim())
-                Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+                T.toast(this, "Saved", Toast.LENGTH_SHORT).show()
                 if (expanded) showRecents()
             }
             .show()
@@ -593,20 +596,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun favouriteMenu(f: Saved.Item) {
         val items = arrayOf("Rename", "Set as Home", "Set as Work", "Delete")
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        TBuilder(this)
             .setTitle(f.name)
-            .setItems(items) { _, i ->
+            .setItems(T.arr(items)) { _, i ->
                 when (i) {
                     0 -> {
-                        val input = EditText(this).apply { setText(f.name); setSingleLine() }
-                        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Rename").setView(input)
+                        val input = NEditText(this).apply { setText(f.name); setSingleLine() }
+                        TBuilder(this).setTitle("Rename").setView(input)
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Save") { _, _ -> Saved.rename(this, f.id, input.text.toString().trim()); showRecents() }
                             .show()
                     }
                     1 -> { Saved.promote(this, f.id, "home"); showRecents() }
                     2 -> { Saved.promote(this, f.id, "work"); showRecents() }
-                    else -> androidx.appcompat.app.AlertDialog.Builder(this)
+                    else -> TBuilder(this)
                         .setTitle("Delete ${f.name}?")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Yes, delete") { _, _ -> Saved.remove(this, f.id); showRecents() }
@@ -679,7 +682,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             val (places, fail) = Providers.search(this, q, near, lang)
             runOnUiThread {
-                Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+                Providers.takeNote()?.let { T.toast(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || searchBox.text.toString().trim() != q) return@runOnUiThread
                 resultsBox.removeAllViews()
                 if (fail != null) { resultsBox.addView(note(fail.message)); return@runOnUiThread }
@@ -689,7 +692,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun note(t: String) = TextView(this).apply {
+    private fun note(t: String) = NTextView(this).apply {
         text = t; textSize = 14f; setTextColor(pal.sub); setPadding(dp(8), dp(16), dp(8), dp(16))
     }
 
@@ -744,12 +747,12 @@ class MainActivity : AppCompatActivity() {
         overviewLoading = true
         overviewMessage = "Finding routes…"
         overview.show()
-        val lang = Prefs.guideLang(this)
+        val lang = Prefs.voiceLang(this)
         val dep = departAt
         thread {
             val (list, fail) = Providers.smartRoutes(this, from, to.point, lang, dep)
             runOnUiThread {
-                Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+                Providers.takeNote()?.let { T.toast(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || destination !== to) return@runOnUiThread
                 overviewLoading = false
                 if (fail != null || list.isNullOrEmpty()) {
@@ -783,7 +786,7 @@ class MainActivity : AppCompatActivity() {
         val oldTo = destination ?: return
         val mine = lastPoint ?: lastKnown()
         val oldFrom = fromPlace ?: mine?.let { Routing.Place("Your location", "", it) }
-        if (oldFrom == null) { Toast.makeText(this, "Waiting for your GPS position…", Toast.LENGTH_SHORT).show(); return }
+        if (oldFrom == null) { T.toast(this, "Waiting for your GPS position…", Toast.LENGTH_SHORT).show(); return }
         fromPlace = oldTo
         destination = oldFrom
         afterEndsChanged()
@@ -792,7 +795,7 @@ class MainActivity : AppCompatActivity() {
     internal fun goNow() {
         if (routes.isEmpty()) return
         if (!simMode && fromPlace != null) {
-            Toast.makeText(this, "Navigation starts from your location. To drive between two other places, use Simulation.", Toast.LENGTH_LONG).show()
+            T.toast(this, "Navigation starts from your location. To drive between two other places, use Simulation.", Toast.LENGTH_LONG).show()
             return
         }
         if (!simMode && departAt != null) { departAt = null; fetchRoutes(true); return }
@@ -818,7 +821,7 @@ class MainActivity : AppCompatActivity() {
         val r = routes.getOrNull(selected) ?: return
         if (nav != null) return
         if (!simMode && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Allow Location first.", Toast.LENGTH_LONG).show()
+            T.toast(this, "Allow Location first.", Toast.LENGTH_LONG).show()
             return
         }
         try {
@@ -829,7 +832,7 @@ class MainActivity : AppCompatActivity() {
                 val fp = fromPlace ?: lastPoint?.let { Routing.Place("My location", "", it) }
                 if (fp != null) SimHistory.add(this, fp, d)
             }
-            nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.guideLang(this), Prefs.mapboxToken(this), simMode) {
+            nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.voiceLang(this), Prefs.mapboxToken(this), simMode) {
                 nav = null
                 chrome.forEach { it.visibility = View.VISIBLE }
                 overview.hide()
@@ -851,7 +854,7 @@ class MainActivity : AppCompatActivity() {
             nav = null
             chrome.forEach { it.visibility = View.VISIBLE }
             overview.show()
-            Toast.makeText(this, "Navigation could not start. See Issues & history.", Toast.LENGTH_LONG).show()
+            T.toast(this, "Navigation could not start. See Issues & history.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -863,7 +866,7 @@ class MainActivity : AppCompatActivity() {
         } else if (::overview.isInitialized && overview.pickerOpen) {
             overview.closePicker()
         } else if (n != null) {
-            androidx.appcompat.app.AlertDialog.Builder(this)
+            TBuilder(this)
                 .setTitle("End navigation?")
                 .setNegativeButton("No, continue", null)
                 .setPositiveButton("Yes, end") { _, _ -> n.end(false) }
@@ -1008,7 +1011,7 @@ class MainActivity : AppCompatActivity() {
             answered.add(p.id)
             thread { Relay.respond(applicationContext, p, ok) }
         }
-        val dlg = androidx.appcompat.app.AlertDialog.Builder(this)
+        val dlg = TBuilder(this)
             .setTitle("Claude test request")
             .setMessage("Claude asks for: ${p.tool}\n\nNothing personal is sent (no tokens, positions or trips).")
             .setCancelable(false)

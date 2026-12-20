@@ -15,7 +15,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Trip history and reports: totals, every trip, share or save the report. */
-class TripsActivity : AppCompatActivity() {
+class TripsActivity : NovaActivity() {
     private lateinit var p: Theme.Pal
     private lateinit var content: LinearLayout
     private var filter = 0   // 0 all, 1 last 30 days, 2 last 7 days
@@ -33,11 +33,11 @@ class TripsActivity : AppCompatActivity() {
             setBackgroundColor(p.card)
             setPadding(dp(8), dp(14), dp(8), dp(14))
         }
-        bar.addView(TextView(this).apply {
+        bar.addView(NTextView(this).apply {
             text = "←"; textSize = 24f; setTextColor(p.text); gravity = Gravity.CENTER
             setPadding(dp(14), 0, dp(14), 0); setOnClickListener { finish() }
         })
-        bar.addView(TextView(this).apply { text = "Trips & reports"; textSize = 22f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) },
+        bar.addView(NTextView(this).apply { text = "Trips & reports"; textSize = 22f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) },
             LinearLayout.LayoutParams(0, -2, 1f))
         rootCol.addView(bar)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(32)) }
@@ -48,7 +48,7 @@ class TripsActivity : AppCompatActivity() {
         render()
     }
 
-    private fun chip(t: String, on: Boolean, f: () -> Unit) = TextView(this).apply {
+    private fun chip(t: String, on: Boolean, f: () -> Unit) = NTextView(this).apply {
         text = t
         textSize = 15f
         gravity = Gravity.CENTER
@@ -58,7 +58,7 @@ class TripsActivity : AppCompatActivity() {
         setOnClickListener { f() }
     }
 
-    private fun button(t: String, f: () -> Unit) = TextView(this).apply {
+    private fun button(t: String, f: () -> Unit) = NTextView(this).apply {
         text = t
         textSize = 16f
         gravity = Gravity.CENTER
@@ -85,8 +85,8 @@ class TripsActivity : AppCompatActivity() {
 
         val card = Ui.card(this, p)
         card.setPadding(dp(16), dp(14), dp(16), dp(14))
-        card.addView(TextView(this).apply { text = Trips.summary(counted); textSize = 17f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
-        if (!Prefs.simInTotals(this)) card.addView(TextView(this).apply { text = "Simulated drives are listed but not counted (Settings 13.3)."; textSize = 13f; setTextColor(p.sub) })
+        card.addView(NTextView(this).apply { text = Trips.summary(counted); textSize = 17f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+        if (!Prefs.simInTotals(this)) card.addView(NTextView(this).apply { text = "Simulated drives are listed but not counted (Settings 13.3)."; textSize = 13f; setTextColor(p.sub) })
         content.addView(card)
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(10)) }
@@ -101,7 +101,7 @@ class TripsActivity : AppCompatActivity() {
         actions.addView(button("Save files") {
             val ok = DownloadStore.write(this, "Reports", "trips-report.md", Trips.report(this).toByteArray(), "text/markdown") &&
                 DownloadStore.write(this, "Reports", "trips.csv", Trips.csv(this).toByteArray(), "text/csv")
-            Toast.makeText(this, if (ok) "Saved in Download/NovaNavigation/Reports" else "Could not save the files.", Toast.LENGTH_LONG).show()
+            T.toast(this, if (ok) "Saved in Download/NovaNavigation/Reports" else "Could not save the files.", Toast.LENGTH_LONG).show()
         }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(actions)
 
@@ -110,14 +110,14 @@ class TripsActivity : AppCompatActivity() {
         shown.forEach { t ->
             val r = Ui.card(this, p)
             r.setPadding(dp(16), dp(12), dp(16), dp(12))
-            r.addView(TextView(this).apply {
+            r.addView(NTextView(this).apply {
                 text = fmt.format(Date(t.startedAt)) + if (t.sim) "   🎬 simulation" else ""
                 textSize = 13f; setTextColor(p.sub)
             })
-            r.addView(TextView(this).apply {
+            r.addView(NTextView(this).apply {
                 text = "${t.from} → ${t.to}"; textSize = 17f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD); maxLines = 2
             })
-            r.addView(TextView(this).apply {
+            r.addView(NTextView(this).apply {
                 text = "${Trips.km(t.distanceM)} · ${Units.hm(t.durationS)} · avg ${String.format(Locale.US, "%.0f", t.avgKmh)} km/h"
                 textSize = 15f; setTextColor(p.sub)
             })
@@ -125,7 +125,7 @@ class TripsActivity : AppCompatActivity() {
             content.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
 
-        if (all.isNotEmpty()) content.addView(TextView(this).apply {
+        if (all.isNotEmpty()) content.addView(NTextView(this).apply {
             text = "Clear all trips"
             textSize = 16f
             gravity = Gravity.CENTER
@@ -133,7 +133,7 @@ class TripsActivity : AppCompatActivity() {
             setPadding(dp(8), dp(24), dp(8), dp(8))
             setOnClickListener {
                 // Cancel is the default so a mistaken tap cannot erase the history.
-                AlertDialog.Builder(this@TripsActivity)
+                TBuilder(this@TripsActivity)
                     .setTitle("Clear all trips?")
                     .setMessage("This cannot be undone.")
                     .setNegativeButton("Cancel", null)
@@ -141,18 +141,18 @@ class TripsActivity : AppCompatActivity() {
                     .show()
             }
         })
-        content.addView(TextView(this).apply {
+        content.addView(NTextView(this).apply {
             text = BuildInfo.footer(context); textSize = 12f; setTextColor(p.sub); gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0)
         })
     }
 
     private fun showDetail(t: Trips.Trip) {
-        AlertDialog.Builder(this)
+        TBuilder(this)
             .setTitle("Trip")
             .setMessage(Trips.detail(t))
             .setNegativeButton("Close", null)
             .setNeutralButton("Delete") { _, _ ->
-                AlertDialog.Builder(this)
+                TBuilder(this)
                     .setTitle("Delete this trip?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Yes, delete") { _, _ -> Trips.remove(this, t.id); render() }

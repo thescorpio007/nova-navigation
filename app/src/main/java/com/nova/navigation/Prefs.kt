@@ -47,9 +47,17 @@ object Prefs {
         secure(c)?.edit()?.putString("relay_token", v.trim())?.apply()
     }
 
-    fun guideLang(c: Context): String =
-        sp(c).getString("guide_lang", null) ?: when (java.util.Locale.getDefault().language) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
-    fun setGuideLang(c: Context, v: String) = sp(c).edit().putString("guide_lang", v).apply()
+    /** App language chosen in Settings 1.1: auto, en, ar or fr. An older build kept one language for everything. */
+    fun appLangRaw(c: Context): String = sp(c).getString("app_lang", null) ?: sp(c).getString("guide_lang", null) ?: "auto"
+    fun setAppLang(c: Context, v: String) = sp(c).edit().putString("app_lang", v).apply()
+
+    /** The language of the screens, tutorials, search results and Ask AI. */
+    fun guideLang(c: Context): String = T.resolve(c)
+
+    /** Spoken directions (and the banner texts that come with them): set in Settings 3.3, otherwise the phone language if it is English, Arabic or French. */
+    fun voiceLangRaw(c: Context): String = sp(c).getString("voice_lang", null) ?: sp(c).getString("guide_lang", null) ?: ""
+    fun setVoiceLang(c: Context, v: String) = sp(c).edit().putString("voice_lang", v).apply()
+    fun voiceLang(c: Context): String = when (val s = voiceLangRaw(c)) { "en", "ar", "fr" -> s; else -> T.phoneLang() }
 
     fun themeMode(c: Context): String = sp(c).getString("theme", "auto") ?: "auto"
     fun setThemeMode(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
@@ -111,12 +119,49 @@ object Prefs {
     fun setSimInTotals(c: Context, v: Boolean) = sp(c).edit().putBoolean("sim_in_totals", v).apply()
     fun savedJson(c: Context): String = sp(c).getString("saved_places", "[]") ?: "[]"
     fun setSavedJson(c: Context, v: String) = sp(c).edit().putString("saved_places", v).apply()
-    fun aiProvider(c: Context) = sp(c).getString("ai_provider", "claude") ?: "claude"
+    fun aiProvider(c: Context): String {
+        val v = sp(c).getString("ai_provider", "gemini") ?: "gemini"
+        return if (Ai.providers.any { it.first == v }) v else "gemini"
+    }
     fun setAiProvider(c: Context, v: String) = sp(c).edit().putString("ai_provider", v).apply()
-    fun aiKey(c: Context, p: String): String = secure(c)?.getString("ai_key_$p", "") ?: ""
-    fun setAiKey(c: Context, p: String, v: String) { secure(c)?.edit()?.putString("ai_key_$p", v.trim())?.apply() }
-    fun aiModel(c: Context, p: String): String = sp(c).getString("ai_model_$p", "")?.ifBlank { null } ?: Ai.defaultModel(p)
+
+    /** One key of an assistant: a name, the key, when its limit ends (ms, 0 = not limited) and whether it was refused. */
+    class AiKey(val name: String, val key: String, val coolUntil: Long = 0L, val refused: Boolean = false)
+
+    fun aiKeys(c: Context, p: String): List<AiKey> {
+        val sec = secure(c) ?: return emptyList()
+        val raw = sec.getString("ai_keys_$p", null)
+        if (raw == null) {
+            val old = sec.getString("ai_key_$p", "") ?: ""
+            return if (old.isNotBlank()) listOf(AiKey("Key 1", old)).also { setAiKeys(c, p, it) } else emptyList()
+        }
+        return try {
+            val a = JSONArray(raw)
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                AiKey(o.optString("n"), o.optString("k"), o.optLong("c", 0L), o.optBoolean("r", false))
+            }.filter { it.key.isNotBlank() }
+        } catch (_: Throwable) { emptyList() }
+    }
+
+    fun setAiKeys(c: Context, p: String, list: List<AiKey>) {
+        val a = JSONArray()
+        list.take(Ai.MAX_KEYS).forEach { a.put(JSONObject().put("n", it.name).put("k", it.key).put("c", it.coolUntil).put("r", it.refused)) }
+        secure(c)?.edit()?.putString("ai_keys_$p", a.toString())?.apply()
+    }
+
+    /** Chosen model; empty means Auto (the recommended chat model from the list the provider gave). */
+    fun aiModel(c: Context, p: String): String = sp(c).getString("ai_model_$p", "") ?: ""
     fun setAiModel(c: Context, p: String, v: String) = sp(c).edit().putString("ai_model_$p", v.trim()).apply()
+    fun aiModelList(c: Context, p: String): List<String> = try {
+        val a = JSONArray(sp(c).getString("ai_models_$p", "[]"))
+        (0 until a.length()).map { a.getString(it) }
+    } catch (_: Throwable) { emptyList() }
+    fun setAiModelList(c: Context, p: String, v: List<String>) =
+        sp(c).edit().putString("ai_models_$p", JSONArray(v).toString()).apply()
+    /** Ask before using another assistant when the chosen one has no working key left. */
+    fun aiAskSwitch(c: Context) = sp(c).getBoolean("ai_ask_switch", true)
+    fun setAiAskSwitch(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_ask_switch", v).apply()
     fun aiSpeak(c: Context) = sp(c).getBoolean("ai_speak", false)
     fun setAiSpeak(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_speak", v).apply()
 
@@ -162,6 +207,10 @@ object Prefs {
         load(sp(c).edit(), o.getJSONObject("prefs"))
         secure(c)?.let { load(it.edit(), o.getJSONObject("secure")) }
     }
+
+    fun earlyWarning(c: Context) = sp(c).getBoolean("early_warning", true)
+    fun setEarlyWarning(c: Context, v: Boolean) = sp(c).edit().putBoolean("early_warning", v).apply()
+    fun tomtomKeyForIncidents(c: Context) = tomtomKey(c)
 
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
     fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()

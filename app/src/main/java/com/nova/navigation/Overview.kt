@@ -44,6 +44,8 @@ class Overview(private val m: MainActivity) {
     private var lastCenter: Point? = null
     private var lastZoom = -1.0
     private var visible = false
+    /** True while a label could not be placed yet (the map was not ready); tried again on the next tick. */
+    private var labelsPending = false
 
     private val poll = object : Runnable {
         override fun run() {
@@ -55,7 +57,7 @@ class Overview(private val m: MainActivity) {
                     lastZoom = cs.zoom
                     lastCenter = cs.center
                     placeLabels()
-                }
+                } else if (labelsPending) placeLabels()
             } catch (_: Throwable) {}
             handler.postDelayed(this, 150)
         }
@@ -65,12 +67,12 @@ class Overview(private val m: MainActivity) {
 
     fun build(root: FrameLayout) {
         container = FrameLayout(m).apply { visibility = View.GONE }
-        labelLayer = FrameLayout(m)
+        labelLayer = FrameLayout(m).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         container.addView(labelLayer, FrameLayout.LayoutParams(-1, -1))
 
         // top card: back, from / to, swap
         val topRow = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        topRow.addView(TextView(m).apply {
+        topRow.addView(NTextView(m).apply {
             text = "‹"
             textSize = 38f
             gravity = Gravity.CENTER
@@ -88,7 +90,7 @@ class Overview(private val m: MainActivity) {
         }
         val col = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
         fun row(icon: String, onClick: () -> Unit): TextView {
-            val tv = TextView(m).apply {
+            val tv = NTextView(m).apply {
                 textSize = 17f
                 setTextColor(pal.text)
                 maxLines = 1
@@ -98,7 +100,7 @@ class Overview(private val m: MainActivity) {
                 setOnClickListener { onClick() }
             }
             val r = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            r.addView(TextView(m).apply { text = icon; textSize = 18f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(34), -2))
+            r.addView(NTextView(m).apply { text = icon; textSize = 18f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(34), -2))
             r.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
             col.addView(r)
             return tv
@@ -107,7 +109,7 @@ class Overview(private val m: MainActivity) {
         col.addView(View(m).apply { setBackgroundColor(pal.line) }, LinearLayout.LayoutParams(-1, 2))
         toText = row("📍") { pickTo() }
         card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(TextView(m).apply {
+        card.addView(NTextView(m).apply {
             text = "⇅"
             textSize = 26f
             gravity = Gravity.CENTER
@@ -119,7 +121,7 @@ class Overview(private val m: MainActivity) {
 
         // Avoid chip + simulation tag
         val chips = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        chips.addView(TextView(m).apply {
+        chips.addView(NTextView(m).apply {
             text = "Avoid  ▾"
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
@@ -129,7 +131,7 @@ class Overview(private val m: MainActivity) {
             setPadding(dp(20), dp(12), dp(20), dp(12))
             setOnClickListener { avoidDialog() }
         })
-        simTag = TextView(m).apply {
+        simTag = NTextView(m).apply {
             text = "🎬 SIMULATION"
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
@@ -192,8 +194,9 @@ class Overview(private val m: MainActivity) {
         labelLayer.removeAllViews()
         val rs = m.routes
         rs.forEachIndexed { i, r ->
-            labelLayer.addView(labelFor(i, r))
+            labelLayer.addView(labelFor(i, r), FrameLayout.LayoutParams(-2, -2))
         }
+        labelsPending = true
         placeLabels()
     }
 
@@ -204,7 +207,7 @@ class Overview(private val m: MainActivity) {
 
     private fun labelFor(i: Int, r: Routing.RouteInfo): TextView {
         val on = i == m.selected
-        return TextView(m).apply {
+        return NTextView(m).apply {
             text = (if (r.tag.isNotEmpty()) r.tag + "\n" else "") + shortDur(r.durationS) + (if (r.delta.isNotEmpty()) " · " + r.delta else "") + (if (r.hasToll) " · Toll" else "")
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
@@ -213,6 +216,7 @@ class Overview(private val m: MainActivity) {
             elevation = dp(if (on) 6 else 3).toFloat()
             setPadding(dp(10), dp(6), dp(10), dp(6))
             tag = i
+            visibility = View.INVISIBLE
             setOnClickListener { m.selectRoute(i) }
         }
     }
@@ -223,22 +227,26 @@ class Overview(private val m: MainActivity) {
     private fun placeLabels() {
         val mv = m.mapView ?: return
         val rs = m.routes
+        var pending = false
         for (k in 0 until labelLayer.childCount) {
             val v = labelLayer.getChildAt(k)
             val i = (v.tag as? Int) ?: continue
-            val r = rs.getOrNull(i) ?: continue
+            val r = rs.getOrNull(i)
+            if (r == null || r.points.isEmpty()) { v.visibility = View.INVISIBLE; continue }
             val idx = (r.points.size * fractions[i % fractions.size]).toInt().coerceIn(0, r.points.size - 1)
-            val sc = try { mv.mapboxMap.pixelForCoordinate(r.points[idx]) } catch (_: Throwable) { continue }
+            val sc = try { mv.mapboxMap.pixelForCoordinate(r.points[idx]) } catch (_: Throwable) { null }
+            if (sc == null) { v.visibility = View.INVISIBLE; pending = true; continue }
             v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            v.layoutParams = FrameLayout.LayoutParams(-2, -2)
             v.translationX = (sc.x - v.measuredWidth / 2).toFloat()
             v.translationY = (sc.y - v.measuredHeight).toFloat()
+            v.visibility = View.VISIBLE
             v.bringToFront()
         }
+        labelsPending = pending
         // the chosen route's label on top
         for (k in 0 until labelLayer.childCount) {
             val v = labelLayer.getChildAt(k)
-            if ((v.tag as? Int) == m.selected) v.bringToFront()
+            if ((v.tag as? Int) == m.selected && v.visibility == View.VISIBLE) v.bringToFront()
         }
     }
 
@@ -259,9 +267,9 @@ class Overview(private val m: MainActivity) {
                     m.afterEndsChanged()
                 }
                 setOnLongClickListener {
-                    androidx.appcompat.app.AlertDialog.Builder(m)
+                    TBuilder(m)
                         .setTitle("${e.fromName} → ${e.toName}")
-                        .setItems(arrayOf(if (e.pinned) "Unpin" else "Pin (keep it always)", "Remove")) { _, w ->
+                        .setItems(T.arr(arrayOf(if (e.pinned) "Unpin" else "Pin (keep it always)", "Remove"))) { _, w ->
                             if (w == 0) SimHistory.togglePin(m, e) else SimHistory.remove(m, e)
                             renderBottom()
                         }
@@ -270,12 +278,12 @@ class Overview(private val m: MainActivity) {
                     true
                 }
             }
-            r.addView(TextView(m).apply {
+            r.addView(NTextView(m).apply {
                 text = (if (e.pinned) "📌 " else "🎬 ") + e.fromName + "  →  " + e.toName
                 textSize = 16f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD)
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             })
-            r.addView(TextView(m).apply {
+            r.addView(NTextView(m).apply {
                 text = df.format(java.util.Date(e.ts)) + (if (e.runs > 1) "  ·  ${e.runs} runs" else "")
                 textSize = 13f; setTextColor(pal.sub)
             })
@@ -294,7 +302,7 @@ class Overview(private val m: MainActivity) {
         val msg = m.overviewMessage
         val rs = m.routes
         if (msg != null || rs.isEmpty()) {
-            bottom.addView(TextView(m).apply {
+            bottom.addView(NTextView(m).apply {
                 text = msg ?: if (m.simMode) "Choose the start and the end point above." else "No route."
                 textSize = 16f
                 setTextColor(pal.sub)
@@ -302,7 +310,7 @@ class Overview(private val m: MainActivity) {
             })
             if (m.simMode && m.routes.isEmpty() && m.overviewMessage == null) { addSimHistory(); return }
             if (m.overviewMessage != null && !m.overviewLoading) {
-                bottom.addView(TextView(m).apply {
+                bottom.addView(NTextView(m).apply {
                     text = "✕ Close"
                     textSize = 16f
                     setTextColor(pal.accent)
@@ -317,7 +325,7 @@ class Overview(private val m: MainActivity) {
         // vehicle switch
         val seg = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; background = Ui.round(pal.chip, dp(16).toFloat()) }
         val moto = Prefs.vehicle(m) == "motorcycle"
-        fun segment(icon: String, on: Boolean, v: String) = TextView(m).apply {
+        fun segment(icon: String, on: Boolean, v: String) = NTextView(m).apply {
             text = icon
             textSize = 24f
             gravity = Gravity.CENTER
@@ -330,13 +338,13 @@ class Overview(private val m: MainActivity) {
 
         // time, toll, distance
         val head = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(m).apply {
+        head.addView(NTextView(m).apply {
             text = shortDur(sel.durationS)
             textSize = 36f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.text)
         })
-        if (sel.hasToll) head.addView(TextView(m).apply {
+        if (sel.hasToll) head.addView(NTextView(m).apply {
             text = "Toll"
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
@@ -345,7 +353,7 @@ class Overview(private val m: MainActivity) {
             setPadding(dp(14), dp(6), dp(14), dp(6))
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
         head.addView(View(m), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(TextView(m).apply {
+        head.addView(NTextView(m).apply {
             text = Units.distance(sel.distanceM).replace(" km", " km")
             textSize = 17f
             setTextColor(pal.sub)
@@ -353,7 +361,7 @@ class Overview(private val m: MainActivity) {
         bottom.addView(head)
 
         val via = sel.via
-        if (via.isNotEmpty()) bottom.addView(TextView(m).apply {
+        if (via.isNotEmpty()) bottom.addView(NTextView(m).apply {
             text = "Via $via"
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
@@ -367,14 +375,14 @@ class Overview(private val m: MainActivity) {
         else parts.add("${sel.tag}: ${sel.delta} compared with the fastest")
         val typ = sel.typicalS
         parts.add(if (typ != null && sel.durationS > typ * 1.1) "Heavier traffic than usual" else "Typical traffic")
-        bottom.addView(TextView(m).apply {
+        bottom.addView(NTextView(m).apply {
             text = parts.joinToString(", ")
             textSize = 16f
             setTextColor(pal.sub)
             setPadding(0, dp(4), 0, 0)
         })
         m.departAt?.let { d ->
-            bottom.addView(TextView(m).apply {
+            bottom.addView(NTextView(m).apply {
                 text = "Estimated for leaving at ${d.substringAfter('T')}"
                 textSize = 15f
                 setTextColor(pal.accent)
@@ -384,7 +392,7 @@ class Overview(private val m: MainActivity) {
 
         // buttons
         val btns = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL }
-        if (!m.simMode) btns.addView(TextView(m).apply {
+        if (!m.simMode) btns.addView(NTextView(m).apply {
             text = "Leave later"
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
@@ -393,7 +401,7 @@ class Overview(private val m: MainActivity) {
             background = Ui.round(pal.chip, dp(30).toFloat())
             setOnClickListener { leaveLater() }
         }, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginEnd = dp(12) })
-        btns.addView(TextView(m).apply {
+        btns.addView(NTextView(m).apply {
             text = if (m.simMode) "▶  Simulate" else "Go now"
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
@@ -410,7 +418,7 @@ class Overview(private val m: MainActivity) {
     private fun avoidDialog() {
         val names = arrayOf("Toll roads", "Ferries", "Freeways", "Unpaved roads")
         val checked = booleanArrayOf(Prefs.avoidToll(m), Prefs.avoidFerry(m), Prefs.avoidMotorway(m), !Prefs.allowUnpaved(m))
-        AlertDialog.Builder(m)
+        TBuilder(m)
             .setTitle("Avoid")
             .setMultiChoiceItems(names, checked) { _, which, on -> checked[which] = on }
             .setNegativeButton("Cancel", null)
@@ -447,13 +455,13 @@ class Overview(private val m: MainActivity) {
         val lay = FrameLayout(m).apply { setBackgroundColor(pal.bg); isClickable = true; elevation = dp(40).toFloat() }
         val col = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(40), dp(14), dp(10)) }
         val bar = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(TextView(m).apply {
+        bar.addView(NTextView(m).apply {
             text = "‹"; textSize = 36f; setTextColor(pal.text); gravity = Gravity.CENTER
             setOnClickListener { closePicker() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        bar.addView(TextView(m).apply { text = title; textSize = 20f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+        bar.addView(NTextView(m).apply { text = title; textSize = 20f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
         col.addView(bar)
-        val box = EditText(m).apply {
+        val box = NEditText(m).apply {
             hint = "Search a place"
             isSingleLine = true
             textSize = 18f
@@ -478,10 +486,10 @@ class Overview(private val m: MainActivity) {
                 setPadding(dp(4), dp(12), dp(4), dp(12))
                 setOnClickListener { onClick() }
             }
-            r.addView(TextView(m).apply { text = icon; textSize = 22f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(44), -2))
+            r.addView(NTextView(m).apply { text = icon; textSize = 22f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(44), -2))
             val c = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
-            c.addView(TextView(m).apply { text = name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
-            if (detail.isNotEmpty()) c.addView(TextView(m).apply { text = detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1 })
+            c.addView(NTextView(m).apply { text = name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+            if (detail.isNotEmpty()) c.addView(NTextView(m).apply { text = detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1 })
             r.addView(c, LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(r)
         }

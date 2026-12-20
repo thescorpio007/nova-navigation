@@ -38,13 +38,13 @@ object PlacePicker {
         }
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(40), dp(14), dp(10)) }
         val bar = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(TextView(act).apply {
+        bar.addView(NTextView(act).apply {
             text = "‹"; textSize = 36f; setTextColor(pal.text); gravity = Gravity.CENTER
             setOnClickListener { close() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        bar.addView(TextView(act).apply { text = title; textSize = 20f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+        bar.addView(NTextView(act).apply { text = title; textSize = 20f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
         col.addView(bar)
-        val box = EditText(act).apply {
+        val box = NEditText(act).apply {
             hint = "Search a place"
             isSingleLine = true
             textSize = 18f
@@ -68,10 +68,10 @@ object PlacePicker {
                 setPadding(dp(4), dp(12), dp(4), dp(12))
                 setOnClickListener { onClick() }
             }
-            r.addView(TextView(act).apply { text = icon; textSize = 22f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(44), -2))
+            r.addView(NTextView(act).apply { text = icon; textSize = 22f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(44), -2))
             val c = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            c.addView(TextView(act).apply { text = name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
-            if (detail.isNotEmpty()) c.addView(TextView(act).apply { text = detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1 })
+            c.addView(NTextView(act).apply { text = name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+            if (detail.isNotEmpty()) c.addView(NTextView(act).apply { text = detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1 })
             r.addView(c, LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(r)
         }

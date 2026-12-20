@@ -158,6 +158,81 @@ object Guides {
         T("Choose it in Settings 7.1. It is also the last fallback if the others fail.", "اختره من الإعدادات 7.1. وهو أيضاً الخيار الأخير إذا فشلت البقية.", "Choisissez-le dans Réglages 7.1. C'est aussi le dernier recours si les autres échouent.")
     )
 
-    val all = listOf(overview, mapbox, github, tomtom, google, osm)
+    val gemini = Guide(
+        "gemini",
+        T("Gemini (Ask AI, free)", "Gemini (اسأل الذكاء الاصطناعي، مجاني)", "Gemini (Demander à l'IA, gratuit)"),
+        "https://aistudio.google.com/apikey",
+        T("Open the Gemini key page", "فتح صفحة مفتاح Gemini", "Ouvrir la page de clé Gemini"),
+        listOf(
+            T("Tap Get key (it opens in Chrome) and sign in with a Google account.",
+              "اضغط الحصول على مفتاح (يُفتح في Chrome) وسجّل الدخول بحساب Google.",
+              "Appuyez sur Obtenir la clé (elle s'ouvre dans Chrome) et connectez-vous avec un compte Google."),
+            T("Press Create API key. Choose a project, or let Google create one.",
+              "اضغط إنشاء مفتاح API. اختر مشروعاً أو دع Google ينشئ واحداً.",
+              "Appuyez sur Créer une clé API. Choisissez un projet ou laissez Google en créer un."),
+            T("Copy the key (it starts with AIza).",
+              "انسخ المفتاح (يبدأ بـ AIza).",
+              "Copiez la clé (elle commence par AIza)."),
+            T("Back in Nova tap Paste, then Test and add. Nova checks the key and reads the list of models by itself.",
+              "عد إلى التطبيق واضغط لصق ثم اختبار وإضافة. يتحقق التطبيق من المفتاح ويقرأ قائمة النماذج تلقائياً.",
+              "De retour dans Nova, appuyez sur Coller puis Tester et ajouter. Nova vérifie la clé et lit seul la liste des modèles."),
+            T("For a backup key, create a second key in a different Google project and add it as key 2. Keys from the same project share one limit.",
+              "لمفتاح احتياطي، أنشئ مفتاحاً ثانياً في مشروع Google مختلف وأضفه كمفتاح 2. المفاتيح من المشروع نفسه تشترك في حد واحد.",
+              "Pour une clé de secours, créez une seconde clé dans un autre projet Google et ajoutez-la comme clé 2. Les clés d'un même projet partagent une seule limite.")
+        ),
+        T("The free plan has limits per project that reset every day, and Google may use free-plan prompts to improve its products. Check Google's page for the current terms. Never share your key.",
+          "للخطة المجانية حدود لكل مشروع تتجدد كل يوم، وقد تستخدم Google طلبات الخطة المجانية لتحسين منتجاتها. راجع صفحة Google للشروط الحالية. لا تشارك مفتاحك.",
+          "L'offre gratuite a des limites par projet qui se renouvellent chaque jour, et Google peut utiliser les requêtes de l'offre gratuite pour améliorer ses produits. Consultez la page de Google pour les conditions actuelles. Ne partagez jamais votre clé.")
+    )
+
+    val groq = Guide(
+        "groq",
+        T("Groq (Ask AI, free)", "Groq (اسأل الذكاء الاصطناعي، مجاني)", "Groq (Demander à l'IA, gratuit)"),
+        "https://console.groq.com/keys",
+        T("Open the Groq key page", "فتح صفحة مفتاح Groq", "Ouvrir la page de clé Groq"),
+        listOf(
+            T("Tap Get key (it opens in Chrome) and create a free account.",
+              "اضغط الحصول على مفتاح (يُفتح في Chrome) وأنشئ حساباً مجانياً.",
+              "Appuyez sur Obtenir la clé (elle s'ouvre dans Chrome) et créez un compte gratuit."),
+            T("Press Create API Key and give it a name.",
+              "اضغط إنشاء مفتاح API وأعطه اسماً.",
+              "Appuyez sur Create API Key et donnez-lui un nom."),
+            T("Copy the key at once: it is shown only one time (it starts with gsk_).",
+              "انسخ المفتاح فوراً: يظهر مرة واحدة فقط (يبدأ بـ gsk_).",
+              "Copiez la clé tout de suite : elle ne s'affiche qu'une fois (elle commence par gsk_)."),
+            T("Back in Nova tap Paste, then Test and add.",
+              "عد إلى التطبيق واضغط لصق ثم اختبار وإضافة.",
+              "De retour dans Nova, appuyez sur Coller puis Tester et ajouter.")
+        ),
+        T("The free plan has limits per account, so more keys from the same account share them. Check Groq's page for the current limits. Never share your key.",
+          "للخطة المجانية حدود لكل حساب، لذلك تشترك المفاتيح الإضافية من الحساب نفسه فيها. راجع صفحة Groq للحدود الحالية. لا تشارك مفتاحك.",
+          "L'offre gratuite a des limites par compte : d'autres clés du même compte les partagent. Consultez la page de Groq pour les limites actuelles. Ne partagez jamais votre clé.")
+    )
+
+    val mistral = Guide(
+        "mistral",
+        T("Mistral (Ask AI, free)", "Mistral (اسأل الذكاء الاصطناعي، مجاني)", "Mistral (Demander à l'IA, gratuit)"),
+        "https://console.mistral.ai/api-keys",
+        T("Open the Mistral key page", "فتح صفحة مفتاح Mistral", "Ouvrir la page de clé Mistral"),
+        listOf(
+            T("Tap Get key (it opens in Chrome) and create a free account. Mistral may ask you to confirm a phone number.",
+              "اضغط الحصول على مفتاح (يُفتح في Chrome) وأنشئ حساباً مجانياً. قد يطلب Mistral تأكيد رقم هاتف.",
+              "Appuyez sur Obtenir la clé (elle s'ouvre dans Chrome) et créez un compte gratuit. Mistral peut demander de confirmer un numéro de téléphone."),
+            T("Choose the free plan if it asks, then open API keys.",
+              "اختر الخطة المجانية إذا طُلب منك، ثم افتح مفاتيح API.",
+              "Choisissez l'offre gratuite si on vous le demande, puis ouvrez les clés API."),
+            T("Press Create new key, then copy it.",
+              "اضغط إنشاء مفتاح جديد ثم انسخه.",
+              "Appuyez sur Créer une nouvelle clé, puis copiez-la."),
+            T("Back in Nova tap Paste, then Test and add.",
+              "عد إلى التطبيق واضغط لصق ثم اختبار وإضافة.",
+              "De retour dans Nova, appuyez sur Coller puis Tester et ajouter.")
+        ),
+        T("The free plan has limits that Mistral can change, and free-plan prompts may be used to improve its products. Check Mistral's page for the current terms. Never share your key.",
+          "للخطة المجانية حدود قد يغيّرها Mistral، وقد تُستخدم طلبات الخطة المجانية لتحسين منتجاته. راجع صفحة Mistral للشروط الحالية. لا تشارك مفتاحك.",
+          "L'offre gratuite a des limites que Mistral peut modifier, et les requêtes de l'offre gratuite peuvent servir à améliorer ses produits. Consultez la page de Mistral pour les conditions actuelles. Ne partagez jamais votre clé.")
+    )
+
+    val all = listOf(overview, mapbox, github, tomtom, google, osm, gemini, groq, mistral)
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: overview
 }

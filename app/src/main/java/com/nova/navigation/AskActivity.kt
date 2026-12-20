@@ -17,7 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import kotlin.concurrent.thread
 
 /** Ask AI: short questions about the trip or the road; answers can be spoken. */
-class AskActivity : AppCompatActivity() {
+class AskActivity : NovaActivity() {
     private lateinit var p: Theme.Pal
     private lateinit var chat: LinearLayout
     private lateinit var scroll: ScrollView
@@ -41,10 +41,10 @@ class AskActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(p.card); setPadding(dp(8), dp(14), dp(8), dp(14))
         }
-        bar.addView(TextView(this).apply {
+        bar.addView(NTextView(this).apply {
             text = "←"; textSize = 24f; setTextColor(p.text); setPadding(dp(14), 0, dp(14), 0); setOnClickListener { finish() }
         })
-        bar.addView(TextView(this).apply {
+        bar.addView(NTextView(this).apply {
             text = "Ask AI · ${Ai.label(Prefs.aiProvider(this@AskActivity))}"; textSize = 20f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(bar)
@@ -57,7 +57,7 @@ class AskActivity : AppCompatActivity() {
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
         listOf("How long to arrive?" to "How long until I arrive, and what time?", "Next turn?" to "What is my next turn?", "Where am I?" to "Which area or road am I on?")
             .forEach { (l, q) ->
-                chips.addView(TextView(this).apply {
+                chips.addView(NTextView(this).apply {
                     text = l; textSize = 14f; setTextColor(p.text); background = Ui.round(p.chip, dp(16).toFloat())
                     setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { input.setText(q); send() }
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
@@ -65,21 +65,21 @@ class AskActivity : AppCompatActivity() {
         col.addView(android.widget.HorizontalScrollView(this).apply { addView(chips) })
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(10)) }
-        input = EditText(this).apply {
+        input = NEditText(this).apply {
             hint = "Ask a question"; textSize = 17f; setTextColor(p.text); setHintTextColor(p.sub)
             background = Ui.round(p.chip, dp(24).toFloat()); setPadding(dp(16), dp(10), dp(16), dp(10))
             maxLines = 3
         }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(TextView(this).apply {
+        row.addView(NTextView(this).apply {
             text = "🎤"; textSize = 24f; gravity = Gravity.CENTER; setPadding(dp(10), dp(6), dp(10), dp(6)); setOnClickListener { listen() }
         })
-        row.addView(TextView(this).apply {
+        row.addView(NTextView(this).apply {
             text = "Send"; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK)
             background = Ui.round(p.accent, dp(22).toFloat()); setPadding(dp(16), dp(10), dp(16), dp(10)); setOnClickListener { send() }
         })
         col.addView(row)
-        col.addView(TextView(this).apply {
+        col.addView(NTextView(this).apply {
             text = "Answers can be wrong. No live traffic, cameras or opening hours. " + BuildInfo.footer(context)
             textSize = 11f; setTextColor(p.sub); gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), dp(10))
         })
@@ -89,7 +89,7 @@ class AskActivity : AppCompatActivity() {
     }
 
     private fun bubble(t: String, mine: Boolean) {
-        chat.addView(TextView(this).apply {
+        chat.addView(NTextView(this).apply {
             text = t; textSize = 17f
             setTextColor(if (mine) Color.BLACK else p.text)
             background = Ui.round(if (mine) p.accent else p.card, dp(16).toFloat())
@@ -108,7 +108,7 @@ class AskActivity : AppCompatActivity() {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag))
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "Voice input is not available on this phone.", Toast.LENGTH_LONG).show()
+            T.toast(this, "Voice input is not available on this phone.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -120,15 +120,63 @@ class AskActivity : AppCompatActivity() {
         bubble(q, true)
         bubble("…", false)
         val waiting = chat.getChildAt(chat.childCount - 1)
+        val prov = Prefs.aiProvider(this)
         thread {
-            val (ans, err) = Ai.ask(this, q)
+            val out = Ai.ask(this, q, prov)
             runOnUiThread {
                 busy = false
                 chat.removeView(waiting)
-                bubble(ans ?: err ?: "No answer.", false)
-                if (ans != null) voice?.speak(ans)
+                if (out.answer != null) {
+                    bubble(out.answer, false)
+                    voice?.speak(out.answer)
+                } else {
+                    bubble(out.error ?: "No answer.", false)
+                    val alts = if (out.allFailed && Prefs.aiAskSwitch(this)) Ai.alternatives(this, prov) else emptyList()
+                    if (alts.isNotEmpty()) switchCard(q, alts)
+                }
             }
         }
+    }
+
+    /** No key of the chosen assistant works: ask before using another one. Keep is the default and does nothing. */
+    private fun switchCard(q: String, alts: List<String>) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.round(p.card, dp(16).toFloat(), p.accent, dp(2))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        card.addView(NTextView(this).apply {
+            text = "Use another assistant for this question?"; textSize = 16f; setTextColor(p.text)
+        })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        row.addView(NButton(this).apply {
+            text = "Keep"; isAllCaps = false; setOnClickListener { chat.removeView(card) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        alts.forEach { a ->
+            row.addView(NButton(this).apply {
+                text = "Switch to ${Ai.label(a)}"; isAllCaps = false
+                setOnClickListener {
+                    chat.removeView(card)
+                    busy = true
+                    bubble("…", false)
+                    val waiting = chat.getChildAt(chat.childCount - 1)
+                    thread {
+                        val out = Ai.ask(this@AskActivity, q, a)
+                        runOnUiThread {
+                            busy = false
+                            chat.removeView(waiting)
+                            if (out.answer != null) {
+                                bubble(out.answer + "\n(" + T.t("Answered by") + " " + Ai.label(a) + ")", false)
+                                voice?.speak(out.answer)
+                            } else bubble(out.error ?: "No answer.", false)
+                        }
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        card.addView(row)
+        chat.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     override fun onDestroy() {

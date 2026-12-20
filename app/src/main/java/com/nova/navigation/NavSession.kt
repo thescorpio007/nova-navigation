@@ -98,6 +98,10 @@ class NavSession(
     private val camAlerted = HashSet<Int>()
     private var lastOverspeed = 0L
     private var lastFasterCheck = SystemClock.elapsedRealtime()
+    private var lastEarly = SystemClock.elapsedRealtime() - 90_000L
+    private var earlyBusy = false
+    /** Problems already announced: signature to the time saved when we offered (-1 = told there is no better road). */
+    private val earlyMap = HashMap<String, Double>()
     private var offerHideAt = 0L
     private var offerRoute: Routing.RouteInfo? = null
 
@@ -323,6 +327,11 @@ class NavSession(
             lastFasterCheck = now
             checkFaster()
         }
+        if (Prefs.earlyWarning(act) && !rerouting && arrivedAt == 0L && offerHideAt == 0L && !earlyBusy &&
+            now - lastEarly > 120000 && engine.remainingRoute() > 2500) {
+            lastEarly = now
+            checkAhead()
+        }
         updateGpsBanner()
         updateMarker()
         val ar = Prefs.autoReturn(act)
@@ -340,7 +349,7 @@ class NavSession(
             val (list, fail) = Providers.routes(act, from, dest, lang)
             act.runOnUiThread {
                 rerouting = false
-                Providers.takeNote()?.let { Toast.makeText(act, it, Toast.LENGTH_LONG).show() }
+                Providers.takeNote()?.let { T.toast(act, it, Toast.LENGTH_LONG).show() }
                 if (ended) return@runOnUiThread
                 if (fail != null || list.isNullOrEmpty()) {
                     NovaLog.warn("NAV", "Reroute failed: ${fail?.message}")
@@ -407,7 +416,7 @@ class NavSession(
         content.setOnClickListener { onClick() }
     }
 
-    private fun circleText(t: String, bg: Int, ink: Int = pal.text) = TextView(act).apply {
+    private fun circleText(t: String, bg: Int, ink: Int = pal.text) = NTextView(act).apply {
         text = t
         textSize = 22f
         gravity = Gravity.CENTER
@@ -424,7 +433,7 @@ class NavSession(
             scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = View.INVISIBLE
         }
-        add(markerView, FrameLayout.LayoutParams(markerSize, markerSize))
+        add(markerView, FrameLayout.LayoutParams(markerSize, markerSize, Gravity.LEFT or Gravity.TOP))
 
         // ---- top: GPS note, banner, lanes, next-turns panel
         topBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.bg) }
@@ -441,7 +450,7 @@ class NavSession(
             } catch (_: Throwable) {
             }
         }
-        gpsBanner = TextView(act).apply {
+        gpsBanner = NTextView(act).apply {
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#FFD43B"))
@@ -469,9 +478,9 @@ class NavSession(
         arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.CENTER))
         bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(136), dp(136)).apply { marginEnd = dp(10) })
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        bannerDist = TextView(act).apply { textSize = 40f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
+        bannerDist = NTextView(act).apply { textSize = 40f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bannerRef = TextView(act).apply {
+        bannerRef = NTextView(act).apply {
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -479,7 +488,7 @@ class NavSession(
             setPadding(dp(8), dp(2), dp(8), dp(2))
             visibility = View.GONE
         }
-        bannerText = TextView(act).apply {
+        bannerText = NTextView(act).apply {
             textSize = 24f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 13, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -499,17 +508,17 @@ class NavSession(
             setPadding(dp(12), dp(4), dp(14), dp(4))
             visibility = View.GONE
         }
-        thenRow.addView(TextView(act).apply { text = "Then"; textSize = 15f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
+        thenRow.addView(NTextView(act).apply { text = "Then"; textSize = 15f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
             LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         thenArrow = ArrowView(act).apply { color = pal.text }
         thenRow.addView(thenArrow, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) })
-        thenText = TextView(act).apply { textSize = 15f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
+        thenText = NTextView(act).apply { textSize = 15f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
         thenRow.addView(thenText)
         topBox.addView(thenRow, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(14), 0, 0, dp(8)) })
 
         turnsPanel = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(pal.card) }
-        fun tab(t: String, reports: Boolean) = TextView(act).apply {
+        fun tab(t: String, reports: Boolean) = NTextView(act).apply {
             text = t
             textSize = 15f
             gravity = Gravity.CENTER
@@ -530,10 +539,10 @@ class NavSession(
         add(topBox, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         // ---- street name bubbles
-        bubbleLayer = FrameLayout(act)
+        bubbleLayer = FrameLayout(act).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         add(bubbleLayer, FrameLayout.LayoutParams(-1, -1))
         for (k in 0..1) {
-            val b = TextView(act).apply {
+            val b = NTextView(act).apply {
                 textSize = 18f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(Color.WHITE)
@@ -561,12 +570,12 @@ class NavSession(
         }
         bottom.addView(target, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(14) })
         val tcol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setOnClickListener { recenter() } }
-        barTitle = TextView(act).apply { textSize = 24f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
-        barSub = TextView(act).apply { textSize = 17f; setTextColor(pal.text); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        barTitle = NTextView(act).apply { textSize = 24f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
+        barSub = NTextView(act).apply { textSize = 17f; setTextColor(pal.text); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         tcol.addView(barTitle)
         tcol.addView(barSub)
         bottom.addView(tcol, LinearLayout.LayoutParams(0, -2, 1f))
-        overviewPill = TextView(act).apply {
+        overviewPill = NTextView(act).apply {
             text = "Overview"
             textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
@@ -609,7 +618,7 @@ class NavSession(
             setOnClickListener { confirmEnd() }
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         val lift = if (sim) 176 else 116
-        backBtn = TextView(act).apply {
+        backBtn = NTextView(act).apply {
             text = "↩  Back to navigation"
             textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
@@ -625,14 +634,14 @@ class NavSession(
         add(rightCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(12), dp(lift)) })
 
         // ---- speed limit sign and current speed
-        signView = TextView(act).apply {
+        signView = NTextView(act).apply {
             textSize = 24f
             gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
             visibility = View.GONE
         }
         add(signView, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(lift)) })
-        speedChip = TextView(act).apply {
+        speedChip = NTextView(act).apply {
             textSize = 22f
             gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
@@ -642,7 +651,7 @@ class NavSession(
         }
         add(speedChip, FrameLayout.LayoutParams(dp(66), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(82), 0, 0, dp(lift)) })
 
-        camChip = TextView(act).apply {
+        camChip = NTextView(act).apply {
             textSize = 18f
             setTextColor(Color.BLACK)
             background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
@@ -658,13 +667,13 @@ class NavSession(
             setPadding(dp(18), dp(14), dp(18), dp(14))
             visibility = View.GONE
         }
-        offerText = TextView(act).apply { textSize = 18f; setTextColor(pal.text) }
+        offerText = NTextView(act).apply { textSize = 18f; setTextColor(pal.text) }
         val btns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-        btns.addView(TextView(act).apply {
-            text = "Ignore"; textSize = 18f; setTextColor(pal.sub); setPadding(dp(18), dp(10), dp(18), dp(10))
+        btns.addView(NTextView(act).apply {
+            text = "Keep"; textSize = 18f; setTextColor(pal.sub); setPadding(dp(18), dp(10), dp(18), dp(10))
             setOnClickListener { hideOffer() }
         })
-        btns.addView(TextView(act).apply {
+        btns.addView(NTextView(act).apply {
             text = "Switch"; textSize = 18f; setTextColor(Color.BLACK)
             background = Ui.round(pal.accent, dp(20).toFloat()); setPadding(dp(22), dp(10), dp(22), dp(10))
             setOnClickListener { switchToOffer() }
@@ -684,14 +693,14 @@ class NavSession(
             elevation = dp(8).toFloat()
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-        bar.addView(TextView(act).apply {
+        bar.addView(NTextView(act).apply {
             text = "SIMULATION"; textSize = 11f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK)
             background = Ui.round(Color.parseColor("#FFB300"), dp(10).toFloat())
             setPadding(dp(8), dp(3), dp(8), dp(3))
         }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-        val play = TextView(act).apply {
+        val play = NTextView(act).apply {
             text = "⏸"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener {
                 simPaused = !simPaused
@@ -701,7 +710,7 @@ class NavSession(
         simPlay = play
         bar.addView(play, LinearLayout.LayoutParams(dp(44), dp(40)))
         for (k in listOf(1, 2, 5, 10)) {
-            val tv = TextView(act).apply {
+            val tv = NTextView(act).apply {
                 text = "×$k"; textSize = 16f; gravity = Gravity.CENTER
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -711,7 +720,7 @@ class NavSession(
             simChips.add(k to tv)
             bar.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
         }
-        bar.addView(TextView(act).apply {
+        bar.addView(NTextView(act).apply {
             text = "⏭"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener { engine.advance(max(0.0, engine.remainingInStep() - 150.0)); spoken.clear(); refresh() }
         }, LinearLayout.LayoutParams(dp(44), dp(40)).apply { marginStart = dp(6) })
@@ -722,7 +731,7 @@ class NavSession(
     // ------------------------------------------------------------------ buttons
 
     private fun confirmEnd() {
-        androidx.appcompat.app.AlertDialog.Builder(act)
+        TBuilder(act)
             .setTitle(if (sim) "End the simulation?" else "End navigation?")
             .setNegativeButton("No, continue", null)
             .setPositiveButton("Yes, end") { _, _ -> end(false) }
@@ -733,7 +742,7 @@ class NavSession(
         northUp = !northUp
         Prefs.setNorthUp(act, northUp)
         compassView.northUp = northUp
-        Toast.makeText(act, if (northUp) "North up" else "Heading up", Toast.LENGTH_SHORT).show()
+        T.toast(act, if (northUp) "North up" else "Heading up", Toast.LENGTH_SHORT).show()
         applyCamera()
     }
 
@@ -841,17 +850,17 @@ class NavSession(
                     setPadding(dp(20), dp(18), dp(20), dp(18))
                     setBackgroundColor(if (n % 2 == 0) pal.bg else pal.card)
                 }
-                r.addView(TextView(act).apply { text = icon; textSize = 30f }, LinearLayout.LayoutParams(dp(64), -2))
+                r.addView(NTextView(act).apply { text = icon; textSize = 30f }, LinearLayout.LayoutParams(dp(64), -2))
                 val c = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-                c.addView(TextView(act).apply { text = Units.distanceShort(d); textSize = 26f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
-                c.addView(TextView(act).apply { text = label; textSize = 20f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD) })
+                c.addView(NTextView(act).apply { text = Units.distanceShort(d); textSize = 26f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+                c.addView(NTextView(act).apply { text = label; textSize = 20f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD) })
                 r.addView(c)
                 turnsList.addView(r)
             }
         }
     }
 
-    private fun noteRow(t: String) = TextView(act).apply {
+    private fun noteRow(t: String) = NTextView(act).apply {
         text = t; textSize = 18f; setTextColor(pal.sub); setBackgroundColor(pal.bg)
         setPadding(dp(20), dp(24), dp(20), dp(24))
     }
@@ -865,9 +874,9 @@ class NavSession(
         }
         r.addView(ArrowView(act).apply { color = pal.text; set(type, mod) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(18) })
         val c = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        c.addView(TextView(act).apply { text = Units.distanceShort(dist); textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+        c.addView(NTextView(act).apply { text = Units.distanceShort(dist); textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
         val nr = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        if (ref.isNotEmpty()) nr.addView(TextView(act).apply {
+        if (ref.isNotEmpty()) nr.addView(NTextView(act).apply {
             text = ref
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
@@ -875,7 +884,7 @@ class NavSession(
             background = Ui.round(Color.parseColor("#1F4FA3"), dp(8).toFloat())
             setPadding(dp(8), dp(3), dp(8), dp(3))
         }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-        nr.addView(TextView(act).apply {
+        nr.addView(NTextView(act).apply {
             text = name; textSize = 22f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         })
@@ -1021,14 +1030,14 @@ class NavSession(
     /** A place found while driving replaces the destination and the route is calculated again. */
     private fun changeDestination(p: Routing.Place) {
         val from = if (!sim && rawPos != null) rawPos!! else engine.currentFix().snapped
-        Toast.makeText(act, "Calculating the route…", Toast.LENGTH_SHORT).show()
+        T.toast(act, "Calculating the route…", Toast.LENGTH_SHORT).show()
         thread {
             val (list, fail) = Providers.routes(act, from, p.point, lang)
             act.runOnUiThread {
-                Providers.takeNote()?.let { Toast.makeText(act, it, Toast.LENGTH_LONG).show() }
+                Providers.takeNote()?.let { T.toast(act, it, Toast.LENGTH_LONG).show() }
                 if (ended) return@runOnUiThread
                 if (fail != null || list.isNullOrEmpty()) {
-                    Toast.makeText(act, fail?.message ?: "No route found.", Toast.LENGTH_LONG).show()
+                    T.toast(act, fail?.message ?: "No route found.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 swapEngine(NavEngine(list[0]))
@@ -1158,7 +1167,7 @@ class NavSession(
         val v = RoundaboutView(act).apply { style(Color.WHITE, Color.parseColor("#8A8F96"), pal.accent); show(st, rb?.first, rb?.second) }
         val size = min(act.resources.displayMetrics.widthPixels - dp(24), (act.resources.displayMetrics.heightPixels * 0.7).toInt())
         box.addView(v, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-        box.addView(TextView(act).apply {
+        box.addView(NTextView(act).apply {
             text = "Tap anywhere to close"; textSize = 15f; setTextColor(Color.WHITE)
         }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(48) })
         root.addView(box, FrameLayout.LayoutParams(-1, -1))
@@ -1369,7 +1378,7 @@ class NavSession(
         if (engine.remainingRoute() < 25.0 && arrivedAt == 0L) {
             arrivedAt = SystemClock.elapsedRealtime()
             say(VoiceGuide.phrase(lang, "arrive"))
-            Toast.makeText(act, VoiceGuide.phrase(lang, "arrive"), Toast.LENGTH_LONG).show()
+            T.toast(act, VoiceGuide.phrase(lang, "arrive"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1445,6 +1454,74 @@ class NavSession(
                 } catch (e: Throwable) {
                     NovaLog.warn("NAV", "Could not draw cameras: ${e.message}")
                 }
+            }
+        }
+    }
+
+    /** Early warning: every 2 minutes look about 30 minutes ahead for stopped or heavy traffic, accidents and closures. */
+    private fun checkAhead() {
+        earlyBusy = true
+        val eng = engine
+        val sp = speed
+        val key = Prefs.tomtomKey(act)
+        val from = eng.currentFix().snapped
+        val destP = dest
+        thread {
+            try {
+                val pb = EarlyWarning.scan(eng, sp, key) ?: return@thread
+                val sig = pb.signature
+                val (list, _) = Providers.routes(act, from, destP, lang)
+                val cur = Routing.RouteInfo(eng.remainingPoints(), eng.remainingRoute(), eng.remainingSeconds(), null, emptyList())
+                var best: Routing.RouteInfo? = null
+                var saved = 0.0
+                if (!list.isNullOrEmpty()) {
+                    val sameIdx = list.indexOfFirst { Routing.similar(it, cur) }
+                    val known = if (pb.source == "tomtom" && Prefs.provider(act) != Prefs.TOMTOM) pb.delayS else 0.0
+                    val curEst = (if (sameIdx >= 0) list[sameIdx].durationS else eng.remainingSeconds() + pb.delayS) + known
+                    val cands = list.filterIndexed { i, r ->
+                        if (i == sameIdx) return@filterIndexed false
+                        val k = r.points.indexOfFirst { p -> Routing.distToRouteM(cur, p) > 60.0 }
+                        if (k < 0) return@filterIndexed false
+                        val a = eng.alongOf(r.points[maxOf(0, k - 1)], 80.0) ?: return@filterIndexed false
+                        a < pb.startAlongM - 150.0 && a >= eng.along - 50.0
+                    }
+                    best = cands.minByOrNull { it.durationS }
+                    if (best != null) saved = curEst - best.durationS
+                }
+                act.runOnUiThread {
+                    if (ended || eng !== engine || offerHideAt != 0L || arrivedAt != 0L) return@runOnUiThread
+                    val prev = earlyMap[sig]
+                    val km = (pb.startAlongM - eng.along) / 1000.0
+                    val kmText = if (km < 10) String.format(java.util.Locale.US, "%.1f", km) else "${Math.round(km)}"
+                    val name = when (pb.type) {
+                        "accident" -> "Accident"
+                        "closure" -> "Road closed"
+                        "jam_severe" -> "Stopped traffic"
+                        else -> "Heavy traffic"
+                    }
+                    val b = best
+                    if (b != null && saved >= 300.0) {
+                        if (prev == null || prev < 0 || saved >= prev + 300.0) {
+                            earlyMap[sig] = saved
+                            val mins = Math.round(saved / 60.0).toInt()
+                            offerRoute = b
+                            offerText.text = "$name ahead in $kmText km. A different road saves $mins min."
+                            offerBox.visibility = View.VISIBLE
+                            offerHideAt = SystemClock.elapsedRealtime() + 30000
+                            say(VoiceGuide.warning(lang, pb.type, mins))
+                            NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); alternative saves $mins min")
+                        }
+                    } else if (prev == null) {
+                        earlyMap[sig] = -1.0
+                        say(VoiceGuide.warning(lang, pb.type, 0))
+                        T.toast(act, "$name ahead in $kmText km. No faster road found.", Toast.LENGTH_LONG).show()
+                        NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); no faster road")
+                    }
+                }
+            } catch (e: Throwable) {
+                NovaLog.warn("EARLY", "Check failed: ${e.javaClass.simpleName} ${e.message}")
+            } finally {
+                earlyBusy = false
             }
         }
     }

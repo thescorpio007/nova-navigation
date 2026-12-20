@@ -6,5 +6,6 @@ class NovaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         NovaLog.init(this)
+        T.init(this)
     }
 }

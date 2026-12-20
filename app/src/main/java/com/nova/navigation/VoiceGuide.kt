@@ -82,6 +82,26 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             else -> ""
         }
 
+        /** Early warning: what is ahead and, when mins > 0, that a different road saves that many minutes. */
+        fun warning(lang: String, type: String, mins: Int): String {
+            val what = when (type) {
+                "accident" -> when (lang) { "ar" -> "حادث أمامك"; "fr" -> "Accident devant"; else -> "Accident ahead" }
+                "closure" -> when (lang) { "ar" -> "الطريق مغلق أمامك"; "fr" -> "Route fermée devant"; else -> "Road closed ahead" }
+                "jam_severe" -> when (lang) { "ar" -> "توقف في حركة المرور أمامك"; "fr" -> "Circulation arrêtée devant"; else -> "Stopped traffic ahead" }
+                else -> when (lang) { "ar" -> "ازدحام شديد أمامك"; "fr" -> "Fort trafic devant"; else -> "Heavy traffic ahead" }
+            }
+            val tail = if (mins > 0) when (lang) {
+                "ar" -> "طريق آخر يوفر $mins دقيقة"
+                "fr" -> "Une autre route fait gagner $mins minutes"
+                else -> "A different road saves $mins minutes"
+            } else when (lang) {
+                "ar" -> "لا يوجد طريق أسرع"
+                "fr" -> "Aucun itinéraire plus rapide"
+                else -> "No faster road found"
+            }
+            return "$what. $tail"
+        }
+
         private val dirs = listOf("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
 
         /** Compass word for a bearing in degrees, in the chosen language. */

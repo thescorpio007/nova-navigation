@@ -16,7 +16,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /** GPS status: satellites per system (GPS, GLONASS, Galileo, BeiDou...), accuracy and speed. */
-class GpsActivity : AppCompatActivity() {
+class GpsActivity : NovaActivity() {
     private lateinit var tv: TextView
     private lateinit var lm: LocationManager
     private var status: GnssStatus? = null
@@ -35,11 +35,11 @@ class GpsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 96, 40, 32)
         }
-        tv = TextView(this).apply { textSize = 16f; typeface = android.graphics.Typeface.MONOSPACE }
+        tv = NTextView(this).apply { textSize = 16f; typeface = android.graphics.Typeface.MONOSPACE }
         val sv = ScrollView(this)
         sv.addView(tv)
         col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
-        col.addView(TextView(this).apply {
+        col.addView(NTextView(this).apply {
             text = BuildInfo.footer(context)
             textSize = 12f
             gravity = Gravity.CENTER

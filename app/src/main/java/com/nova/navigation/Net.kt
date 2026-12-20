@@ -15,12 +15,19 @@ object Net {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    class Result(val code: Int, val json: JSONObject?, val error: String?)
+    class Result(val code: Int, val json: JSONObject?, val error: String?, val retryAfterS: Long = 0L, val body: String = "")
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
     fun getJson(tag: String, url: String): Result =
         run(tag) { Request.Builder().url(url).header("User-Agent", "NovaNavigation").build() }
+
+    fun getJsonH(tag: String, url: String, headers: Map<String, String>): Result =
+        run(tag) {
+            val b = Request.Builder().url(url).header("User-Agent", "NovaNavigation")
+            headers.forEach { (k, v) -> b.header(k, v) }
+            b.build()
+        }
 
     fun postJson(tag: String, url: String, headers: Map<String, String>, body: String): Result =
         run(tag) {
@@ -37,7 +44,7 @@ object Net {
                 http.newCall(make()).execute().use { r ->
                     val body = r.body?.string() ?: ""
                     val j = try { JSONObject(body) } catch (_: Exception) { null }
-                    last = Result(r.code, j, null)
+                    last = Result(r.code, j, null, r.header("retry-after")?.toDoubleOrNull()?.toLong() ?: 0L, body.take(2000))
                     if (r.code in 500..599 && attempt == 1) {
                         NovaLog.warn(tag, "HTTP ${r.code}, retrying")
                     } else {

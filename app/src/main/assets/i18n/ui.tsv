@@ -1,0 +1,498 @@
+The list could not be requested.	تعذّر طلب القائمة.	Impossible de demander la liste.
+No connection.	لا يوجد اتصال.	Pas de connexion.
+Paste the {} key first.	الصق مفتاح {} أولاً.	Collez d'abord la clé {}.
+The key works but {} lists no chat model for it.	المفتاح يعمل لكن {} لا تعرض أي نموذج محادثة له.	La clé fonctionne mais {} n'indique aucun modèle de discussion pour elle.
+✓ The {} key works. {} chat models found. Auto uses {}.	✓ مفتاح {} يعمل. تم العثور على {} نموذج محادثة. الوضع التلقائي يستخدم {}.	✓ La clé {} fonctionne. {} modèles de discussion trouvés. Auto utilise {}.
+No internet connection or {} is unreachable.	لا يوجد اتصال بالإنترنت أو يتعذّر الوصول إلى {}.	Pas de connexion Internet ou {} est inaccessible.
+✗ {} refused this key ({}). Copy it again from its key page.	✗ رفضت {} هذا المفتاح ({}). انسخه مرة أخرى من صفحة المفتاح.	✗ {} a refusé cette clé ({}). Copiez-la de nouveau depuis sa page de clés.
+The key is valid but its limit is reached now. Nova will use another key meanwhile.	المفتاح صالح لكن حدّه استُنفد الآن. سيستخدم نوفا مفتاحاً آخر في هذه الأثناء.	La clé est valide mais sa limite est atteinte. Nova utilisera une autre clé en attendant.
+{} answered HTTP {}. {}	ردّت {} بالرمز HTTP {}. {}	{} a répondu HTTP {}. {}
+The question could not be sent.	تعذّر إرسال السؤال.	La question n'a pas pu être envoyée.
+The answer was empty.	كانت الإجابة فارغة.	La réponse était vide.
+{} error {}. {}	خطأ {} ‏{}. {}	Erreur {} {}. {}
+No {} key yet. Add it in Settings › Ask AI.	لا يوجد مفتاح {} بعد. أضفه من الإعدادات › اسأل الذكاء الاصطناعي.	Pas encore de clé {}. Ajoutez-la dans Réglages › Demander à l'IA.
+No connection. Check the internet and try again.	لا يوجد اتصال. تحقق من الإنترنت وحاول مجدداً.	Pas de connexion. Vérifiez Internet et réessayez.
+All {} keys are at their limit until {}.	بلغت كل مفاتيح {} حدّها حتى {}.	Toutes les clés {} ont atteint leur limite jusqu'à {}.
+{} refused the key. Check it in Settings › Ask AI.	رفضت {} المفتاح. تحقق منه في الإعدادات › اسأل الذكاء الاصطناعي.	{} a refusé la clé. Vérifiez-la dans Réglages › Demander à l'IA.
+{} could not answer. {}	تعذّرت الإجابة من {}. {}	{} n'a pas pu répondre. {}
+Ask AI · {}	اسأل الذكاء الاصطناعي · {}	Demander à l'IA · {}
+Ask AI	اسأل الذكاء الاصطناعي	Demander à l'IA
+How long to arrive?	كم يتبقى للوصول؟	Combien de temps avant l'arrivée ?
+How long until I arrive, and what time?	كم يتبقى للوصول وفي أي ساعة؟	Dans combien de temps j'arrive, et à quelle heure ?
+Next turn?	المنعطف التالي؟	Prochain virage ?
+What is my next turn?	ما هو المنعطف التالي؟	Quel est mon prochain virage ?
+Where am I?	أين أنا؟	Où suis-je ?
+Which area or road am I on?	في أي منطقة أو طريق أنا؟	Dans quelle zone ou sur quelle route suis-je ?
+Ask a question	اطرح سؤالاً	Poser une question
+Send	إرسال	Envoyer
+Answers can be wrong. No live traffic, cameras or opening hours. 	قد تكون الإجابات خاطئة. لا حركة مرور مباشرة ولا كاميرات ولا ساعات عمل. 	Les réponses peuvent être fausses. Pas de trafic en direct, ni de caméras, ni d'horaires. 
+Ask about your trip or the road. Keep it short while driving.	اسأل عن رحلتك أو الطريق. اجعل السؤال قصيراً أثناء القيادة.	Posez une question sur votre trajet ou la route. Restez bref en conduisant.
+Voice input is not available on this phone.	الإدخال الصوتي غير متاح على هذا الهاتف.	La saisie vocale n'est pas disponible sur ce téléphone.
+No answer.	لا توجد إجابة.	Aucune réponse.
+Use another assistant for this question?	استخدام مساعد آخر لهذا السؤال؟	Utiliser un autre assistant pour cette question ?
+Keep	إبقاء	Garder
+Switch to {}	التحويل إلى {}	Passer à {}
+Answered by	أجاب	Réponse de
+GPS status	حالة GPS	État du GPS
+GPS (USA)	GPS (الولايات المتحدة)	GPS (États-Unis)
+GLONASS (Russia)	غلوناس (روسيا)	GLONASS (Russie)
+Galileo (Europe)	غاليليو (أوروبا)	Galileo (Europe)
+BeiDou (China)	بايدو (الصين)	BeiDou (Chine)
+QZSS (Japan)	QZSS (اليابان)	QZSS (Japon)
+NavIC (India)	NavIC (الهند)	NavIC (Inde)
+SBAS (corrections)	SBAS (تصحيحات)	SBAS (corrections)
+Other	أخرى	Autre
+Location permission is off.\nOpen the map screen once and allow Location.	إذن الموقع متوقف.\nافتح شاشة الخريطة مرة واحدة واسمح بالموقع.	L'autorisation de localisation est désactivée.\nOuvrez l'écran de la carte une fois et autorisez la localisation.
+Searching for satellites…	جارٍ البحث عن الأقمار الصناعية…	Recherche de satellites…
+Go outside or near a window.	اخرج إلى الخارج أو اقترب من نافذة.	Sortez ou approchez-vous d'une fenêtre.
+Satellites   seen / used	الأقمار   المرصودة / المستخدمة	Satellites   vus / utilisés
+Total	المجموع	Total
+Accuracy : ±{} m	الدقة : ±{} م	Précision : ±{} m
+Speed    : {}	السرعة    : {}	Vitesse    : {}
+⚠ Weak signal: fewer than 4 satellites used.	⚠ إشارة ضعيفة: أقل من 4 أقمار مستخدمة.	⚠ Signal faible : moins de 4 satellites utilisés.
+⚠ Low accuracy. Move away from buildings.	⚠ دقة منخفضة. ابتعد عن المباني.	⚠ Précision faible. Éloignez-vous des bâtiments.
+✓ Good signal.	✓ إشارة جيدة.	✓ Bon signal.
+Android uses every satellite system your phone's chip supports. Nova cannot add systems the chip does not have.	يستخدم أندرويد كل أنظمة الأقمار الصناعية التي تدعمها شريحة هاتفك. لا يستطيع نوفا إضافة أنظمة لا تملكها الشريحة.	Android utilise tous les systèmes de satellites pris en charge par la puce de votre téléphone. Nova ne peut pas ajouter de systèmes que la puce n'a pas.
+Help & tutorials	المساعدة والشروحات	Aide et tutoriels
+Paste a Mapbox public token first.	الصق رمز Mapbox العام أولاً.	Collez d'abord un jeton public Mapbox.
+✓ The Mapbox token works.	✓ رمز Mapbox يعمل.	✓ Le jeton Mapbox fonctionne.
+✗ Mapbox refused this token (401). Copy it again from your Access tokens page.	✗ رفضت Mapbox هذا الرمز (401). انسخه مرة أخرى من صفحة رموز الوصول.	✗ Mapbox a refusé ce jeton (401). Copiez-le de nouveau depuis votre page de jetons d'accès.
+Mapbox answered HTTP {}. Try again later.	ردّت Mapbox بالرمز HTTP {}. حاول لاحقاً.	Mapbox a répondu HTTP {}. Réessayez plus tard.
+No internet connection or Mapbox is unreachable. Check your connection and try again.	لا يوجد اتصال بالإنترنت أو يتعذّر الوصول إلى Mapbox. تحقق من اتصالك وحاول مجدداً.	Pas de connexion Internet ou Mapbox est inaccessible. Vérifiez votre connexion et réessayez.
+Paste the TomTom key first.	الصق مفتاح TomTom أولاً.	Collez d'abord la clé TomTom.
+✓ The TomTom key works for Search. Routing must also be enabled for the key.	✓ مفتاح TomTom يعمل للبحث. يجب تفعيل التوجيه للمفتاح أيضاً.	✓ La clé TomTom fonctionne pour la recherche. L'itinéraire doit aussi être activé pour la clé.
+✗ TomTom refused this key ({}). Check it in your TomTom dashboard.	✗ رفضت TomTom هذا المفتاح ({}). تحقق منه في لوحة TomTom.	✗ TomTom a refusé cette clé ({}). Vérifiez-la dans votre tableau de bord TomTom.
+TomTom answered HTTP {}. Try again later.	ردّت TomTom بالرمز HTTP {}. حاول لاحقاً.	TomTom a répondu HTTP {}. Réessayez plus tard.
+No internet connection or TomTom is unreachable.	لا يوجد اتصال بالإنترنت أو يتعذّر الوصول إلى TomTom.	Pas de connexion Internet ou TomTom est inaccessible.
+Paste the Google key first.	الصق مفتاح Google أولاً.	Collez d'abord la clé Google.
+✓ The Google key works for Places. The Routes API must also be enabled.	✓ مفتاح Google يعمل للأماكن. يجب تفعيل Routes API أيضاً.	✓ La clé Google fonctionne pour Places. Routes API doit aussi être activée.
+✗ Google refused this key ({}). Enable Places API (New) and Routes API, and check billing.	✗ رفضت Google هذا المفتاح ({}). فعّل Places API (New) وRoutes API وتحقق من الفوترة.	✗ Google a refusé cette clé ({}). Activez Places API (New) et Routes API, et vérifiez la facturation.
+Google answered HTTP {}. Try again later.	ردّت Google بالرمز HTTP {}. حاول لاحقاً.	Google a répondu HTTP {}. Réessayez plus tard.
+No internet connection or Google is unreachable.	لا يوجد اتصال بالإنترنت أو يتعذّر الوصول إلى Google.	Pas de connexion Internet ou Google est inaccessible.
+Paste the GitHub token first.	الصق رمز GitHub أولاً.	Collez d'abord le jeton GitHub.
+✓ The connector token works.	✓ رمز الموصّل يعمل.	✓ Le jeton du connecteur fonctionne.
+✗ GitHub refused this token (401). It may be wrong or expired.	✗ رفضت GitHub هذا الرمز (401). قد يكون خاطئاً أو منتهياً.	✗ GitHub a refusé ce jeton (401). Il est peut-être erroné ou expiré.
+✗ The token cannot reach nova-test-relay. Select that repository and Contents: Read and write.	✗ لا يستطيع الرمز الوصول إلى nova-test-relay. اختر ذلك المستودع مع Contents: Read and write.	✗ Le jeton ne peut pas accéder à nova-test-relay. Sélectionnez ce dépôt avec Contents : Read and write.
+GitHub answered HTTP {}. Try again later.	ردّت GitHub بالرمز HTTP {}. حاول لاحقاً.	GitHub a répondu HTTP {}. Réessayez plus tard.
+No internet connection or GitHub is unreachable. Check your connection and try again.	لا يوجد اتصال بالإنترنت أو يتعذّر الوصول إلى GitHub. تحقق من اتصالك وحاول مجدداً.	Pas de connexion Internet ou GitHub est inaccessible. Vérifiez votre connexion et réessayez.
+Issues & history	المشكلات والسجل	Problèmes et historique
+Share log	مشاركة السجل	Partager le journal
+Clear	مسح	Effacer
+Clear the whole log?	مسح السجل بالكامل؟	Effacer tout le journal ?
+This cannot be undone.	لا يمكن التراجع عن هذا.	Cette action est irréversible.
+Cancel	إلغاء	Annuler
+Yes, clear	نعم، امسح	Oui, effacer
+Cleared	تم المسح	Effacé
+Cleared.	تم المسح.	Effacé.
+Current position: %.5f, %.5f.	الموقع الحالي: %.5f، %.5f.	Position actuelle : %.5f, %.5f.
+The map could not start.\nThe problem was recorded in Settings › 7 · Issues & history.\n\nTap to retry.	تعذّر تشغيل الخريطة.\nتم تسجيل المشكلة في الإعدادات › 7 · المشكلات والسجل.\n\nاضغط لإعادة المحاولة.	La carte n'a pas pu démarrer.\nLe problème a été enregistré dans Réglages › 7 · Problèmes et historique.\n\nAppuyez pour réessayer.
+Nova recovered from an unexpected close. See Issues & history.	استعاد نوفا عمله بعد إغلاق غير متوقع. راجع المشكلات والسجل.	Nova s'est rétabli après une fermeture inattendue. Voir Problèmes et historique.
+Enter your Mapbox public token in Settings › 7.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)	أدخل رمز Mapbox العام في الإعدادات › 7.2 لعرض الخريطة. (صورة الخريطة دائماً من Mapbox؛ ويمكن للبحث والمسارات استخدام مزوّد آخر.)	Saisissez votre jeton public Mapbox dans Réglages › 7.2 pour afficher la carte. (L'image de la carte vient toujours de Mapbox ; la recherche et les itinéraires peuvent utiliser un autre fournisseur.)
+🚗 Car info	🚗 معلومات السيارة	🚗 Infos véhicule
+Simulation	المحاكاة	Simulation
+Trips & reports	الرحلات والتقارير	Trajets et rapports
+Settings	الإعدادات	Réglages
+Shut off	إيقاف التشغيل	Quitter
+Where to?	إلى أين؟	Où aller ?
+Home	المنزل	Domicile
+Work	العمل	Travail
+New	جديد	Nouveau
+Voice search is not available on this phone.	البحث الصوتي غير متاح على هذا الهاتف.	La recherche vocale n'est pas disponible sur ce téléphone.
+Unpin	إلغاء التثبيت	Désépingler
+Pin (keep it always)	تثبيت (الاحتفاظ به دائماً)	Épingler (garder toujours)
+Remove from history	حذف من السجل	Supprimer de l'historique
+Choose on map	اختر على الخريطة	Choisir sur la carte
+Pan the map and confirm	حرّك الخريطة ثم أكّد	Déplacez la carte puis confirmez
+Choose destination	اختر الوجهة	Choisir la destination
+Go here	اذهب إلى هنا	Aller ici
+Type a place, or tap the microphone.	اكتب مكاناً أو اضغط على الميكروفون.	Saisissez un lieu ou appuyez sur le micro.
+{} saved: {}	تم حفظ {}: {}	{} enregistré : {}
+Set {}	تعيين {}	Définir {}
+Save as {}	حفظ باسم {}	Enregistrer comme {}
+{}: {}	{}: {}	{} : {}
+Change	تغيير	Modifier
+Go there	اذهب إلى هناك	Y aller
+Close	إغلاق	Fermer
+Save a place	حفظ مكان	Enregistrer un lieu
+Name this place	سمِّ هذا المكان	Nommer ce lieu
+Save	حفظ	Enregistrer
+Saved	تم الحفظ	Enregistré
+Use this place	استخدم هذا المكان	Utiliser ce lieu
+Rename	إعادة تسمية	Renommer
+Set as Home	تعيين كمنزل	Définir comme domicile
+Set as Work	تعيين كعمل	Définir comme travail
+Delete	حذف	Supprimer
+Delete {}?	حذف {}؟	Supprimer {} ?
+Yes, delete	نعم، احذف	Oui, supprimer
+Go to this place	اذهب إلى هذا المكان	Aller à ce lieu
+No place found.	لم يُعثر على مكان.	Aucun lieu trouvé.
+Choose a start point (tap the start line).	اختر نقطة البداية (اضغط على سطر البداية).	Choisissez un point de départ (touchez la ligne de départ).
+Waiting for your GPS position… try again in a moment.	بانتظار موقع GPS… حاول بعد لحظات.	En attente de votre position GPS… réessayez dans un instant.
+Finding routes…	جارٍ البحث عن المسارات…	Recherche d'itinéraires…
+No route found.	لم يُعثر على مسار.	Aucun itinéraire trouvé.
+Your location	موقعك	Votre position
+Waiting for your GPS position…	بانتظار موقع GPS…	En attente de votre position GPS…
+Navigation starts from your location. To drive between two other places, use Simulation.	تبدأ الملاحة من موقعك. للقيادة بين مكانين آخرين استخدم المحاكاة.	La navigation part de votre position. Pour aller d'un lieu à un autre, utilisez la simulation.
+Allow Location first.	اسمح بالموقع أولاً.	Autorisez d'abord la localisation.
+My location	موقعي	Ma position
+Navigation could not start. See Issues & history.	تعذّر بدء الملاحة. راجع المشكلات والسجل.	La navigation n'a pas pu démarrer. Voir Problèmes et historique.
+End navigation?	إنهاء الملاحة؟	Terminer la navigation ?
+No, continue	لا، تابع	Non, continuer
+Yes, end	نعم، أنهِ	Oui, terminer
+Claude test request	طلب اختبار من Claude	Demande de test de Claude
+Claude asks for: {}\n\nNothing personal is sent (no tokens, positions or trips).	يطلب Claude: {}\n\nلا يُرسل أي شيء شخصي (لا رموز ولا مواقع ولا رحلات).	Claude demande : {}\n\nRien de personnel n'est envoyé (ni jetons, ni positions, ni trajets).
+Accept	قبول	Accepter
+No	لا	Non
+Move the map	حرّك الخريطة	Déplacez la carte
+🏠 Home	🏠 المنزل	🏠 Domicile
+💼 Work	💼 العمل	💼 Travail
+⭐ Save	⭐ حفظ	⭐ Enregistrer
+Point on the map	نقطة على الخريطة	Point sur la carte
+Move the map, then confirm	حرّك الخريطة ثم أكّد	Déplacez la carte puis confirmez
+No name found (offline?). The point can still be used.	لم يُعثر على اسم (لا اتصال؟). يمكن استخدام النقطة مع ذلك.	Aucun nom trouvé (hors ligne ?). Le point reste utilisable.
+Replace {}?	استبدال {}؟	Remplacer {} ?
+{} will be replaced by {}.	سيتم استبدال {} بـ {}.	{} sera remplacé par {}.
+Yes, replace	نعم، استبدل	Oui, remplacer
+Saved as a favourite. Hold it in the list to rename it.	تم الحفظ كمفضلة. اضغط مطولاً عليه في القائمة لإعادة تسميته.	Enregistré en favori. Maintenez-le dans la liste pour le renommer.
+Driving to {} Remaining {}, {}, arrival {} 	الوجهة {} المتبقي {}، {}، الوصول {} 	Direction {} Reste {}, {}, arrivée {} 
+Next: {} in {}.	التالي: {} بعد {}.	Ensuite : {} dans {}.
+Ended by the user	أنهاها المستخدم	Terminée par l'utilisateur
+Then	ثم	Puis
+NEXT TURNS	المنعطفات التالية	PROCHAINS VIRAGES
+REPORTS AHEAD	بلاغات أمامك	SIGNALEMENTS DEVANT
+Overview	نظرة عامة	Aperçu
+↩  Back to navigation	↩  العودة إلى الملاحة	↩  Retour à la navigation
+Switch	تحويل	Changer
+SIMULATION	محاكاة	SIMULATION
+End the simulation?	إنهاء المحاكاة؟	Terminer la simulation ?
+North up	الشمال للأعلى	Nord en haut
+Heading up	الاتجاه للأعلى	Cap en haut
+Back	رجوع	Retour
+Re-center	إعادة التمركز	Recentrer
+Arriving.	الوصول.	Arrivée.
+Speed camera	كاميرا سرعة	Radar
+Incident	حادث	Incident
+Standstill traffic	ازدحام متوقف	Circulation à l'arrêt
+Heavy traffic	ازدحام شديد	Circulation dense
+No reports ahead on your route.	لا بلاغات أمامك على مسارك.	Aucun signalement devant sur votre itinéraire.
+Search	بحث	Rechercher
+Calculating the route…	جارٍ حساب المسار…	Calcul de l'itinéraire…
+road angles from the route data	زوايا الطرق من بيانات المسار	angles des routes issus des données de l'itinéraire
+road angles from a Mapbox lookup	زوايا الطرق من استعلام Mapbox	angles des routes issus d'une requête Mapbox
+your exit only (from the route line)	مخرجك فقط (من خط المسار)	votre sortie uniquement (d'après la ligne de l'itinéraire)
+Tap anywhere to close	اضغط في أي مكان للإغلاق	Touchez n'importe où pour fermer
+  ·  exit {}	  ·  المخرج {}	  ·  sortie {}
+slight left	يساراً قليلاً	légèrement à gauche
+slight right	يميناً قليلاً	légèrement à droite
+sharp left	يساراً بحدّة	franchement à gauche
+sharp right	يميناً بحدّة	franchement à droite
+📷 Speed camera · {}	📷 كاميرا سرعة · {}	📷 Radar · {}
+Accident	حادث	Accident
+Road closed	الطريق مغلق	Route fermée
+Stopped traffic	حركة متوقفة	Circulation arrêtée
+{} ahead in {} km. A different road saves {} min.	{} أمامك بعد {} كم. طريق مختلف يوفّر {} دقيقة.	{} devant dans {} km. Une autre route fait gagner {} min.
+{} ahead in {} km. No faster road found.	{} أمامك بعد {} كم. لم يُعثر على طريق أسرع.	{} devant dans {} km. Aucune route plus rapide trouvée.
+Faster route: saves {} min	مسار أسرع: يوفّر {} دقيقة	Itinéraire plus rapide : gagne {} min
+The download failed: {}	فشل التنزيل: {}	Le téléchargement a échoué : {}
+The download could not start. See Issues & history.	تعذّر بدء التنزيل. راجع المشكلات والسجل.	Le téléchargement n'a pas pu démarrer. Voir Problèmes et historique.
+Avoid  ▾	تجنّب  ▾	Éviter  ▾
+🎬 SIMULATION	🎬 محاكاة	🎬 SIMULATION
+Choose the end point	اختر نقطة النهاية	Choisissez le point d'arrivée
+ · Toll	 · برسوم	 · Péage
+Remove	إزالة	Retirer
+  ·  {} runs	  ·  {} مرات تشغيل	  ·  {} exécutions
+Choose the start and the end point above.	اختر نقطتي البداية والنهاية أعلاه.	Choisissez les points de départ et d'arrivée ci-dessus.
+No route.	لا يوجد مسار.	Aucun itinéraire.
+✕ Close	✕ إغلاق	✕ Fermer
+Toll	رسوم	Péage
+Via {}	عبر {}	Via {}
+Fastest route, with toll	أسرع مسار، مع رسوم	Itinéraire le plus rapide, avec péage
+Fastest route	أسرع مسار	Itinéraire le plus rapide
+{}: {} compared with the fastest	{}: {} مقارنة بالأسرع	{} : {} par rapport au plus rapide
+Heavier traffic than usual	ازدحام أكثر من المعتاد	Circulation plus dense que d'habitude
+Typical traffic	حركة مرور معتادة	Circulation habituelle
+Estimated for leaving at {}	تقدير للمغادرة في {}	Estimation pour un départ à {}
+Leave later	غادر لاحقاً	Partir plus tard
+▶  Simulate	▶  محاكاة	▶  Simuler
+Go now	انطلق الآن	Partir maintenant
+Toll roads	الطرق ذات الرسوم	Routes à péage
+Ferries	العبّارات	Ferries
+Freeways	الطرق السريعة	Autoroutes
+Unpaved roads	الطرق غير المعبّدة	Routes non goudronnées
+Avoid	تجنّب	Éviter
+Apply	تطبيق	Appliquer
+Start point	نقطة البداية	Point de départ
+End point	نقطة النهاية	Point d'arrivée
+Search a place	ابحث عن مكان	Rechercher un lieu
+Use where you are now	استخدم مكانك الحالي	Utiliser votre position actuelle
+Set as start	تعيين كبداية	Définir comme départ
+Set as end	تعيين كنهاية	Définir comme arrivée
+No internet connection. Try again.	لا يوجد اتصال بالإنترنت. حاول مجدداً.	Pas de connexion Internet. Réessayez.
+{} refused the key (HTTP {}). Check the key and that its services are enabled.	رفضت {} المفتاح (HTTP {}). تحقق من المفتاح ومن تفعيل خدماته.	{} a refusé la clé (HTTP {}). Vérifiez la clé et que ses services sont activés.
+{} limit reached. Try again later.	بلغت {} حدّها. حاول لاحقاً.	Limite de {} atteinte. Réessayez plus tard.
+{} is not available now (HTTP {}).	{} غير متاح الآن (HTTP {}).	{} n'est pas disponible actuellement (HTTP {}).
+{} search failed.	فشل بحث {}.	La recherche {} a échoué.
+{} found nothing, used {}	لم تجد {} شيئاً، تم استخدام {}	{} n'a rien trouvé, {} utilisé
+Search is not available now.	البحث غير متاح الآن.	La recherche n'est pas disponible actuellement.
+{} routing failed.	فشل توجيه {}.	Le calcul d'itinéraire {} a échoué.
+{} failed, used {}	فشلت {}، تم استخدام {}	{} a échoué, {} utilisé
+Routing is not available now.	التوجيه غير متاح الآن.	Le calcul d'itinéraire n'est pas disponible actuellement.
+Fastest	الأسرع	Le plus rapide
+No toll	بلا رسوم	Sans péage
+Shortest	الأقصر	Le plus court
+Less highway	طرق سريعة أقل	Moins d'autoroute
+Alternative	بديل	Alternative
++{} min	+{} دقيقة	+{} min
+−{} min	−{} دقيقة	−{} min
+same time	نفس الوقت	même durée
+Roundabout	دوّار	Rond-point
+Take exit {}	اسلك المخرج {}	Prenez la sortie {}
+other exits not available	المخارج الأخرى غير متاحة	autres sorties non disponibles
+exit numbers approximate	أرقام المخارج تقريبية	numéros de sortie approximatifs
+General	عام	Général
+Map display	عرض الخريطة	Affichage de la carte
+Voice and sound	الصوت والنطق	Voix et son
+Navigation	الملاحة	Navigation
+Vehicle details	تفاصيل المركبة	Détails du véhicule
+Alerts and reports	التنبيهات والبلاغات	Alertes et signalements
+Map provider & keys	مزوّد الخريطة والمفاتيح	Fournisseur de carte et clés
+Location & GPS	الموقع وGPS	Position et GPS
+Claude connector	موصّل Claude	Connecteur Claude
+About	حول	À propos
+Saved places & trips	الأماكن المحفوظة والرحلات	Lieux enregistrés et trajets
+Offline maps	الخرائط دون اتصال	Cartes hors ligne
+Backup & restore	النسخ الاحتياطي والاستعادة	Sauvegarde et restauration
+{} · {}	{} · {}	{} · {}
+🔍 Search settings	🔍 ابحث في الإعدادات	🔍 Rechercher dans les réglages
+This page could not open. The problem was recorded in Issues & history.	تعذّر فتح هذه الصفحة. تم تسجيل المشكلة في المشكلات والسجل.	Cette page n'a pas pu s'ouvrir. Le problème a été enregistré dans Problèmes et historique.
+Driving preferences	تفضيلات القيادة	Préférences de conduite
+Could not read that file.	تعذّرت قراءة هذا الملف.	Impossible de lire ce fichier.
+Wrong password, or not a Nova Navigation backup.	كلمة المرور خاطئة، أو أنها ليست نسخة احتياطية من نوفا للملاحة.	Mot de passe incorrect, ou ce n'est pas une sauvegarde de Nova Navigation.
+Restore this backup?	استعادة هذه النسخة الاحتياطية؟	Restaurer cette sauvegarde ?
+Made with build {}. Everything on this phone is replaced.	أُنشئت بالإصدار {}. سيتم استبدال كل شيء على هذا الهاتف.	Créée avec la version {}. Tout sera remplacé sur ce téléphone.
+Yes, restore	نعم، استعد	Oui, restaurer
+Restored ✔	تمت الاستعادة ✔	Restauré ✔
+The restore failed. See Issues & history.	فشلت الاستعادة. راجع المشكلات والسجل.	La restauration a échoué. Voir Problèmes et historique.
+Password	كلمة المرور	Mot de passe
+Repeat the password	أعد كتابة كلمة المرور	Répétez le mot de passe
+Choose a backup password	اختر كلمة مرور للنسخة الاحتياطية	Choisissez un mot de passe de sauvegarde
+Backup password	كلمة مرور النسخة الاحتياطية	Mot de passe de sauvegarde
+OK	حسناً	OK
+Use at least 6 characters.	استخدم 6 أحرف على الأقل.	Utilisez au moins 6 caractères.
+The two passwords differ.	كلمتا المرور مختلفتان.	Les deux mots de passe diffèrent.
+Backups	النسخ الاحتياطية	Sauvegardes
+Saved in Download/NovaNavigation/Backups ✔	تم الحفظ في Download/NovaNavigation/Backups ✔	Enregistré dans Download/NovaNavigation/Backups ✔
+Could not save to Downloads. Use Share.	تعذّر الحفظ في التنزيلات. استخدم المشاركة.	Impossible d'enregistrer dans Téléchargements. Utilisez Partager.
+The backup failed. See Issues & history.	فشل النسخ الاحتياطي. راجع المشكلات والسجل.	La sauvegarde a échoué. Voir Problèmes et historique.
+Create a backup first.	أنشئ نسخة احتياطية أولاً.	Créez d'abord une sauvegarde.
+Share backup	مشاركة النسخة الاحتياطية	Partager la sauvegarde
+Could not share the file.	تعذّرت مشاركة الملف.	Impossible de partager le fichier.
+Automatic (follows the phone)	تلقائي (يتبع الهاتف)	Automatique (suit le téléphone)
+App language	لغة التطبيق	Langue de l'application
+Units	الوحدات	Unités
+Kilometres, km/h, 24-hour clock (fixed)	كيلومتر، كم/س، نظام 24 ساعة (ثابت)	Kilomètres, km/h, horloge 24 h (fixe)
+How it works and a guide for each provider	كيف يعمل وشرح لكل مزوّد	Comment ça marche et un guide pour chaque fournisseur
+1.3  Your name (shown in the menu)	1.3  اسمك (يظهر في القائمة)	1.3  Votre nom (affiché dans le menu)
+1.1 is the language of the screens, the tutorials, the search results and Ask AI. Automatic follows the phone (English, Arabic or French; English for any other phone language). Arabic reads right to left. The spoken directions have their own language in 3.3. Digits stay 0-9 and distances stay in km and km/h.	1.1 هي لغة الشاشات والشروحات ونتائج البحث واسأل الذكاء الاصطناعي. الوضع التلقائي يتبع الهاتف (الإنجليزية أو العربية أو الفرنسية؛ والإنجليزية لأي لغة أخرى). العربية تُقرأ من اليمين إلى اليسار. للإرشادات الصوتية لغتها الخاصة في 3.3. تبقى الأرقام 0-9 وتبقى المسافات بالكم والكم/س.	1.1 est la langue des écrans, des tutoriels, des résultats de recherche et de Demander à l'IA. Automatique suit le téléphone (anglais, arabe ou français ; anglais pour toute autre langue). L'arabe se lit de droite à gauche. Les indications vocales ont leur propre langue en 3.3. Les chiffres restent 0-9 et les distances restent en km et km/h.
+Colour scheme	نمط الألوان	Thème de couleurs
+Map direction	اتجاه الخريطة	Orientation de la carte
+Heading up (follows your drive)	الاتجاه للأعلى (يتبع قيادتك)	Cap en haut (suit votre trajet)
+Vehicle icon	أيقونة المركبة	Icône du véhicule
+Small	صغير	Petit
+Normal	عادي	Normal
+Large	كبير	Grand
+Icon size	حجم الأيقونة	Taille de l'icône
+2.3 and 2.4 change the vehicle on the map from the next trip. The default is the arrow. The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.	2.3 و2.4 يغيّران المركبة على الخريطة ابتداءً من الرحلة التالية. الافتراضي هو السهم. زر البوصلة في شاشة القيادة يغيّر هذا أيضاً. الوضع التلقائي يتبدّل عند الشروق والغروب في موقعك ويُحسب على الهاتف. ويبقى النهار والليل كما تضبطهما. يغيّر الخريطة وكل الشاشات. أثناء الرحلة تحتفظ الخريطة بالألوان التي بدأت بها.	2.3 et 2.4 changent le véhicule sur la carte dès le prochain trajet. Par défaut c'est la flèche. Le bouton boussole de l'écran de conduite change aussi cela. Auto bascule au lever et au coucher du soleil là où vous êtes, calculé sur le téléphone. Jour et Nuit restent comme vous les réglez. Cela change la carte et tous les écrans. Pendant un trajet, la carte garde les couleurs avec lesquelles elle a démarré.
+Voice language	لغة الصوت	Langue de la voix
+Hear a sample	استمع إلى عيّنة	Écouter un exemple
+Plays a short sentence in the voice language	يشغّل جملة قصيرة بلغة الصوت	Joue une courte phrase dans la langue de la voix
+No voice for {}.	لا يوجد صوت للغة {}.	Aucune voix pour {}.
+This phone has no voice installed for that language. Install it in Android settings › Text-to-speech, then try again.	لا يوجد صوت مثبّت لهذه اللغة على هذا الهاتف. ثبّته من إعدادات أندرويد › تحويل النص إلى كلام ثم حاول مجدداً.	Ce téléphone n'a aucune voix installée pour cette langue. Installez-en une dans Réglages Android › Synthèse vocale, puis réessayez.
+Open Android voice settings	فتح إعدادات الصوت في أندرويد	Ouvrir les réglages vocaux d'Android
+Speak the directions	انطق الإرشادات	Énoncer les indications
+Say the compass direction	قل اتجاه البوصلة	Dire la direction de la boussole
+3.3 is only for the voice and the banner and Next turns texts during a trip; the screens keep the app language (1.1). Before you choose, it follows the phone if the phone is English, Arabic or French, otherwise English. A new language is used from the next trip. 3.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.	3.3 خاص بالصوت ونصوص اللافتة والمنعطفات التالية أثناء الرحلة فقط؛ وتبقى الشاشات بلغة التطبيق (1.1). قبل أن تختار يتبع الهاتف إذا كان إنجليزياً أو عربياً أو فرنسياً، وإلا الإنجليزية. تُستخدم اللغة الجديدة من الرحلة التالية. 3.4: عندما تكون الخريطة بالشمال للأعلى يضيف الصوت الاتجاه بعد كل تعليمة، مثلاً: انعطف يساراً، متجهاً شرقاً.	3.3 ne concerne que la voix et les textes de la bannière et des Prochains virages pendant un trajet ; les écrans gardent la langue de l'application (1.1). Avant votre choix, il suit le téléphone s'il est en anglais, arabe ou français, sinon l'anglais. Une nouvelle langue est utilisée dès le prochain trajet. 3.4 : quand la carte est Nord en haut, la voix ajoute la direction après chaque indication, par exemple : tournez à gauche, cap à l'est.
+Off	متوقف	Désactivé
+{} seconds	{} ثانية	{} secondes
+Return to navigation automatically	العودة إلى الملاحة تلقائياً	Revenir automatiquement à la navigation
+After no touch for	بعد عدم اللمس لمدة	Après une absence de toucher de
+Don't allow	لا تسمح	Ne pas autoriser
+Allow	السماح	Autoriser
+Avoid toll roads	تجنّب الطرق ذات الرسوم	Éviter les routes à péage
+Avoid ferries	تجنّب العبّارات	Éviter les ferries
+Avoid freeways	تجنّب الطرق السريعة	Éviter les autoroutes
+Applied to the next route you search. Unpaved roads: Mapbox and TomTom only. OpenStreetMap may ignore these choices.	يُطبَّق على المسار التالي الذي تبحث عنه. الطرق غير المعبّدة: Mapbox وTomTom فقط. قد تتجاهل OpenStreetMap هذه الخيارات.	Appliqué au prochain itinéraire recherché. Routes non goudronnées : Mapbox et TomTom uniquement. OpenStreetMap peut ignorer ces choix.
+Roundabout diagram	مخطط الدوّار	Schéma du rond-point
+Keep the screen on	إبقاء الشاشة مضاءة	Garder l'écran allumé
+Suggest a faster route	اقتراح مسار أسرع	Proposer un itinéraire plus rapide
+Open page 5	فتح الصفحة 5	Ouvrir la page 5
+Navigation works while the app is open on screen. Use a car holder and charger.	تعمل الملاحة أثناء فتح التطبيق على الشاشة. استخدم حامل سيارة وشاحناً.	La navigation fonctionne tant que l'application est ouverte à l'écran. Utilisez un support voiture et un chargeur.
+Start speed	سرعة البدء	Vitesse de départ
+How to use	طريقة الاستخدام	Mode d'emploi
+Menu › Simulation: pick the start and the end, then Simulate	القائمة › المحاكاة: اختر البداية والنهاية ثم اضغط محاكاة	Menu › Simulation : choisissez le départ et l'arrivée, puis Simuler
+The car drives the chosen route at the posted speed limit, with the same screens, voice, cameras, roundabout view and traffic colours as a real drive. Where no limit is known it uses the road's average speed. The voice is silent at ×5 and ×10. Simulated drives are marked in Issues & history.	تقود السيارة المسار المختار بحدّ السرعة المعلن، بنفس الشاشات والصوت والكاميرات وعرض الدوّار وألوان الحركة كما في قيادة حقيقية. وحيث لا يُعرف الحد تستخدم متوسط سرعة الطريق. يكون الصوت صامتاً عند ×5 و×10. تُعلَّم الرحلات المحاكاة في المشكلات والسجل.	La voiture suit l'itinéraire choisi à la vitesse limite affichée, avec les mêmes écrans, la même voix, les radars, la vue des ronds-points et les couleurs de trafic qu'un vrai trajet. Sans limite connue, elle utilise la vitesse moyenne de la route. La voix est coupée à ×5 et ×10. Les trajets simulés sont marqués dans Problèmes et historique.
+Record trips	تسجيل الرحلات	Enregistrer les trajets
+Open trips & reports	فتح الرحلات والتقارير	Ouvrir trajets et rapports
+{} saved	{} محفوظة	{} enregistrés
+Count simulated drives in the totals	احتساب الرحلات المحاكاة في المجاميع	Compter les trajets simulés dans les totaux
+Clear destination history	مسح سجل الوجهات	Effacer l'historique des destinations
+{} saved (last {} plus pinned)	{} محفوظة (آخر {} مع المثبّتة)	{} enregistrés (les {} derniers plus les épinglés)
+Clear the destination history?	مسح سجل الوجهات؟	Effacer l'historique des destinations ?
+Clear simulation history	مسح سجل المحاكاة	Effacer l'historique des simulations
+Clear the simulation history?	مسح سجل المحاكاة؟	Effacer l'historique des simulations ?
+Share the roundabout test log	مشاركة سجل اختبار الدوّارات	Partager le journal de test des ronds-points
+{} roundabouts recorded	{} دوّار مسجّل	{} ronds-points enregistrés
+Share the test log	مشاركة سجل الاختبار	Partager le journal de test
+Clear the roundabout test log	مسح سجل اختبار الدوّارات	Effacer le journal de test des ronds-points
+Clear the roundabout test log?	مسح سجل اختبار الدوّارات؟	Effacer le journal de test des ronds-points ?
+Saved places: {} On the main screen tap Home or Work to go there, or to set it the first time; hold to change it. ＋ New saves any place with your own name; hold a saved place in the list to rename it or make it Home or Work. Trips are kept on this phone only (up to 500). Simulated drives are always listed with 🎬.	الأماكن المحفوظة: {} في الشاشة الرئيسية اضغط المنزل أو العمل للذهاب إليه أو لتعيينه أول مرة؛ واضغط مطولاً لتغييره. ＋ جديد يحفظ أي مكان باسمك؛ واضغط مطولاً على مكان محفوظ في القائمة لإعادة تسميته أو جعله منزلاً أو عملاً. تُحفظ الرحلات على هذا الهاتف فقط (حتى 500). تُدرج الرحلات المحاكاة دائماً مع 🎬.	Lieux enregistrés : {} Sur l'écran principal, touchez Domicile ou Travail pour y aller, ou pour le définir la première fois ; maintenez pour le modifier. ＋ Nouveau enregistre n'importe quel lieu avec votre propre nom ; maintenez un lieu enregistré dans la liste pour le renommer ou en faire le domicile ou le travail. Les trajets sont conservés sur ce téléphone uniquement (jusqu'à 500). Les trajets simulés sont toujours listés avec 🎬.
+No key yet	لا يوجد مفتاح بعد	Pas encore de clé
+{} key	{} مفتاح	{} clé
+ · model {}	 · النموذج {}	 · modèle {}
+Active	نشط	Actif
+Use	استخدام	Utiliser
+{} keys and model	مفاتيح {} والنموذج	Clés et modèle {}
+Add up to {} keys, Test, order, model	أضف حتى {} مفاتيح، اختبر، رتّب، اختر النموذج	Ajoutez jusqu'à {} clés, testez, ordonnez, choisissez le modèle
+Ask before using another assistant	اسأل قبل استخدام مساعد آخر	Demander avant d'utiliser un autre assistant
+Speak the answers	انطق الإجابات	Énoncer les réponses
+Open Ask AI from the menu or the 🤖 button on the driving screen. It uses the active assistant above, with the keys of that assistant in the order of its page. When a key reaches its limit, Nova uses the next key. If no key of the active assistant works, Nova asks you (Switch or Keep) before using another assistant that has a key. It knows your position and your trip (arrival time, next turn, speed). It cannot see live traffic, cameras or opening hours, and answers can be wrong. Your questions, with your position and trip details, are sent to the company whose assistant you use. On free plans that company may use them to improve its products.	افتح اسأل الذكاء الاصطناعي من القائمة أو من زر 🤖 في شاشة القيادة. يستخدم المساعد النشط أعلاه، مع مفاتيح ذلك المساعد بترتيب صفحته. عندما يبلغ مفتاح حدّه يستخدم نوفا المفتاح التالي. إذا لم يعمل أي مفتاح للمساعد النشط يسألك نوفا (تحويل أو إبقاء) قبل استخدام مساعد آخر لديه مفتاح. يعرف موقعك ورحلتك (وقت الوصول والمنعطف التالي والسرعة). لا يرى حركة المرور المباشرة ولا الكاميرات ولا ساعات العمل، وقد تكون الإجابات خاطئة. تُرسل أسئلتك مع موقعك وتفاصيل رحلتك إلى الشركة التي تستخدم مساعدها. في الخطط المجانية قد تستخدمها تلك الشركة لتحسين منتجاتها.	Ouvrez Demander à l'IA depuis le menu ou le bouton 🤖 de l'écran de conduite. Il utilise l'assistant actif ci-dessus, avec les clés de cet assistant dans l'ordre de sa page. Quand une clé atteint sa limite, Nova utilise la suivante. Si aucune clé de l'assistant actif ne fonctionne, Nova vous demande (Changer ou Garder) avant d'utiliser un autre assistant ayant une clé. Il connaît votre position et votre trajet (heure d'arrivée, prochain virage, vitesse). Il ne voit ni le trafic en direct, ni les radars, ni les horaires, et ses réponses peuvent être fausses. Vos questions, avec votre position et les détails du trajet, sont envoyées à l'entreprise dont vous utilisez l'assistant. Avec les offres gratuites, cette entreprise peut les utiliser pour améliorer ses produits.
+No position yet. Open the map first.	لا يوجد موقع بعد. افتح الخريطة أولاً.	Pas encore de position. Ouvrez d'abord la carte.
+Radius around {}	نصف القطر حول {}	Rayon autour de {}
+{} km	{} كم	{} km
+Downloading {}	جارٍ تنزيل {}	Téléchargement de {}
+{} %	{} %	{} %
+Area saved for offline use ✔	تم حفظ المنطقة للاستخدام دون اتصال ✔	Zone enregistrée pour une utilisation hors ligne ✔
+Download around me	تنزيل حولي	Télécharger autour de moi
+Map of the area where you are now	خريطة المنطقة التي أنت فيها الآن	Carte de la zone où vous êtes
+my position	موقعي	ma position
+Download around Home	تنزيل حول المنزل	Télécharger autour du domicile
+Set Home first	عيّن المنزل أولاً	Définissez d'abord le domicile
+Set Home on the main screen first.	عيّن المنزل في الشاشة الرئيسية أولاً.	Définissez d'abord le domicile sur l'écran principal.
+Downloaded areas	المناطق المنزّلة	Zones téléchargées
+Tap to see, tap an area to delete	اضغط للعرض، واضغط على منطقة لحذفها	Touchez pour voir, touchez une zone pour la supprimer
+No offline areas yet.	لا توجد مناطق دون اتصال بعد.	Pas encore de zones hors ligne.
+{}  ·  {} MB	{}  ·  {} ميغابايت	{}  ·  {} Mo
+Deleted	تم الحذف	Supprimé
+Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space.	ينزّل صور الخريطة (الشوارع والنمط الليلي حتى تقريب قريب للشوارع) لتظهر الخريطة حتى دون إشارة. استخدم الواي فاي: منطقة 25 كم تبلغ عادةً عشرات الميغابايت. تحتاج المسارات والبحث والحركة واسأل الذكاء الاصطناعي إلى الإنترنت. قد تحذف Mapbox المناطق القديمة عندما تقلّ مساحة الهاتف.	Télécharge les images de la carte (rues et style nuit, jusqu'à un zoom rapproché) pour que la carte s'affiche sans réseau. Utilisez le Wi-Fi : une zone de 25 km représente souvent des dizaines de Mo. Itinéraires, recherche, trafic et Demander à l'IA ont toujours besoin d'Internet. Mapbox peut supprimer d'anciennes zones quand le téléphone manque d'espace.
+Create a backup	إنشاء نسخة احتياطية	Créer une sauvegarde
+Settings, keys, saved places and trips, locked with your password	الإعدادات والمفاتيح والأماكن المحفوظة والرحلات، مقفلة بكلمة مرورك	Réglages, clés, lieux enregistrés et trajets, verrouillés par votre mot de passe
+Share the last backup	مشاركة آخر نسخة احتياطية	Partager la dernière sauvegarde
+Send it with any app	أرسلها بأي تطبيق	Envoyez-la avec n'importe quelle application
+Restore from a backup file	الاستعادة من ملف نسخة احتياطية	Restaurer depuis un fichier de sauvegarde
+Replaces what is on this phone	يستبدل ما على هذا الهاتف	Remplace ce qui est sur ce téléphone
+The file is saved in Download/NovaNavigation/Backups and only this app, with your password, can open it. There is no way to recover the password, so keep it safe. A backup is made only when you press the button. Restoring replaces every setting, key, saved place and trip here.	يُحفظ الملف في Download/NovaNavigation/Backups ولا يستطيع فتحه إلا هذا التطبيق بكلمة مرورك. لا توجد طريقة لاسترجاع كلمة المرور فاحفظها جيداً. لا تُنشأ نسخة احتياطية إلا عند الضغط على الزر. تستبدل الاستعادة كل إعداد ومفتاح ومكان محفوظ ورحلة هنا.	Le fichier est enregistré dans Download/NovaNavigation/Backups et seule cette application, avec votre mot de passe, peut l'ouvrir. Le mot de passe ne peut pas être récupéré, gardez-le en lieu sûr. Une sauvegarde n'est créée que lorsque vous appuyez sur le bouton. La restauration remplace chaque réglage, clé, lieu enregistré et trajet ici.
+Allowed over the limit	المسموح فوق الحد	Tolérance au-dessus de la limite
++{} km/h	+{} كم/س	+{} km/h
+Show the speed limit sign	إظهار لافتة حدّ السرعة	Afficher le panneau de limite de vitesse
+Warn me when I go over the limit	نبّهني عند تجاوز الحد	M'avertir quand je dépasse la limite
+Warn me about speed cameras	نبّهني من كاميرات السرعة	M'avertir des radars
+Early warning: accidents and jams ahead	إنذار مبكر: حوادث وازدحام أمامك	Alerte précoce : accidents et embouteillages devant
+6.5  During a trip Nova looks at the next 30 minutes of the route every 2 minutes. If an accident, a closure or heavy traffic would cost you 5 minutes or more, and a different road leaves before it and saves time, Nova speaks and shows Switch or Keep for 30 seconds (Keep is the default). Accidents and closures need a TomTom key (Settings 7.3); without it Nova uses traffic colours only. There are no reports from other drivers, and it works only while the app is open.	6.5  أثناء الرحلة ينظر نوفا في الـ 30 دقيقة القادمة من المسار كل دقيقتين. إذا كان حادث أو إغلاق أو ازدحام شديد سيكلّفك 5 دقائق أو أكثر، وكان هناك طريق مختلف يتفرّع قبله ويوفّر الوقت، ينطق نوفا ويعرض تحويل أو إبقاء لمدة 30 ثانية (الإبقاء هو الافتراضي). تحتاج الحوادث والإغلاقات إلى مفتاح TomTom (الإعدادات 7.3)؛ وبدونه يستخدم نوفا ألوان الحركة فقط. لا توجد بلاغات من سائقين آخرين، ويعمل فقط أثناء فتح التطبيق.	6.5  Pendant un trajet, Nova examine les 30 prochaines minutes de l'itinéraire toutes les 2 minutes. Si un accident, une fermeture ou une circulation dense vous fait perdre 5 minutes ou plus, et qu'une autre route part avant et fait gagner du temps, Nova parle et affiche Changer ou Garder pendant 30 secondes (Garder par défaut). Les accidents et fermetures nécessitent une clé TomTom (Réglages 7.3) ; sans elle, Nova n'utilise que les couleurs du trafic. Il n'y a pas de signalements d'autres conducteurs, et cela ne fonctionne que lorsque l'application est ouverte.
+Speed limits come from Mapbox and are missing on some roads or with other providers. Cameras come from OpenStreetMap: some are missing and some are on the other side of the road. Never rely on this alone. Traffic colours: amber = slow, red = heavy, dark red = stopped.	تأتي حدود السرعة من Mapbox وهي مفقودة على بعض الطرق أو مع مزوّدين آخرين. تأتي الكاميرات من OpenStreetMap: بعضها مفقود وبعضها على الجانب الآخر من الطريق. لا تعتمد على هذا وحده أبداً. ألوان الحركة: كهرماني = بطيء، أحمر = كثيف، أحمر داكن = متوقف.	Les limites de vitesse viennent de Mapbox et manquent sur certaines routes ou avec d'autres fournisseurs. Les radars viennent d'OpenStreetMap : certains manquent et d'autres sont de l'autre côté de la route. Ne vous fiez jamais à cela seul. Couleurs du trafic : ambre = lent, rouge = dense, rouge foncé = arrêté.
+Satellites per system, accuracy, speed	الأقمار لكل نظام، الدقة، السرعة	Satellites par système, précision, vitesse
+Location permission	إذن الموقع	Autorisation de localisation
+✓ Allowed	✓ مسموح	✓ Autorisée
+✗ Not allowed (tap to open Android settings)	✗ غير مسموح (اضغط لفتح إعدادات أندرويد)	✗ Non autorisée (touchez pour ouvrir les réglages Android)
+9.1  Connector token (GitHub, relay repo only)	9.1  رمز الموصّل (GitHub، مستودع الترحيل فقط)	9.1  Jeton du connecteur (GitHub, dépôt relais uniquement)
+9.2  Claude can ask for 3 things only: report, errors, devices. The app asks Accept / No first (no answer = No) and only checks while it is open.	9.2  يمكن لـ Claude طلب 3 أشياء فقط: تقرير، أخطاء، أجهزة. يسأل التطبيق قبول / لا أولاً (بلا إجابة = لا) ولا يتحقق إلا أثناء فتحه.	9.2  Claude ne peut demander que 3 choses : rapport, erreurs, appareils. L'application demande d'abord Accepter / Non (sans réponse = Non) et ne vérifie que lorsqu'elle est ouverte.
+Everything the app recorded (share it to get help)	كل ما سجّله التطبيق (شاركه للحصول على مساعدة)	Tout ce que l'application a enregistré (partagez-le pour obtenir de l'aide)
+Files	الملفات	Fichiers
+Log, reports and updates are kept in Download/NovaNavigation	يُحفظ السجل والتقارير والتحديثات في Download/NovaNavigation	Le journal, les rapports et les mises à jour sont dans Download/NovaNavigation
+Nova Navigation	نوفا للملاحة	Nova Navigation
+Check for updates	التحقق من التحديثات	Vérifier les mises à jour
+Last check: {} (also once a day)	آخر فحص: {} (ومرة كل يوم أيضاً)	Dernière vérification : {} (aussi une fois par jour)
+Private	خاصة	Privé
+Normal car routing	توجيه سيارة عادي	Itinéraire voiture normal
+Taxi	سيارة أجرة	Taxi
+Routed like a private car for now	يُوجَّه كسيارة خاصة حالياً	Calculé comme une voiture privée pour l'instant
+Motorcycle	دراجة نارية	Moto
+5.1  Vehicle type. The map providers used here route cars only, so Taxi and Motorcycle give the same routes as Private for now. The choice is kept for when a provider supports it.	5.1  نوع المركبة. مزوّدو الخرائط المستخدمون هنا يوجّهون السيارات فقط، لذا تعطي سيارة الأجرة والدراجة النارية نفس مسارات الخاصة حالياً. يُحفظ الاختيار لحين دعم أحد المزوّدين له.	5.1  Type de véhicule. Les fournisseurs de cartes utilisés ici ne calculent que pour les voitures ; Taxi et Moto donnent donc les mêmes itinéraires que Privé pour l'instant. Le choix est conservé pour quand un fournisseur le prendra en charge.
+Search & route provider	مزوّد البحث والمسارات	Fournisseur de recherche et d'itinéraires
+The map picture is always Mapbox. If the chosen provider fails, Nova tries the others that have a key, and OpenStreetMap last.	صورة الخريطة دائماً من Mapbox. إذا فشل المزوّد المختار يجرّب نوفا الآخرين الذين لديهم مفتاح، وOpenStreetMap أخيراً.	L'image de la carte vient toujours de Mapbox. Si le fournisseur choisi échoue, Nova essaie les autres qui ont une clé, puis OpenStreetMap en dernier.
+7.2  Mapbox public token (starts with pk.)	7.2  رمز Mapbox العام (يبدأ بـ pk.)	7.2  Jeton public Mapbox (commence par pk.)
+7.3  TomTom key	7.3  مفتاح TomTom	7.3  Clé TomTom
+7.4  Google key (Places API New + Routes API)	7.4  مفتاح Google (Places API New + Routes API)	7.4  Clé Google (Places API New + Routes API)
+7.5  OpenStreetMap needs no key. It has no live traffic or speed limits, and its free servers are for light use.	7.5  لا تحتاج OpenStreetMap إلى مفتاح. ليس فيها حركة مباشرة ولا حدود سرعة، وخوادمها المجانية للاستخدام الخفيف.	7.5  OpenStreetMap n'a pas besoin de clé. Elle n'a ni trafic en direct ni limites de vitesse, et ses serveurs gratuits sont prévus pour un usage léger.
+OpenStreetMap guide	شرح OpenStreetMap	Guide OpenStreetMap
+Model	النموذج	Modèle
+Add and test a key first: Nova reads the model list from {}	أضف مفتاحاً واختبره أولاً: يقرأ نوفا قائمة النماذج من {}	Ajoutez et testez d'abord une clé : Nova lit la liste des modèles depuis {}
+Auto (recommended): {}	تلقائي (موصى به): {}	Auto (recommandé) : {}
+No model list yet	لا توجد قائمة نماذج بعد	Pas encore de liste de modèles
+{} chat models found	تم العثور على {} نموذج محادثة	{} modèles de discussion trouvés
+⟳ Refresh list	⟳ تحديث القائمة	⟳ Actualiser la liste
+Add a key first.	أضف مفتاحاً أولاً.	Ajoutez d'abord une clé.
+Reading the list…	جارٍ قراءة القائمة…	Lecture de la liste…
+Refused	مرفوض	Refusée
+Limit until {}	الحد حتى {}	Limite jusqu'à {}
+In use	قيد الاستخدام	En cours d'utilisation
+Ready	جاهز	Prête
+No key yet. Add the first one below.	لا يوجد مفتاح بعد. أضف الأول أدناه.	Pas encore de clé. Ajoutez la première ci-dessous.
+✔ Test	✔ اختبار	✔ Tester
+Testing…	جارٍ الاختبار…	Test en cours…
+Name of this key	اسم هذا المفتاح	Nom de cette clé
+Delete the key "{}"?	حذف المفتاح "{}"؟	Supprimer la clé "{}" ?
+It is removed from this phone. This cannot be undone.	يُزال من هذا الهاتف. لا يمكن التراجع عن هذا.	Elle est supprimée de ce téléphone. Cette action est irréversible.
+Paste the {} key here	الصق مفتاح {} هنا	Collez la clé {} ici
+🔗 Get key	🔗 احصل على مفتاح	🔗 Obtenir une clé
+📋 Paste	📋 لصق	📋 Coller
+Clipboard is empty	الحافظة فارغة	Le presse-papiers est vide
+❓ How-to	❓ كيف	❓ Mode d'emploi
+➕ Test and add	➕ اختبر وأضف	➕ Tester et ajouter
+Up to {} keys for each assistant. Delete one first.	حتى {} مفاتيح لكل مساعد. احذف واحداً أولاً.	Jusqu'à {} clés par assistant. Supprimez-en une d'abord.
+This key is already in the list.	هذا المفتاح موجود في القائمة.	Cette clé est déjà dans la liste.
+\nThe key was added.	\nتمت إضافة المفتاح.	\nLa clé a été ajoutée.
+\nThe key was not added.	\nلم تتم إضافة المفتاح.	\nLa clé n'a pas été ajoutée.
+Nova starts with key 1. When it reaches its limit, is overloaded or is refused, Nova moves to the next key and rests the first one until its limit ends. Before moving on, Nova also tries another model of the same key. Use ↑ ↓ to change the order. The keys are kept encrypted on this phone and are part of the password-locked backup. Check the how-to: some providers share one limit between all keys of the same account or project, so a backup key should come from another one.	يبدأ نوفا بالمفتاح 1. عندما يبلغ حدّه أو يكون مثقلاً أو يُرفض ينتقل نوفا إلى المفتاح التالي ويُريح الأول حتى ينتهي حدّه. قبل الانتقال يجرّب نوفا أيضاً نموذجاً آخر من المفتاح نفسه. استخدم ↑ ↓ لتغيير الترتيب. تُحفظ المفاتيح مشفّرة على هذا الهاتف وتكون ضمن النسخة الاحتياطية المقفلة بكلمة مرور. راجع الشرح: بعض المزوّدين يشاركون حداً واحداً بين كل مفاتيح الحساب أو المشروع نفسه، فيجب أن يأتي المفتاح الاحتياطي من حساب آخر.	Nova commence par la clé 1. Quand elle atteint sa limite, est surchargée ou refusée, Nova passe à la suivante et met la première au repos jusqu'à la fin de sa limite. Avant de passer, Nova essaie aussi un autre modèle de la même clé. Utilisez ↑ ↓ pour changer l'ordre. Les clés sont conservées chiffrées sur ce téléphone et font partie de la sauvegarde protégée par mot de passe. Consultez le mode d'emploi : certains fournisseurs partagent une seule limite entre toutes les clés d'un même compte ou projet ; une clé de secours doit donc venir d'un autre.
+✔ Test key	✔ اختبار المفتاح	✔ Tester la clé
+Day	نهار	Jour
+Night	ليل	Nuit
+Auto (sunrise and sunset)	تلقائي (الشروق والغروب)	Auto (lever et coucher du soleil)
+No trips yet.	لا توجد رحلات بعد.	Aucun trajet pour l'instant.
+{} trips · {} · {} · average {} km/h	{} رحلة · {} · {} · المتوسط {} كم/س	{} trajets · {} · {} · moyenne {} km/h
+  (simulation)	  (محاكاة)	  (simulation)
+Distance: 	المسافة: 	Distance : 
+Time: 	الوقت: 	Durée : 
+Average speed: 	متوسط السرعة: 	Vitesse moyenne : 
+Top speed: 	أعلى سرعة: 	Vitesse maximale : 
+Over-speed alerts: 	تنبيهات تجاوز السرعة: 	Alertes de excès de vitesse : 
+Speed cameras passed: 	كاميرات السرعة المارّة: 	Radars passés : 
+Route recalculations: 	إعادة حساب المسار: 	Recalculs d'itinéraire : 
+Planned: 	المخطط: 	Prévu : 
+Finished: 	انتهت: 	Terminé : 
+ended before arrival	انتهت قبل الوصول	terminé avant l'arrivée
+All	الكل	Tout
+30 days	30 يوماً	30 jours
+7 days	7 أيام	7 jours
+Simulated drives are listed but not counted (Settings 13.3).	تُدرج الرحلات المحاكاة لكنها لا تُحتسب (الإعدادات 13.3).	Les trajets simulés sont listés mais non comptés (Réglages 13.3).
+Share report	مشاركة التقرير	Partager le rapport
+Save files	حفظ الملفات	Enregistrer les fichiers
+Reports	التقارير	Rapports
+Saved in Download/NovaNavigation/Reports	تم الحفظ في Download/NovaNavigation/Reports	Enregistré dans Download/NovaNavigation/Reports
+Could not save the files.	تعذّر حفظ الملفات.	Impossible d'enregistrer les fichiers.
+No trips here yet. A trip is saved when a drive or simulation ends.	لا توجد رحلات هنا بعد. تُحفظ الرحلة عند انتهاء قيادة أو محاكاة.	Aucun trajet ici pour l'instant. Un trajet est enregistré à la fin d'une conduite ou d'une simulation.
+   🎬 simulation	   🎬 محاكاة	   🎬 simulation
+{} · {} · avg {} km/h	{} · {} · متوسط {} كم/س	{} · {} · moy. {} km/h
+Clear all trips	مسح كل الرحلات	Effacer tous les trajets
+Clear all trips?	مسح كل الرحلات؟	Effacer tous les trajets ?
+Trip	رحلة	Trajet
+Delete this trip?	حذف هذه الرحلة؟	Supprimer ce trajet ?
+Share	مشاركة	Partager
+Share trip	مشاركة الرحلة	Partager le trajet
+Up to date (build {})	محدّث (الإصدار {})	À jour (version {})
+Update available: build {}	تحديث متاح: الإصدار {}	Mise à jour disponible : version {}
+Download and install now? You are on build {}.	تنزيل وتثبيت الآن؟ أنت على الإصدار {}.	Télécharger et installer maintenant ? Vous êtes sur la version {}.
+Later	لاحقاً	Plus tard
+Download	تنزيل	Télécharger
+Downloading…	جارٍ التنزيل…	Téléchargement…
+Download failed. See Issues & history.	فشل التنزيل. راجع المشكلات والسجل.	Échec du téléchargement. Voir Problèmes et historique.
+Allow Nova Navigation to install apps, then check for updates again.	اسمح لنوفا للملاحة بتثبيت التطبيقات ثم تحقق من التحديثات مجدداً.	Autorisez Nova Navigation à installer des applications, puis vérifiez de nouveau les mises à jour.
+Install build {}?	تثبيت الإصدار {}؟	Installer la version {} ?
+The file was downloaded and its checksum verified.	تم تنزيل الملف والتحقق من بصمته.	Le fichier a été téléchargé et sa somme de contrôle vérifiée.
+Install	تثبيت	Installer
+Report a wrong translation	الإبلاغ عن ترجمة خاطئة	Signaler une mauvaise traduction
+Writes the wrong text and your correction in Issues & history	يكتب النص الخاطئ وتصحيحك في المشكلات والسجل	Écrit le texte erroné et votre correction dans Problèmes et historique
+The text that is wrong	النص الخاطئ	Le texte erroné
+The correct text	النص الصحيح	Le texte correct
+Send to log	أرسل إلى السجل	Envoyer au journal
+Write the wrong text first.	اكتب النص الخاطئ أولاً.	Écrivez d'abord le texte erroné.
+Saved in Issues & history.	تم الحفظ في المشكلات والسجل.	Enregistré dans Problèmes et historique.

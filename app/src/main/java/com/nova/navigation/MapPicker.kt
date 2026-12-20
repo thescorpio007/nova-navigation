@@ -62,11 +62,11 @@ class MapPicker(
             background = Ui.round(pal.card, dp(28).toFloat())
             elevation = dp(8).toFloat()
         }
-        top.addView(TextView(act).apply {
+        top.addView(NTextView(act).apply {
             text = "‹"; textSize = 32f; setTextColor(pal.text); gravity = Gravity.CENTER
             setOnClickListener { close(); onClose() }
         }, LinearLayout.LayoutParams(dp(52), dp(52)))
-        top.addView(TextView(act).apply {
+        top.addView(NTextView(act).apply {
             text = title; textSize = 19f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         l.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(12), dp(40), dp(12), 0) })
@@ -90,17 +90,17 @@ class MapPicker(
             elevation = dp(8).toFloat()
             isClickable = true
         }
-        nameView = TextView(act).apply { text = "Move the map"; textSize = 21f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        detailView = TextView(act).apply { text = ""; textSize = 15f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        nameView = NTextView(act).apply { text = "Move the map"; textSize = 21f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        detailView = NTextView(act).apply { text = ""; textSize = 15f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         card.addView(nameView); card.addView(detailView)
-        card.addView(TextView(act).apply {
+        card.addView(NTextView(act).apply {
             text = confirm; textSize = 20f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK); background = Ui.round(pal.accent, dp(28).toFloat())
             setPadding(dp(16), dp(14), dp(16), dp(14))
             setOnClickListener { current()?.let { p -> close(); onClose(); onPick(p) } }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         val saves = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-        fun saveBtn(t: String, f: () -> Unit) = TextView(act).apply {
+        fun saveBtn(t: String, f: () -> Unit) = NTextView(act).apply {
             text = t; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.text)
             background = Ui.round(pal.chip, dp(20).toFloat()); setPadding(dp(8), dp(11), dp(8), dp(11)); setOnClickListener { f() }
         }
@@ -165,18 +165,18 @@ class MapPicker(
         val p = current() ?: return
         fun doSave() {
             Saved.setKind(act, kind, p)
-            Toast.makeText(act, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
+            T.toast(act, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
         }
         val old = if (kind == "home") Saved.home(act) else Saved.work(act)
         if (old == null) { doSave(); return }
-        AlertDialog.Builder(act).setTitle("Replace $label?").setMessage("${old.name} will be replaced by ${p.name}.")
+        TBuilder(act).setTitle("Replace $label?").setMessage("${old.name} will be replaced by ${p.name}.")
             .setNegativeButton("Cancel", null).setPositiveButton("Yes, replace") { _, _ -> doSave() }.show()
     }
 
     private fun saveFav() {
         val p = current() ?: return
         Saved.addFav(act, p, p.name)
-        Toast.makeText(act, "Saved as a favourite. Hold it in the list to rename it.", Toast.LENGTH_LONG).show()
+        T.toast(act, "Saved as a favourite. Hold it in the list to rename it.", Toast.LENGTH_LONG).show()
     }
 
     fun close() {

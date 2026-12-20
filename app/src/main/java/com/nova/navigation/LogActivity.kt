@@ -11,7 +11,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 /** Issues and history: everything the app recorded. Share it to get help with a problem. */
-class LogActivity : AppCompatActivity() {
+class LogActivity : NovaActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Issues & history"
@@ -21,7 +21,7 @@ class LogActivity : AppCompatActivity() {
             setPadding(32, 96, 32, 32)
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val share = Button(this).apply {
+        val share = NButton(this).apply {
             text = "Share log"
             setOnClickListener {
                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -32,17 +32,17 @@ class LogActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(send, "Share log"))
             }
         }
-        val clear = Button(this).apply {
+        val clear = NButton(this).apply {
             text = "Clear"
             setOnClickListener {
                 // Cancel is the default so a mistaken tap cannot erase the history.
-                AlertDialog.Builder(context)
+                TBuilder(context)
                     .setTitle("Clear the whole log?")
                     .setMessage("This cannot be undone.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Yes, clear") { _, _ ->
                         NovaLog.clear()
-                        Toast.makeText(context, "Cleared", Toast.LENGTH_SHORT).show()
+                        T.toast(context, "Cleared", Toast.LENGTH_SHORT).show()
                         recreate()
                     }
                     .show()
@@ -52,7 +52,7 @@ class LogActivity : AppCompatActivity() {
         row.addView(clear, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(row)
 
-        val tv = TextView(this).apply {
+        val tv = NTextView(this).apply {
             text = NovaLog.read().ifEmpty { "Nothing recorded yet." }
             textSize = 11f
             setTextIsSelectable(true)
@@ -62,7 +62,7 @@ class LogActivity : AppCompatActivity() {
         sv.addView(tv)
         col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        col.addView(TextView(this).apply {
+        col.addView(NTextView(this).apply {
             text = BuildInfo.footer(context)
             textSize = 12f
             gravity = android.view.Gravity.CENTER

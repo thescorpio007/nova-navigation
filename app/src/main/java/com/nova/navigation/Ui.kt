@@ -27,7 +27,7 @@ object Ui {
             cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
         }
 
-    fun iconCircle(c: Context, emoji: String, colorHex: String, size: Int = 40): TextView = TextView(c).apply {
+    fun iconCircle(c: Context, emoji: String, colorHex: String, size: Int = 40): TextView = NTextView(c).apply {
         text = emoji
         textSize = 19f
         gravity = Gravity.CENTER
@@ -42,7 +42,7 @@ object Ui {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(c, 6), 0, dp(c, 6)) }
     }
 
-    fun header(c: Context, p: Theme.Pal, t: String) = TextView(c).apply {
+    fun header(c: Context, p: Theme.Pal, t: String) = NTextView(c).apply {
         text = t
         textSize = 14f
         setTextColor(p.sub)
@@ -75,15 +75,15 @@ object Ui {
             tag = null
         }
         r.addView(iconCircle(c, icon, color))
-        r.addView(TextView(c).apply {
+        r.addView(NTextView(c).apply {
             text = num
             textSize = 12f
             setTextColor(p.sub)
             minWidth = dp(c, 34)
         })
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(TextView(c).apply { text = title; textSize = 17f; setTextColor(p.text) })
-        val subTv = TextView(c).apply {
+        col.addView(NTextView(c).apply { text = title; textSize = 17f; setTextColor(p.text) })
+        val subTv = NTextView(c).apply {
             textSize = 14f
             setTextColor(p.sub)
             visibility = if (sub == null) View.GONE else View.VISIBLE
@@ -118,7 +118,7 @@ object Ui {
         return r
     }
 
-    fun note(c: Context, p: Theme.Pal, t: String) = TextView(c).apply {
+    fun note(c: Context, p: Theme.Pal, t: String) = NTextView(c).apply {
         text = t
         textSize = 13f
         setTextColor(p.sub)

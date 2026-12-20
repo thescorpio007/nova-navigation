@@ -16,10 +16,10 @@ object UpdateFlow {
             a.runOnUiThread {
                 if (a.isFinishing) return@runOnUiThread
                 if (info == null) {
-                    if (manual) Toast.makeText(a, "Up to date (build ${BuildInfo.label(a)})", Toast.LENGTH_LONG).show()
+                    if (manual) T.toast(a, "Up to date (build ${BuildInfo.label(a)})", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                AlertDialog.Builder(a)
+                TBuilder(a)
                     .setTitle("Update available: build ${info.build}")
                     .setMessage("Download and install now? You are on build ${BuildInfo.label(a)}.")
                     .setNegativeButton("Later", null)
@@ -30,20 +30,20 @@ object UpdateFlow {
     }
 
     private fun download(a: Activity, info: Updater.Info) {
-        Toast.makeText(a, "Downloading…", Toast.LENGTH_SHORT).show()
+        T.toast(a, "Downloading…", Toast.LENGTH_SHORT).show()
         thread {
             val f = Updater.download(a, info)
             a.runOnUiThread {
                 if (f == null) {
-                    Toast.makeText(a, "Download failed. See Issues & history.", Toast.LENGTH_LONG).show()
+                    T.toast(a, "Download failed. See Issues & history.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 if (!a.packageManager.canRequestPackageInstalls()) {
-                    Toast.makeText(a, "Allow Nova Navigation to install apps, then check for updates again.", Toast.LENGTH_LONG).show()
+                    T.toast(a, "Allow Nova Navigation to install apps, then check for updates again.", Toast.LENGTH_LONG).show()
                     a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
                     return@runOnUiThread
                 }
-                AlertDialog.Builder(a)
+                TBuilder(a)
                     .setTitle("Install build ${info.build}?")
                     .setMessage("The file was downloaded and its checksum verified.")
                     .setNegativeButton("Cancel", null)
