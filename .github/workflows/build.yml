@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 1 + connector + updates)" \
-            --notes "Stage 1: map, GPS position, Settings, issue log, Claude connector, self-update. Files in Download/NovaNavigation. Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 2)" \
+            --notes "Stage 2: destination search, routes (chosen in blue, others grey), GPS status page, numbered Settings, km and hours. Includes connector, updates, issue log. Android phone."

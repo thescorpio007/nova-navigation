@@ -37,6 +37,11 @@
         </activity>
 
         <activity
+            android:name=".GpsActivity"
+            android:exported="false"
+            android:label="GPS status" />
+
+        <activity
             android:name=".GuideActivity"
             android:exported="false"
             android:label="Help &amp; tutorials" />

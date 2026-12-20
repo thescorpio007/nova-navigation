@@ -1,0 +1,43 @@
+package com.nova.navigation
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/** Small network helper: one retry after a short pause, never throws, always logs. */
+object Net {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    class Result(val code: Int, val json: JSONObject?, val error: String?)
+
+    fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    fun getJson(tag: String, url: String): Result {
+        var last: Result = Result(-1, null, "no attempt")
+        for (attempt in 1..2) {
+            try {
+                http.newCall(Request.Builder().url(url).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+                    val body = r.body?.string() ?: ""
+                    val j = try { JSONObject(body) } catch (_: Exception) { null }
+                    last = Result(r.code, j, null)
+                    if (r.code in 500..599 && attempt == 1) {
+                        NovaLog.warn(tag, "HTTP ${r.code}, retrying")
+                    } else {
+                        if (!r.isSuccessful) NovaLog.warn(tag, "HTTP ${r.code}")
+                        return last
+                    }
+                }
+            } catch (e: Throwable) {
+                last = Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: ""))
+                NovaLog.warn(tag, "Attempt $attempt failed: ${last.error}")
+            }
+            if (attempt == 1) Thread.sleep(2000)
+        }
+        return last
+    }
+}
