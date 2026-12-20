@@ -51,5 +51,7 @@ object DownloadStore {
     fun exportAll(c: Context) {
         write(c, "Logs", "nova-events.log", NovaLog.read().toByteArray())
         write(c, "Reports", "status.md", Report.status(c).toByteArray(), "text/markdown")
+        write(c, "Reports", "trips-report.md", Trips.report(c).toByteArray(), "text/markdown")
+        write(c, "Reports", "trips.csv", Trips.csv(c).toByteArray(), "text/csv")
     }
 }

@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -50,6 +51,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -63,13 +65,16 @@ class NavSession(
     private val root: FrameLayout,
     private val mv: MapView,
     route: Routing.RouteInfo,
-    private val dest: Point,
+    destPoint: Point,
+    private var destName: String,
+    private val fromName: String,
     private val lang: String,
     private val token: String,
     private val sim: Boolean,
     private val onEnd: () -> Unit
 ) {
     private var engine = NavEngine(route)
+    private var dest: Point = destPoint
     private val pal = Theme.pal(act)
     private val voice = VoiceGuide(act, lang).also { it.enabled = Prefs.voiceOn(act) }
     private val lm = act.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -101,6 +106,23 @@ class NavSession(
     private var reportsTab = false
     private var lastTurnsBuild = 0L
 
+    // camera and trip bookkeeping
+    private var userZoom: Double? = null
+    private var curZoom = -1.0
+    private var lastAppliedZoom = -1.0
+    private var camBearing = Double.NaN
+    private var lastTouchAt = 0L
+    private val tripStart = System.currentTimeMillis()
+    private var drivenBase = 0.0
+    private var camBase = 0
+    private var maxKmh = 0.0
+    private var overspeedEvents = 0
+    private var rerouteCount = 0
+    private var activeS = 0.0
+    private var searchView: View? = null
+    private var markerPoint: Point? = null
+    private var markerBearing = 0.0
+
     // simulation
     private var simMult = Prefs.simSpeed(act)
     private var simPaused = false
@@ -110,6 +132,10 @@ class NavSession(
     private lateinit var gpsBanner: TextView
     private lateinit var bannerBox: LinearLayout
     private lateinit var arrowView: ArrowView
+    private lateinit var markerView: ImageView
+    private var markerSize = 0
+    private lateinit var bannerRef: TextView
+    private lateinit var backBtn: TextView
     private lateinit var bannerDist: TextView
     private lateinit var bannerText: TextView
     private lateinit var lanesRow: LinearLayout
@@ -140,9 +166,13 @@ class NavSession(
 
     private val moveListener = object : OnMoveListener {
         override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) {
-            if (follow || overviewMode) { follow = false; updateBar() }
+            lastTouchAt = SystemClock.elapsedRealtime()
+            if (follow || overviewMode) { follow = false; updateBar(); updateBackButton() }
         }
-        override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector) = false
+        override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector): Boolean {
+            lastTouchAt = SystemClock.elapsedRealtime()
+            return false
+        }
         override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) {}
     }
 
@@ -193,16 +223,13 @@ class NavSession(
                 circleStrokeWidth(3.0)
             })
             style?.addSource(geoJsonSource(POS_SRC) { geometry(engine.currentFix().snapped) })
-            style?.addLayer(circleLayer(POS_LAYER, POS_SRC) {
-                circleRadius(11.0)
-                circleColor("#0A84FF")
-                circleStrokeColor("#FFFFFF")
-                circleStrokeWidth(4.0)
-            })
         } catch (e: Throwable) {
             NovaLog.error("NAV", "Could not add the position marker", e)
         }
-        try { mv.gestures.addOnMoveListener(moveListener) } catch (_: Throwable) {}
+        try {
+            mv.gestures.addOnMoveListener(moveListener)
+            mv.gestures.updateSettings { rotateEnabled = false; pitchEnabled = false }   // the map always follows your direction
+        } catch (_: Throwable) {}
         if (sim) {
             NovaLog.info("SIM", "Simulation started: ${Units.distance(engine.totalM)}, x$simMult")
             handler.postDelayed(simTicker, 250)
@@ -224,7 +251,12 @@ class NavSession(
         ended = true
         handler.removeCallbacksAndMessages(null)
         try { lm.removeUpdates(listener) } catch (_: Throwable) {}
-        try { mv.gestures.removeOnMoveListener(moveListener) } catch (_: Throwable) {}
+        try {
+            mv.gestures.removeOnMoveListener(moveListener)
+            mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
+        } catch (_: Throwable) {}
+        closeSearch()
+        saveTrip(arrived || arrivedAt != 0L)
         voice.shutdown()
         act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         views.forEach { root.removeView(it) }
@@ -252,6 +284,7 @@ class NavSession(
         offM = fix.offRouteM
         if (offM > 40.0) offCount++ else offCount = 0
         if (offCount >= 3) tryReroute(Point.fromLngLat(l.longitude, l.latitude))
+        activeS += 1.0
         refresh()
     }
 
@@ -270,6 +303,9 @@ class NavSession(
             checkFaster()
         }
         updateGpsBanner()
+        updateMarker()
+        val ar = Prefs.autoReturn(act)
+        if (ar > 0 && (!follow || overviewMode || userZoom != null) && searchView == null && now - lastTouchAt > ar * 1000L) recenter()
     }
 
     private fun tryReroute(from: Point) {
@@ -289,7 +325,8 @@ class NavSession(
                     NovaLog.warn("NAV", "Reroute failed: ${fail?.message}")
                     return@runOnUiThread
                 }
-                engine = NavEngine(list[0])
+                swapEngine(NavEngine(list[0]))
+                rerouteCount++
                 spoken.clear()
                 offCount = 0
                 offM = 0.0
@@ -321,6 +358,7 @@ class NavSession(
         simSpeed += (target - simSpeed).coerceIn(-6.0 * dt, 3.5 * dt)
         speed = simSpeed
         engine.advance(simSpeed * dt * simMult)
+        activeS += dt * simMult
         offM = 0.0
         rawPos = null
         refresh()
@@ -358,6 +396,15 @@ class NavSession(
     }
 
     private fun buildUi() {
+        // ---- vehicle marker (below every other control)
+        markerSize = dp(when (Prefs.iconSize(act)) { "small" -> 40; "large" -> 68; else -> 52 })
+        markerView = ImageView(act).apply {
+            setImageBitmap(VehicleIcon.bitmap(Prefs.vehicleIcon(act), markerSize * 2, pal.accent))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.INVISIBLE
+        }
+        add(markerView, FrameLayout.LayoutParams(markerSize, markerSize))
+
         // ---- top: GPS note, banner, lanes, next-turns panel
         topBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.bg) }
         topBox.addView(View(act), LinearLayout.LayoutParams(-1, dp(30)))
@@ -377,20 +424,39 @@ class NavSession(
             setPadding(dp(16), dp(6), dp(16), dp(12))
             setOnClickListener { toggleTurns() }
         }
+        val arrowSlot = FrameLayout(act)
         arrowView = ArrowView(act).apply { color = pal.text }
-        bannerBox.addView(arrowView, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(14) })
+        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(124), dp(124)))
+        roundabout = RoundaboutView(act).apply {
+            compact = true
+            style(pal.text, pal.sub, pal.accent)
+            visibility = View.GONE
+        }
+        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(124), dp(124)))
+        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(124), dp(124)).apply { marginEnd = dp(12) })
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        bannerDist = TextView(act).apply { textSize = 32f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
+        bannerDist = TextView(act).apply { textSize = 40f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
+        val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bannerRef = TextView(act).apply {
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = Ui.round(Color.parseColor("#1E6E8C"), dp(6).toFloat())
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            visibility = View.GONE
+        }
         bannerText = TextView(act).apply {
             textSize = 24f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
-            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         }
+        streetRow.addView(bannerRef, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        streetRow.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(bannerDist)
-        col.addView(bannerText)
+        col.addView(streetRow)
         bannerBox.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         topBox.addView(bannerBox)
-        lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), 0, dp(16), dp(8)) }
-        topBox.addView(lanesRow)
+        lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), dp(2), dp(16), dp(10)) }
+        topBox.addView(lanesRow, LinearLayout.LayoutParams(-1, -2))
 
         turnsPanel = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(pal.card) }
@@ -431,13 +497,6 @@ class NavSession(
             bubbleLayer.addView(b, FrameLayout.LayoutParams(-2, -2))
         }
 
-        // ---- roundabout diagram
-        roundabout = RoundaboutView(act).apply {
-            setBackgroundColor(Color.parseColor("#F0FFFFFF"))
-            visibility = View.GONE
-        }
-        add(roundabout, FrameLayout.LayoutParams(dp(200), dp(200), Gravity.START or Gravity.CENTER_VERTICAL).apply { setMargins(dp(8), 0, 0, 0) })
-
         // ---- bottom bar: re-centre, ETA, overview
         bottom = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -453,19 +512,19 @@ class NavSession(
         }
         bottom.addView(target, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(14) })
         val tcol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setOnClickListener { recenter() } }
-        barTitle = TextView(act).apply { textSize = 24f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
-        barSub = TextView(act).apply { textSize = 20f; setTextColor(pal.text) }
+        barTitle = TextView(act).apply { textSize = 24f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
+        barSub = TextView(act).apply { textSize = 17f; setTextColor(pal.text); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         tcol.addView(barTitle)
         tcol.addView(barSub)
         bottom.addView(tcol, LinearLayout.LayoutParams(0, -2, 1f))
         overviewPill = TextView(act).apply {
             text = "Overview"
-            textSize = 20f
+            textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(pal.accent)
             background = Ui.round(pal.chip, dp(28).toFloat())
-            setPadding(dp(22), dp(14), dp(22), dp(14))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             setOnClickListener { toggleOverview() }
         }
         bottom.addView(overviewPill)
@@ -473,6 +532,12 @@ class NavSession(
 
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        rightCol.addView(circleText("🔍", pal.card).apply { setOnClickListener { openSearch() } },
+            LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
+        rightCol.addView(circleText("＋", pal.card).apply { textSize = 26f; setOnClickListener { zoomBy(0.8) } },
+            LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
+        rightCol.addView(circleText("－", pal.card).apply { textSize = 26f; setOnClickListener { zoomBy(-0.8) } },
+            LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         compassView = CompassView(act).apply {
             bgColor = pal.card; ink = pal.text; accent = pal.accent
             northUp = this@NavSession.northUp
@@ -492,6 +557,19 @@ class NavSession(
             setOnClickListener { confirmEnd() }
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         val lift = if (sim) 176 else 116
+        backBtn = TextView(act).apply {
+            text = "↩  Back to navigation"
+            textSize = 20f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.BLACK)
+            background = Ui.round(pal.accent, dp(30).toFloat())
+            setPadding(dp(26), dp(14), dp(26), dp(14))
+            elevation = dp(10).toFloat()
+            visibility = View.GONE
+            setOnClickListener { recenter() }
+        }
+        add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(lift + 76)) })
         add(rightCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(12), dp(lift)) })
 
         // ---- speed limit sign and current speed
@@ -614,8 +692,10 @@ class NavSession(
     private fun recenter() {
         follow = true
         overviewMode = false
+        userZoom = null
         overviewPill.text = "Overview"
         updateBar()
+        updateBackButton()
         applyCamera()
     }
 
@@ -628,9 +708,11 @@ class NavSession(
         } else {
             overviewPill.text = "Overview"
             follow = true
+            userZoom = null
             applyCamera()
         }
         updateBar()
+        updateBackButton()
     }
 
     private fun toggleTurns() {
@@ -756,25 +838,165 @@ class NavSession(
 
     // ------------------------------------------------------------------ refresh
 
+    private fun autoZoom(): Double {
+        val kmh = speed * 3.6
+        var z = when {
+            kmh > 100 -> 15.6
+            kmh > 70 -> 16.2
+            kmh > 40 -> 16.8
+            else -> 17.5
+        }
+        // closer when a turn is near
+        val steps = engine.route.steps
+        val nxt = steps.getOrNull(engine.stepIndex() + 1)
+        if (nxt != null && nxt.type != "arrive" && engine.remainingInStep() < 250.0) z += 0.7
+        return z
+    }
+
+    /** Direction of the road a little ahead, smoothed, so the map turns gently with the road. */
+    private fun lookBearing(fix: NavEngine.Fix): Double {
+        val ahead = engine.pointAt(engine.along + 35.0)
+        val raw = if (engine.remainingRoute() > 40.0) NavEngine.bearing(fix.snapped, ahead) else fix.bearing
+        if (camBearing.isNaN()) { camBearing = raw; return raw }
+        var d = ((raw - camBearing + 540.0) % 360.0) - 180.0
+        camBearing = (camBearing + d * 0.35 + 360.0) % 360.0
+        return camBearing
+    }
+
     private fun applyCamera() {
         if (!follow || overviewMode || ended) return
         val fix = engine.currentFix()
         val centre = if (!sim && offM > 40.0 && rawPos != null) rawPos!! else fix.snapped
-        val bearing = if (northUp) 0.0 else (if (offM > 40.0) rawBearing else null) ?: fix.bearing
+        val bearing = if (northUp) 0.0 else if (offM > 40.0 && rawBearing != null) rawBearing!! else lookBearing(fix)
         try {
+            // A pinch changes only the scale: the map stays locked to the driving direction.
+            val now = mv.mapboxMap.cameraState.zoom
+            if (lastAppliedZoom > 0 && abs(now - lastAppliedZoom) > 0.04) {
+                userZoom = now
+                lastTouchAt = SystemClock.elapsedRealtime()
+                updateBackButton()
+            }
+            val target = userZoom ?: autoZoom()
+            curZoom = if (curZoom < 0 || userZoom != null) target else curZoom + (target - curZoom) * 0.25
+            lastAppliedZoom = curZoom
             mv.mapboxMap.setCamera(
                 CameraOptions.Builder()
                     .center(centre)
-                    .zoom(if (speed > 20) 16.0 else 17.0)
+                    .zoom(curZoom)
                     .bearing(bearing)
                     .pitch(if (northUp) 0.0 else 50.0)
-                    .padding(EdgeInsets(mv.height * (if (northUp) 0.22 else 0.35), 0.0, 0.0, 0.0))
+                    .padding(EdgeInsets(mv.height * (if (northUp) 0.28 else 0.42), 0.0, 0.0, 0.0))
                     .build()
             )
+            camBearingApplied = bearing
         } catch (e: Throwable) {
             NovaLog.warn("NAV", "Camera update failed: ${e.message}")
         }
         compassView.bearing = bearing.toFloat()
+    }
+
+    private var camBearingApplied = 0.0
+
+    private fun zoomBy(delta: Double) {
+        val base = userZoom ?: (if (curZoom > 0) curZoom else autoZoom())
+        userZoom = (base + delta).coerceIn(10.0, 19.5)
+        lastTouchAt = SystemClock.elapsedRealtime()
+        updateBackButton()
+        if (follow && !overviewMode) applyCamera()
+        else try {
+            val st = mv.mapboxMap.cameraState
+            mv.mapboxMap.setCamera(CameraOptions.Builder().zoom((st.zoom + delta).coerceIn(2.0, 20.0)).build())
+        } catch (_: Throwable) {}
+    }
+
+    private fun updateBackButton() {
+        if (!::backBtn.isInitialized) return
+        backBtn.visibility = if (!follow || overviewMode || userZoom != null) View.VISIBLE else View.GONE
+    }
+
+    /** The vehicle icon is a view placed on the map; it is turned relative to the map direction. */
+    private fun updateMarker() {
+        if (!::markerView.isInitialized) return
+        val p = markerPoint ?: return
+        try {
+            val sc = mv.mapboxMap.pixelForCoordinate(p)
+            val camB = if (follow && !overviewMode) camBearingApplied else mv.mapboxMap.cameraState.bearing
+            markerView.translationX = (sc.x - markerSize / 2.0).toFloat()
+            markerView.translationY = (sc.y - markerSize / 2.0).toFloat()
+            markerView.rotation = (markerBearing - camB).toFloat()
+            markerView.visibility = View.VISIBLE
+        } catch (_: Throwable) {
+            markerView.visibility = View.INVISIBLE
+        }
+    }
+
+    // ------------------------------------------------------------------ search, change destination, trips
+
+    private fun swapEngine(e: NavEngine) {
+        drivenBase += engine.along
+        engine = e
+        camBearing = Double.NaN
+    }
+
+    private fun openSearch() {
+        if (searchView != null) return
+        val near = engine.currentFix().snapped
+        searchView = PlacePicker.show(act, root, pal, "Search", false, near, { p ->
+            if (p != null) changeDestination(p)
+        }, { searchView = null })
+        lastTouchAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun closeSearch() {
+        searchView?.let { (it.parent as? FrameLayout)?.removeView(it) }
+        searchView = null
+    }
+
+    /** A place found while driving replaces the destination and the route is calculated again. */
+    private fun changeDestination(p: Routing.Place) {
+        val from = if (!sim && rawPos != null) rawPos!! else engine.currentFix().snapped
+        Toast.makeText(act, "Calculating the route…", Toast.LENGTH_SHORT).show()
+        thread {
+            val (list, fail) = Providers.routes(act, from, p.point, lang)
+            act.runOnUiThread {
+                Providers.takeNote()?.let { Toast.makeText(act, it, Toast.LENGTH_LONG).show() }
+                if (ended) return@runOnUiThread
+                if (fail != null || list.isNullOrEmpty()) {
+                    Toast.makeText(act, fail?.message ?: "No route found.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                swapEngine(NavEngine(list[0]))
+                dest = p.point
+                destName = p.name
+                spoken.clear()
+                camAlerted.clear()
+                offCount = 0
+                offM = 0.0
+                arrivedAt = 0L
+                rerouteCount++
+                NovaLog.info("NAV", "Destination changed while driving")
+                drawRoute()
+                loadCams()
+                recenter()
+                say(VoiceGuide.phrase(lang, "rerouted"))
+                refresh()
+            }
+        }
+    }
+
+    private fun saveTrip(arrived: Boolean) {
+        try {
+            if (!Prefs.recordTrips(act)) return
+            val driven = drivenBase + engine.along
+            if (driven < 50.0) return
+            val avg = if (activeS > 5) driven / activeS * 3.6 else 0.0
+            Trips.add(act, Trips.Trip(
+                System.currentTimeMillis(), sim, fromName, destName, tripStart, activeS, driven, maxKmh, avg,
+                overspeedEvents, camAlerted.size, rerouteCount, arrived, engine.route.durationS, engine.totalM
+            ))
+        } catch (e: Throwable) {
+            NovaLog.error("TRIPS", "Could not save the trip", e)
+        }
     }
 
     private fun updateBubbles() {
@@ -831,26 +1053,38 @@ class NavSession(
         if (offRoute) {
             arrowView.visibility = View.GONE
             bannerDist.visibility = View.GONE
+            bannerRef.visibility = View.GONE
+            bannerText.maxLines = 2
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
             bannerText.textSize = 28f
             lanesRow.removeAllViews()
         } else {
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
+            bannerText.maxLines = 1
             bannerText.textSize = 24f
             arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
             bannerText.text = banner?.text ?: cur?.name.orEmpty()
+            val ref = (steps.getOrNull(idx + 1)?.ref ?: cur?.ref).orEmpty()
+            bannerRef.text = ref
+            bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
             lanesRow.removeAllViews()
             banner?.lanes?.forEach { lane ->
-                lanesRow.addView(TextView(act).apply {
-                    text = lane.directions.joinToString("") { dirGlyph(it) }.ifEmpty { "⬆" }
-                    textSize = 24f
+                val box = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                    setTextColor(if (lane.active) Color.BLACK else pal.sub)
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
                     background = Ui.round(if (lane.active) pal.accent else pal.chip, dp(8).toFloat())
-                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(4), 0) })
+                }
+                val dirs = lane.directions.ifEmpty { listOf("straight") }
+                dirs.forEach { d ->
+                    box.addView(ArrowView(act).apply {
+                        color = if (lane.active) Color.BLACK else pal.sub
+                        set("turn", if (d == "straight") "straight" else d)
+                    }, LinearLayout.LayoutParams(dp(30), dp(30)))
+                }
+                lanesRow.addView(box, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
             }
         }
 
@@ -862,9 +1096,10 @@ class NavSession(
             next != null && next.isRoundabout && remain <= 400.0 -> next
             else -> null
         }
-        if (show != null) {
+        if (show != null && !offRoute) {
             roundabout.show(show)
             roundabout.visibility = View.VISIBLE
+            arrowView.visibility = View.INVISIBLE
         } else {
             roundabout.visibility = View.GONE
         }
@@ -879,7 +1114,10 @@ class NavSession(
         } catch (e: Throwable) {
             NovaLog.warn("NAV", "Marker update failed: ${e.message}")
         }
+        markerPoint = markerAt
+        markerBearing = if (!sim && offM > 40.0 && rawBearing != null) rawBearing!! else fix.bearing
         applyCamera()
+        updateMarker()
         updateBubbles()
         updateAlerts()
         if (turnsOpen && SystemClock.elapsedRealtime() - lastTurnsBuild > 1000) buildTurns()
@@ -907,6 +1145,7 @@ class NavSession(
 
     private fun updateAlerts() {
         val kmh = speed * 3.6
+        if (kmh < 300) maxKmh = max(maxKmh, kmh)
         val limit = engine.speedLimitKmh()
         if (Prefs.speedSign(act) && limit > 0) {
             val over = Prefs.overspeed(act) && kmh > limit + Prefs.tolerance(act)
@@ -924,6 +1163,7 @@ class NavSession(
         val now = SystemClock.elapsedRealtime()
         if (Prefs.overspeed(act) && limit > 0 && kmh > limit + Prefs.tolerance(act) && now - lastOverspeed > 30000) {
             lastOverspeed = now
+            overspeedEvents++
             say(VoiceGuide.phrase(lang, "overspeed"))
         }
 
@@ -999,7 +1239,7 @@ class NavSession(
     private fun switchToOffer() {
         val r = offerRoute ?: return
         hideOffer()
-        engine = NavEngine(r)
+        swapEngine(NavEngine(r))
         spoken.clear()
         offCount = 0
         drawRoute()

@@ -94,6 +94,19 @@ object Prefs {
     fun setCompassVoice(c: Context, v: Boolean) = sp(c).edit().putBoolean("compass_voice", v).apply()
     fun simSpeed(c: Context) = sp(c).getInt("sim_speed", 1)
     fun setSimSpeed(c: Context, v: Int) = sp(c).edit().putInt("sim_speed", v).apply()
+    fun vehicleIcon(c: Context) = sp(c).getString("vehicle_icon", "arrow") ?: "arrow"
+    fun setVehicleIcon(c: Context, v: String) = sp(c).edit().putString("vehicle_icon", v).apply()
+    fun iconSize(c: Context) = sp(c).getString("icon_size", "normal") ?: "normal"
+    fun setIconSize(c: Context, v: String) = sp(c).edit().putString("icon_size", v).apply()
+    /** Seconds without touching the map before the driving screen returns to normal; 0 = never. */
+    fun autoReturn(c: Context) = sp(c).getInt("auto_return", 15)
+    fun setAutoReturn(c: Context, v: Int) = sp(c).edit().putInt("auto_return", v).apply()
+    fun recordTrips(c: Context) = sp(c).getBoolean("record_trips", true)
+    fun setRecordTrips(c: Context, v: Boolean) = sp(c).edit().putBoolean("record_trips", v).apply()
+    fun simInTotals(c: Context) = sp(c).getBoolean("sim_in_totals", false)
+    fun setSimInTotals(c: Context, v: Boolean) = sp(c).edit().putBoolean("sim_in_totals", v).apply()
+    fun savedJson(c: Context): String = sp(c).getString("saved_places", "[]") ?: "[]"
+    fun setSavedJson(c: Context, v: String) = sp(c).edit().putString("saved_places", v).apply()
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
     fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()
 

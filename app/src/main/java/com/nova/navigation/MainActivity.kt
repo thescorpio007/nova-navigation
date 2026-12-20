@@ -317,6 +317,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
         item("🎬", "Simulation") { enterSimulation() }
+        item("🕘", "Trips & reports") { startActivity(Intent(this, TripsActivity::class.java)) }
         item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
@@ -375,18 +376,19 @@ class MainActivity : AppCompatActivity() {
         sheet.addView(bar)
 
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
-        fun chip(icon: String, label: String) = TextView(this).apply {
+        fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = TextView(this).apply {
             text = "$icon  $label"
             textSize = 17f
             setTextColor(pal.text)
             gravity = Gravity.CENTER
             background = Ui.round(Color.TRANSPARENT, dp(20).toFloat(), pal.line, dp(2))
             setPadding(dp(8), dp(14), dp(8), dp(14))
-            setOnClickListener { Toast.makeText(this@MainActivity, "Saved places arrive in stage 6.", Toast.LENGTH_SHORT).show() }
+            setOnClickListener { tap() }
+            if (hold != null) setOnLongClickListener { hold(); true }
         }
-        chips.addView(chip("🏠", "Home"), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        chips.addView(chip("💼", "Work"), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        chips.addView(chip("＋", "New"), LinearLayout.LayoutParams(0, -2, 1f))
+        chips.addView(chip("🏠", "Home", { goSaved("home") }, { editSaved("home") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        chips.addView(chip("💼", "Work", { goSaved("work") }, { editSaved("work") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        chips.addView(chip("＋", "New", { addFavourite() }), LinearLayout.LayoutParams(0, -2, 1f))
         sheet.addView(chips)
 
         resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -499,9 +501,92 @@ class MainActivity : AppCompatActivity() {
     private fun showRecents() {
         resultsBox.removeAllViews()
         val r = recents()
-        if (r.isEmpty()) { resultsBox.addView(note("Type a place, or tap the microphone.")); return }
-        resultsBox.addView(Ui.header(this, pal, "Recent"))
-        r.forEach { resultsBox.addView(placeRow(it, "🕘")) }
+        val fav = Saved.favourites(this)
+        if (r.isEmpty() && fav.isEmpty()) { resultsBox.addView(note("Type a place, or tap the microphone.")); return }
+        if (fav.isNotEmpty()) {
+            resultsBox.addView(Ui.header(this, pal, "Saved"))
+            fav.forEach { f ->
+                resultsBox.addView(placeRow(Routing.Place(f.name, f.detail, Point.fromLngLat(f.lon, f.lat)), "⭐").apply {
+                    setOnLongClickListener { favouriteMenu(f); true }
+                })
+            }
+        }
+        if (r.isNotEmpty()) {
+            resultsBox.addView(Ui.header(this, pal, "Recent"))
+            r.forEach { resultsBox.addView(placeRow(it, "🕘")) }
+        }
+    }
+
+    // ---------------------------------------------------------------- saved places
+
+    private fun goSaved(kind: String) {
+        val it = if (kind == "home") Saved.home(this) else Saved.work(this)
+        if (it == null) { editSaved(kind); return }
+        chooseDestination(it.place())
+    }
+
+    /** Pick or change Home / Work. */
+    private fun editSaved(kind: String) {
+        val label = if (kind == "home") "Home" else "Work"
+        val old = if (kind == "home") Saved.home(this) else Saved.work(this)
+        fun pick() {
+            PlacePicker.show(this, root, pal, "Set $label", false, lastPoint, { p ->
+                if (p != null) {
+                    Saved.setKind(this, kind, p)
+                    Toast.makeText(this, "$label saved: ${p.name}", Toast.LENGTH_SHORT).show()
+                }
+            }, {})
+        }
+        if (old == null) { pick(); return }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("$label: ${old.name}")
+            .setPositiveButton("Change") { _, _ -> pick() }
+            .setNeutralButton("Go there") { _, _ -> chooseDestination(old.place()) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun addFavourite() {
+        PlacePicker.show(this, root, pal, "Save a place", false, lastPoint, { p ->
+            if (p == null) return@show
+            val input = EditText(this).apply { setText(p.name); setSelectAllOnFocus(true); setSingleLine() }
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Name this place")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save") { _, _ ->
+                    Saved.addFav(this, p, input.text.toString().trim())
+                    Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+                    if (expanded) showRecents()
+                }
+                .show()
+        }, {})
+    }
+
+    private fun favouriteMenu(f: Saved.Item) {
+        val items = arrayOf("Rename", "Set as Home", "Set as Work", "Delete")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(f.name)
+            .setItems(items) { _, i ->
+                when (i) {
+                    0 -> {
+                        val input = EditText(this).apply { setText(f.name); setSingleLine() }
+                        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Rename").setView(input)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Save") { _, _ -> Saved.rename(this, f.id, input.text.toString().trim()); showRecents() }
+                            .show()
+                    }
+                    1 -> { Saved.promote(this, f.id, "home"); showRecents() }
+                    2 -> { Saved.promote(this, f.id, "work"); showRecents() }
+                    else -> androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Delete ${f.name}?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Yes, delete") { _, _ -> Saved.remove(this, f.id); showRecents() }
+                        .show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     // ---------------------------------------------------------------- search
@@ -658,7 +743,7 @@ class MainActivity : AppCompatActivity() {
             overview.hide()
             chrome.forEach { it.visibility = View.GONE }
             removeRouteLayers()
-            nav = NavSession(this, root, mv, r, d.point, Prefs.guideLang(this), Prefs.mapboxToken(this), simMode) {
+            nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.guideLang(this), Prefs.mapboxToken(this), simMode) {
                 nav = null
                 chrome.forEach { it.visibility = View.VISIBLE }
                 overview.hide()

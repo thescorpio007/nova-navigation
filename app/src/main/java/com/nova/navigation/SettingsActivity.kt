@@ -56,7 +56,8 @@ class SettingsActivity : AppCompatActivity() {
         Group("9", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
         Group("10", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
         Group("11", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
-        Group("12", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo")
+        Group("12", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo"),
+        Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -221,8 +222,24 @@ class SettingsActivity : AppCompatActivity() {
                         Ui.setSub(dirRow, if (i == 1) "North up" else "Heading up (follows your drive)")
                     }
                 }
-                addCard(listOf(row, dirRow))
-                addNote("The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
+                val iconKeys = VehicleIcon.all.map { it.first }
+                val iconRow = Ui.row(ctx, p, "🚗", "#34A853", "2.3", "Vehicle icon", VehicleIcon.label(Prefs.vehicleIcon(ctx)))
+                iconRow.setOnClickListener {
+                    choose("Vehicle icon", VehicleIcon.all.map { it.second }, iconKeys.indexOf(Prefs.vehicleIcon(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setVehicleIcon(ctx, iconKeys[i])
+                        Ui.setSub(iconRow, VehicleIcon.label(iconKeys[i]))
+                    }
+                }
+                val sizes = listOf("small" to "Small", "normal" to "Normal", "large" to "Large")
+                val sizeRow = Ui.row(ctx, p, "🔎", "#34A853", "2.4", "Icon size", sizes.first { it.first == Prefs.iconSize(ctx) }.second)
+                sizeRow.setOnClickListener {
+                    choose("Icon size", sizes.map { it.second }, sizes.indexOfFirst { it.first == Prefs.iconSize(ctx) }.coerceAtLeast(0)) { i ->
+                        Prefs.setIconSize(ctx, sizes[i].first)
+                        Ui.setSub(sizeRow, sizes[i].second)
+                    }
+                }
+                addCard(listOf(row, dirRow, iconRow, sizeRow))
+                addNote("2.3 and 2.4 change the vehicle on the map from the next trip. The default is the arrow. The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
             }
             "voice" -> {
                 val test = Ui.row(ctx, p, "🔊", "#1E9BFF", "3.2", "Test the voice", "Plays a short sentence in your language") {
@@ -243,6 +260,15 @@ class SettingsActivity : AppCompatActivity() {
                 addNote("3.3  The spoken language is the language in 1.1. 3.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.")
             }
             "navigation" -> {
+                val autoVals = listOf(0, 10, 15, 30, 60)
+                fun autoLabel(v: Int) = if (v == 0) "Off" else "$v seconds"
+                val autoRow = Ui.row(ctx, p, "↩", "#4C7DF0", "4.9", "Return to navigation automatically", autoLabel(Prefs.autoReturn(ctx)))
+                autoRow.setOnClickListener {
+                    choose("After no touch for", autoVals.map { autoLabel(it) }, autoVals.indexOf(Prefs.autoReturn(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setAutoReturn(ctx, autoVals[i])
+                        Ui.setSub(autoRow, autoLabel(autoVals[i]))
+                    }
+                }
                 val unpaved = Ui.row(ctx, p, "🛞", "#C0651E", "4.4", "Unpaved roads", if (Prefs.allowUnpaved(ctx)) "Allow" else "Don't allow")
                 unpaved.setOnClickListener {
                     choose("Unpaved roads", listOf("Don't allow", "Allow"), if (Prefs.allowUnpaved(ctx)) 1 else 0) { i ->
@@ -263,7 +289,8 @@ class SettingsActivity : AppCompatActivity() {
                     Ui.switchRow(ctx, p, "⟳", "#4C7DF0", "4.5", "Roundabout diagram", Prefs.roundaboutOn(ctx)) { Prefs.setRoundaboutOn(ctx, it) },
                     Ui.switchRow(ctx, p, "📱", "#26A69A", "4.6", "Keep the screen on", Prefs.keepScreen(ctx)) { Prefs.setKeepScreen(ctx, it) },
                     Ui.switchRow(ctx, p, "⏱", "#FF8A00", "4.7", "Suggest a faster route", Prefs.fasterRoute(ctx)) { Prefs.setFasterRoute(ctx, it) },
-                    Ui.row(ctx, p, "🚗", "#1EA7E8", "4.8", "Vehicle details", "Open page 5") { open("vehicle") }
+                    Ui.row(ctx, p, "🚗", "#1EA7E8", "4.8", "Vehicle details", "Open page 5") { open("vehicle") },
+                    autoRow
                 ))
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
             }
@@ -281,6 +308,18 @@ class SettingsActivity : AppCompatActivity() {
                     row
                 ))
                 addNote("The car drives the chosen route at the posted speed limit, with the same screens, voice, cameras, roundabout view and traffic colours as a real drive. Where no limit is known it uses the road's average speed. The voice is silent at ×5 and ×10. Simulated drives are marked in Issues & history.")
+            }
+            "trips" -> {
+                val count = Trips.list(ctx).size
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "⏺", "#3DBE6E", "13.1", "Record trips", Prefs.recordTrips(ctx)) { Prefs.setRecordTrips(ctx, it) },
+                    Ui.row(ctx, p, "🕘", "#3DBE6E", "13.2", "Open trips & reports", "$count saved") {
+                        startActivity(Intent(ctx, TripsActivity::class.java))
+                    },
+                    Ui.switchRow(ctx, p, "🎬", "#FF8A00", "13.3", "Count simulated drives in the totals", Prefs.simInTotals(ctx)) { Prefs.setSimInTotals(ctx, it) }
+                ))
+                val saved = Saved.list(ctx).size
+                addNote("Saved places: $saved. On the main screen tap Home or Work to go there, or to set it the first time; hold to change it. ＋ New saves any place with your own name; hold a saved place in the list to rename it or make it Home or Work. Trips are kept on this phone only (up to 500). Simulated drives are always listed with 🎬.")
             }
             "vehicle" -> buildVehicle()
             "alerts" -> {

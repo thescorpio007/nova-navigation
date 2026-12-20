@@ -21,6 +21,15 @@ class RoundaboutView(ctx: Context) : View(ctx) {
     private var arms: List<Arm> = emptyList()
     private var title = ""
     private var approx = false
+    var compact = false
+
+    /** Colours for the banner use: ink for the road and ring, sub for the other exits, accent for your exit. */
+    fun style(ink: Int, sub: Int, accent: Int) {
+        ring.color = ink; dark.color = ink; grey.color = sub; blue.color = accent
+        fillBlue.color = accent; fillGrey.color = sub
+        txt.color = Color.BLACK
+        invalidate()
+    }
 
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.parseColor("#555555") }
     private val grey = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.parseColor("#A0A0A0"); strokeCap = Paint.Cap.ROUND }
@@ -87,16 +96,18 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         val h = height.toFloat()
         val s = min(w, h)
         val cx = w / 2
-        val cy = h * 0.46f
-        val r = s * 0.17f
+        val cy = h * (if (compact) 0.54f else 0.46f)
+        val r = s * (if (compact) 0.15f else 0.17f)
         ring.strokeWidth = s * 0.035f
         grey.strokeWidth = s * 0.045f
         blue.strokeWidth = s * 0.06f
         dark.strokeWidth = s * 0.06f
         txt.textSize = s * 0.075f
 
-        c.drawText(title, 16f, 44f, head)
-        if (approx) c.drawText("exit angles approximate", 16f, 80f, small)
+        if (!compact) {
+            c.drawText(title, 16f, 44f, head)
+            if (approx) c.drawText("exit angles approximate", 16f, 80f, small)
+        }
 
         // entry road from the bottom
         c.drawLine(cx, h - 8f, cx, cy + r, dark)
@@ -106,11 +117,11 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             lineTo(cx + s * 0.05f, cy + r + s * 0.12f)
             close()
         }
-        c.drawPath(ap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#222222") })
+        c.drawPath(ap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark.color })
 
         c.drawCircle(cx, cy, r, ring)
 
-        val len = s * 0.30f
+        val len = s * (if (compact) 0.22f else 0.30f)
         for (a in arms.sortedBy { if (it.chosen) 1 else 0 }) {
             val rad = Math.toRadians(a.angle)
             val sx = cx + (r * sin(rad)).toFloat()
@@ -118,9 +129,9 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             val ex = cx + ((r + len) * sin(rad)).toFloat()
             val ey = cy - ((r + len) * cos(rad)).toFloat()
             c.drawLine(sx, sy, ex, ey, if (a.chosen) blue else grey)
-            val lx = cx + ((r + len + s * 0.06f) * sin(rad)).toFloat()
-            val ly = cy - ((r + len + s * 0.06f) * cos(rad)).toFloat()
-            c.drawCircle(lx, ly, s * 0.065f, if (a.chosen) fillBlue else fillGrey)
+            val lx = cx + ((r + len + s * (if (compact) 0.05f else 0.06f)) * sin(rad)).toFloat()
+            val ly = cy - ((r + len + s * (if (compact) 0.05f else 0.06f)) * cos(rad)).toFloat()
+            c.drawCircle(lx, ly, s * (if (compact) 0.075f else 0.065f), if (a.chosen) fillBlue else fillGrey)
             c.drawText(a.number.toString(), lx, ly + txt.textSize * 0.35f, txt)
         }
     }

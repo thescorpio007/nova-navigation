@@ -52,6 +52,11 @@
             android:label="Issues &amp; history" />
 
         <activity
+            android:name=".TripsActivity"
+            android:exported="false"
+            android:label="Trips &amp; reports" />
+
+        <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="Settings" />

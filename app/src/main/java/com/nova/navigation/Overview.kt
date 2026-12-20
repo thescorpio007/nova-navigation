@@ -444,6 +444,9 @@ class Overview(private val m: MainActivity) {
         fun showStart() {
             list.removeAllViews()
             if (allowMyLocation) row("◎", "Your location", "Use where you are now") { closePicker(); cb(null) }
+            Saved.home(m)?.let { h -> row("🏠", "Home", h.name) { closePicker(); cb(h.place()) } }
+            Saved.work(m)?.let { w -> row("💼", "Work", w.name) { closePicker(); cb(w.place()) } }
+            Saved.favourites(m).forEach { f -> row("⭐", f.name, f.detail) { closePicker(); cb(f.place()) } }
             m.recents().forEach { p -> row("🕘", p.name, p.detail) { m.addRecent(p); closePicker(); cb(p) } }
         }
         showStart()
