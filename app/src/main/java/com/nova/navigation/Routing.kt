@@ -64,7 +64,7 @@ object Routing {
         if (r.json == null || r.code !in 200..299) {
             return null to Failure(
                 when {
-                    r.code == 401 -> "Mapbox refused the token. Check it in Settings › 2.2."
+                    r.code == 401 -> "Mapbox refused the token. Check it in Settings › 7.2."
                     r.code == -1 -> "No internet connection. Try again."
                     else -> "Search is not available now (HTTP ${r.code})."
                 }
@@ -83,16 +83,24 @@ object Routing {
         return out to null
     }
 
-    fun routes(token: String, from: Point, to: Point, lang: String): Pair<List<RouteInfo>?, Failure?> {
+    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<RouteInfo>?, Failure?> {
         val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
-        val url = "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords" +
-            "?alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
+        val ex = ArrayList<String>()
+        if (avoid != null) {
+            if (avoid.toll) ex.add("toll")
+            if (avoid.ferry) ex.add("ferry")
+            if (avoid.motorway) ex.add("motorway")
+            if (avoid.unpaved) ex.add("unpaved")
+        }
+        val url = "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords?" +
+            (if (ex.isEmpty()) "" else "exclude=${ex.joinToString(",")}&") +
+            "alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
             "&voice_instructions=true&voice_units=metric&roundabout_exits=true&annotations=maxspeed,congestion&language=$lang&access_token=$token"
         val r = Net.getJson("ROUTE", url)
         if (r.json == null) {
             return null to Failure(if (r.code == -1) "No internet connection. Try again." else "Routing is not available now (HTTP ${r.code}).")
         }
-        if (r.code == 401) return null to Failure("Mapbox refused the token. Check it in Settings › 2.2.")
+        if (r.code == 401) return null to Failure("Mapbox refused the token. Check it in Settings › 7.2.")
         val code = r.json.optString("code")
         if (code != "Ok") {
             NovaLog.warn("ROUTE", "Directions code=$code ${r.json.optString("message")}")

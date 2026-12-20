@@ -30,9 +30,9 @@ object Guides {
             T("A key (also called a token) is a long password-like code that tells the provider the request comes from your account. Each person uses their own free account and key.",
               "المفتاح (ويسمى أيضاً token) هو رمز طويل يشبه كلمة المرور يخبر المزوّد أن الطلب من حسابك. كل شخص يستخدم حسابه ومفتاحه المجاني.",
               "Une clé (ou token) est un long code, comme un mot de passe, qui indique au fournisseur que la demande vient de votre compte. Chacun utilise son propre compte gratuit et sa propre clé."),
-            T("Steps for every provider: 1) create a free account, 2) open the keys page, 3) copy the key, 4) paste it in Settings, 5) tap Test key, 6) tap Save.",
-              "الخطوات لكل مزوّد: 1) أنشئ حساباً مجانياً، 2) افتح صفحة المفاتيح، 3) انسخ المفتاح، 4) الصقه في الإعدادات، 5) اضغط اختبار المفتاح، 6) اضغط حفظ.",
-              "Étapes pour chaque fournisseur : 1) créer un compte gratuit, 2) ouvrir la page des clés, 3) copier la clé, 4) la coller dans Réglages, 5) appuyer sur Tester la clé, 6) appuyer sur Enregistrer."),
+            T("Steps for every provider: 1) create a free account, 2) open the keys page, 3) copy the key, 4) paste it in Settings, 5) tap Test key. It saves by itself.",
+              "الخطوات لكل مزوّد: 1) أنشئ حساباً مجانياً، 2) افتح صفحة المفاتيح، 3) انسخ المفتاح، 4) الصقه في الإعدادات، 5) اضغط اختبار المفتاح. يُحفظ تلقائياً.",
+              "Étapes pour chaque fournisseur : 1) créer un compte gratuit, 2) ouvrir la page des clés, 3) copier la clé, 4) la coller dans Réglages, 5) appuyer sur Tester la clé. Il s'enregistre tout seul."),
             T("Your keys stay on your phone only. Nova Navigation never puts a key in its code or its public page.",
               "مفاتيحك تبقى على هاتفك فقط. التطبيق لا يضع أي مفتاح في الكود أو في صفحته العامة.",
               "Vos clés restent uniquement sur votre téléphone. Nova Navigation ne met jamais de clé dans son code ni sur sa page publique."),
@@ -61,9 +61,9 @@ object Guides {
             T("Copy the Default public token. It starts with pk.",
               "انسخ Default public token. يبدأ بـ pk.",
               "Copiez le Default public token. Il commence par pk."),
-            T("Come back here, tap Paste, tap Test key, then Save.",
-              "عد إلى هنا، اضغط لصق، ثم اختبار المفتاح، ثم حفظ.",
-              "Revenez ici, appuyez sur Coller, puis Tester la clé, puis Enregistrer.")
+            T("Come back here, tap Paste, then tap Test key. It saves by itself.",
+              "عد إلى هنا، اضغط لصق، ثم اختبار المفتاح. يُحفظ تلقائياً.",
+              "Revenez ici, appuyez sur Coller, puis Tester la clé. Il s'enregistre tout seul.")
         ),
         T("Use only the PUBLIC token (pk.). A token starting with sk. is secret: never paste it in a phone app.",
           "استخدم الرمز العام فقط (pk.). الرمز الذي يبدأ بـ sk. سري: لا تلصقه في تطبيق هاتف.",
@@ -88,9 +88,9 @@ object Guides {
             T("Permissions: Repository permissions › Contents › Read and write. Nothing else.",
               "الأذونات: Repository permissions › Contents › Read and write. لا شيء آخر.",
               "Autorisations : Repository permissions › Contents › Read and write. Rien d'autre."),
-            T("Tap Generate token, copy it (shown once), paste it here, tap Test key, then Save.",
-              "اضغط Generate token وانسخه (يظهر مرة واحدة)، الصقه هنا، اختبر المفتاح ثم احفظ.",
-              "Appuyez sur Generate token, copiez-le (affiché une seule fois), collez-le ici, Tester la clé, puis Enregistrer.")
+            T("Tap Generate token, copy it (shown once), paste it here, then tap Test key. It saves by itself.",
+              "اضغط Generate token وانسخه (يظهر مرة واحدة)، الصقه هنا، اختبر المفتاح. يُحفظ تلقائياً.",
+              "Appuyez sur Generate token, copiez-le (affiché une seule fois), collez-le ici, Tester la clé. Il s'enregistre tout seul.")
         ),
         T("Optional. It only lets Claude read test reports you accept. Never paste this token in a chat.",
           "اختياري. يسمح لـ Claude فقط بقراءة تقارير الاختبار التي توافق عليها. لا تلصق هذا الرمز في أي محادثة.",
@@ -113,9 +113,9 @@ object Guides {
               "انسخ المفتاح والصقه هنا.",
               "Copiez la clé et collez-la ici.")
         ),
-        T("TomTom gives live traffic for search and routes. Paste the key in Settings 2.3 and tap Test key.",
-          "يوفر TomTom حركة المرور المباشرة للبحث والمسارات. الصق المفتاح في الإعدادات 2.3 واضغط اختبار المفتاح.",
-          "TomTom fournit le trafic en direct pour la recherche et les itinéraires. Collez la clé dans Réglages 2.3 et touchez Tester la clé.")
+        T("TomTom gives live traffic for search and routes. Paste the key in Settings 7.3 and tap Test key.",
+          "يوفر TomTom حركة المرور المباشرة للبحث والمسارات. الصق المفتاح في الإعدادات 7.3 واضغط اختبار المفتاح.",
+          "TomTom fournit le trafic en direct pour la recherche et les itinéraires. Collez la clé dans Réglages 7.3 et touchez Tester la clé.")
     )
 
     val google = Guide(
@@ -137,9 +137,9 @@ object Guides {
               "قيّد المفتاح بهذا التطبيق وحدّد سقفاً للإنفاق.",
               "Limitez la clé à cette appli et fixez un plafond de dépenses.")
         ),
-        T("Paste the key in Settings 2.4. Google is the only provider that needs a payment card on file: set a budget alert. Enable Places API (New) and Routes API.",
-          "الصق المفتاح في الإعدادات 2.4. Google هو المزوّد الوحيد الذي يتطلب بطاقة دفع: فعّل تنبيه الميزانية. فعّل Places API (New) وRoutes API.",
-          "Collez la clé dans Réglages 2.4. Seul fournisseur qui demande une carte bancaire : activez une alerte de budget. Activez Places API (New) et Routes API.")
+        T("Paste the key in Settings 7.4. Google is the only provider that needs a payment card on file: set a budget alert. Enable Places API (New) and Routes API.",
+          "الصق المفتاح في الإعدادات 7.4. Google هو المزوّد الوحيد الذي يتطلب بطاقة دفع: فعّل تنبيه الميزانية. فعّل Places API (New) وRoutes API.",
+          "Collez la clé dans Réglages 7.4. Seul fournisseur qui demande une carte bancaire : activez une alerte de budget. Activez Places API (New) et Routes API.")
     )
 
     val osm = Guide(
@@ -155,7 +155,7 @@ object Guides {
               "مجاني لكنه يحتاج إلى الإنترنت، وبلا حركة مرور مباشرة أو حدود سرعة. الخوادم المجانية للاستخدام الخفيف.",
               "Gratuit mais nécessite internet, sans trafic en direct ni limites de vitesse. Les serveurs gratuits sont pour un usage léger.")
         ),
-        T("Choose it in Settings 2.1. It is also the last fallback if the others fail.", "اختره من الإعدادات 2.1. وهو أيضاً الخيار الأخير إذا فشلت البقية.", "Choisissez-le dans Réglages 2.1. C'est aussi le dernier recours si les autres échouent.")
+        T("Choose it in Settings 7.1. It is also the last fallback if the others fail.", "اختره من الإعدادات 7.1. وهو أيضاً الخيار الأخير إذا فشلت البقية.", "Choisissez-le dans Réglages 7.1. C'est aussi le dernier recours si les autres échouent.")
     )
 
     val all = listOf(overview, mapbox, github, tomtom, google, osm)

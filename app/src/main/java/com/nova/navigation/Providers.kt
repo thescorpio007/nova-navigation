@@ -7,7 +7,12 @@ import com.mapbox.geojson.Point
  * Picks the provider for search and routes. The chosen one goes first; if it fails, the others that have a key
  * are tried, and OpenStreetMap (no key) last. The map picture itself is always Mapbox.
  */
+/** Roads the driver wants to avoid (Settings 4.1 to 4.4). */
+class Avoid(val toll: Boolean, val ferry: Boolean, val motorway: Boolean, val unpaved: Boolean)
+
 object Providers {
+    fun avoid(c: Context) = Avoid(Prefs.avoidToll(c), Prefs.avoidFerry(c), Prefs.avoidMotorway(c), !Prefs.allowUnpaved(c))
+
     @Volatile private var note: String? = null
 
     fun takeNote(): String? { val n = note; note = null; return n }
@@ -65,10 +70,10 @@ object Providers {
         for ((i, p) in ord.withIndex()) {
             val r = try {
                 when (p) {
-                    Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang)
-                    Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang)
-                    Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang)
-                    else -> OsmApi.routes(from, to, lang)
+                    Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c))
+                    Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c))
+                    Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c))
+                    else -> OsmApi.routes(from, to, lang, avoid(c))
                 }
             } catch (e: Throwable) {
                 NovaLog.error("ROUTE", "${name(p)} routing crashed", e)

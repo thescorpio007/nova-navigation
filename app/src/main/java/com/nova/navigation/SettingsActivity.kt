@@ -11,13 +11,11 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -25,14 +23,17 @@ import androidx.appcompat.app.AppCompatActivity
 import kotlin.concurrent.thread
 
 /**
- * Settings, numbered and sorted like Nova Glucose, with a search box. Numbers never move or get reused.
- *  1 Help & tutorials          5 Claude connector        9 Navigation
- *                                                       10 Alerts & traffic
- *  2 Map provider & keys       6 Updates
- *  3 Units & language          7 Issues & history
- *  4 Location & GPS            8 About
+ * Settings in a list of rounded rows, one page per group. Every group and row keeps its Nova number.
+ *  1 General   2 Map display   3 Voice and sound
+ *  4 Navigation   5 Vehicle details   6 Alerts and reports   7 Map provider & keys
+ *  8 Location & GPS   9 Claude connector   10 Issues & history   11 About
+ * Changes are saved as soon as you make them.
  */
 class SettingsActivity : AppCompatActivity() {
+
+    private lateinit var p: Theme.Pal
+    private lateinit var content: LinearLayout
+    private var page: String? = null
 
     private val providers = listOf(
         Prefs.MAPBOX to "Mapbox",
@@ -41,246 +42,369 @@ class SettingsActivity : AppCompatActivity() {
         Prefs.OSM to "OpenStreetMap (no key)"
     )
 
-    private class Section(val view: LinearLayout, val keywords: String)
-    private val sections = ArrayList<Section>()
+    private class Group(val num: String, val id: String, val title: String, val icon: String, val color: String, val keywords: String)
+
+    private val groups = listOf(
+        Group("1", "general", "General", "⚙", "#29B6D6", "language units name help tutorial"),
+        Group("2", "map", "Map display", "🗺", "#34A853", "map day night dark light colour theme"),
+        Group("3", "voice", "Voice and sound", "🔊", "#1E9BFF", "voice sound speak directions test"),
+        Group("4", "navigation", "Navigation", "🧭", "#4C7DF0", "navigation avoid toll ferry freeway motorway unpaved roundabout screen faster"),
+        Group("5", "vehicle", "Vehicle details", "🚗", "#1EA7E8", "vehicle car taxi motorcycle type"),
+        Group("6", "alerts", "Alerts and reports", "📣", "#FF8A00", "alerts speed limit camera radar over-speed"),
+        Group("7", "providers", "Map provider & keys", "🔑", "#8E44AD", "provider mapbox tomtom google openstreetmap key token"),
+        Group("8", "gps", "Location & GPS", "📡", "#26A69A", "location gps satellite accuracy permission"),
+        Group("9", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
+        Group("10", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
+        Group("11", "about", "About", "ℹ", "#1CA3DC", "about build version update")
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Settings"
+        Theme.apply(this)
+        p = Theme.pal(this)
+        page = intent.getStringExtra("page")
+        val g = groups.firstOrNull { it.id == page }
 
-        val col = LinearLayout(this).apply {
+        val rootCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 96, 48, 48)
+            setBackgroundColor(p.bg)
         }
+        rootCol.addView(topBar(if (g != null) "${g.num} · ${g.title}" else "Settings", g != null))
 
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(this@SettingsActivity, 12), Ui.dp(this@SettingsActivity, 4), Ui.dp(this@SettingsActivity, 12), Ui.dp(this@SettingsActivity, 32))
+        }
+        val sv = ScrollView(this)
+        sv.addView(content)
+        rootCol.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(rootCol)
+
+        try {
+            if (g == null) buildRoot() else buildPage(g.id)
+        } catch (e: Throwable) {
+            NovaLog.error("SETTINGS", "Could not build page $page", e)
+            content.addView(Ui.note(this, p, "This page could not open. The problem was recorded in Issues & history."))
+        }
+        content.addView(TextView(this).apply {
+            text = BuildInfo.footer(context)
+            textSize = 12f
+            setTextColor(p.sub)
+            gravity = Gravity.CENTER
+            setPadding(0, Ui.dp(this@SettingsActivity, 32), 0, 0)
+        })
+    }
+
+    private fun topBar(title: String, sub: Boolean): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(p.card)
+            setPadding(Ui.dp(this@SettingsActivity, 8), Ui.dp(this@SettingsActivity, 14), Ui.dp(this@SettingsActivity, 8), Ui.dp(this@SettingsActivity, 14))
+        }
+        fun icon(t: String, f: () -> Unit) = TextView(this).apply {
+            text = t; textSize = 24f; setTextColor(p.text); gravity = Gravity.CENTER
+            setPadding(Ui.dp(this@SettingsActivity, 14), 0, Ui.dp(this@SettingsActivity, 14), 0)
+            setOnClickListener { f() }
+        }
+        bar.addView(icon("←") { finish() })
+        bar.addView(TextView(this).apply { text = title; textSize = 22f; setTextColor(p.text); setTypeface(typeface, android.graphics.Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(icon("✕") {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        })
+        return bar
+    }
+
+    private fun open(id: String) = startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", id))
+
+    private fun addCard(rows: List<View>): LinearLayout {
+        val c = Ui.card(this, p)
+        Ui.fill(this, p, c, rows)
+        content.addView(c)
+        return c
+    }
+
+    private fun addNote(t: String) = content.addView(Ui.note(this, p, t))
+
+    // ------------------------------------------------------------------ root list
+
+    private fun buildRoot() {
         val search = EditText(this).apply {
             hint = "🔍 Search settings"
             isSingleLine = true
+            textSize = 16f
+            setTextColor(p.text)
+            setHintTextColor(p.sub)
+            background = Ui.round(p.chip, Ui.dp(this@SettingsActivity, 24).toFloat())
+            setPadding(Ui.dp(this@SettingsActivity, 18), Ui.dp(this@SettingsActivity, 12), Ui.dp(this@SettingsActivity, 18), Ui.dp(this@SettingsActivity, 12))
         }
-        col.addView(search)
+        content.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, Ui.dp(this@SettingsActivity, 8), 0, Ui.dp(this@SettingsActivity, 4)) })
 
-        // 1 · Help & tutorials
-        col.addView(section("1", "Help & tutorials", "help tutorial guide how overview learn") { s ->
-            s.addView(sub("1.1", "How it all works, and a guide for each provider"))
-            s.addView(btn("📖 Open help & tutorials") {
-                startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview"))
-            })
-        })
-
-        // 2 · Map provider & keys
-        val spinner = Spinner(this)
-        val token = EditText(this)
-        val relay = EditText(this)
-        val tomtom = EditText(this)
-        val google = EditText(this)
-        col.addView(section("2", "Map provider & keys", "map provider mapbox tomtom google openstreetmap key token") { s ->
-            s.addView(sub("2.1", "Search & route provider (the map picture stays Mapbox)"))
-            spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, providers.map { it.second })
-            spinner.setSelection(providers.indexOfFirst { it.first == Prefs.provider(this) }.coerceAtLeast(0))
-            s.addView(spinner)
-
-            s.addView(sub("2.2", "Mapbox public token (starts with pk.)"))
-            token.apply {
-                setText(Prefs.mapboxToken(this@SettingsActivity))
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                hint = "pk.…"
-                isSingleLine = true
-            }
-            s.addView(token)
-            s.addView(keyRow(token, "mapbox", Guides.mapbox.url) { KeyTest.mapbox(it) })
-
-            s.addView(sub("2.3", "TomTom key"))
-            tomtom.apply { setText(Prefs.tomtomKey(this@SettingsActivity)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; isSingleLine = true }
-            s.addView(tomtom)
-            s.addView(keyRow(tomtom, "tomtom", Guides.tomtom.url) { KeyTest.tomtom(it) })
-            s.addView(sub("2.4", "Google key (Places API New + Routes API)"))
-            google.apply { setText(Prefs.googleKey(this@SettingsActivity)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; isSingleLine = true }
-            s.addView(google)
-            s.addView(keyRow(google, "google", Guides.google.url) { KeyTest.google(it) })
-            s.addView(sub("2.5", "OpenStreetMap"))
-            s.addView(linkRow("OpenStreetMap (no key needed)", "osm", Guides.osm.url))
-            s.addView(note("If the chosen provider fails, Nova tries the others that have a key, and OpenStreetMap last. OpenStreetMap has no live traffic or speed limits, and its free servers are for light use."))
-        })
-
-        // 3 · Units & language
-        col.addView(section("3", "Units & language", "units km hours speed language arabic french english") { s ->
-            s.addView(sub("3.1", "Units"))
-            s.addView(note("Distance in km · speed in km/h · time in hours and minutes (24-hour clock). These are fixed."))
-            s.addView(sub("3.2", "Language (search results, routes, tutorials; voice in stage 3)"))
-            val lang = Spinner(this)
-            lang.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Guides.langs.map { it.second })
-            lang.setSelection(Guides.langs.indexOfFirst { it.first == Prefs.guideLang(this) }.coerceAtLeast(0))
-            lang.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    Prefs.setGuideLang(this@SettingsActivity, Guides.langs[pos].first)
-                }
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-            s.addView(lang)
-        })
-
-        // 4 · Location & GPS
-        col.addView(section("4", "Location & GPS", "location gps satellite accuracy permission glonass galileo beidou") { s ->
-            s.addView(sub("4.1", "GPS status (satellites per system, accuracy, speed)"))
-            s.addView(btn("📡 Open GPS status") { startActivity(Intent(this, GpsActivity::class.java)) })
-            s.addView(sub("4.2", "Location permission"))
-            val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            s.addView(note(if (fine) "✓ Allowed" else "✗ Not allowed. Open the map screen once and allow Location."))
-            s.addView(btn("Open Android app settings") {
-                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-            })
-        })
-
-        // 5 · Claude connector
-        col.addView(section("5", "Claude connector", "claude connector github token relay test") { s ->
-            s.addView(sub("5.1", "Connector token (GitHub, relay repo only)"))
-            relay.apply {
-                setText(Prefs.relayToken(this@SettingsActivity))
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                hint = "github_pat_…"
-                isSingleLine = true
-            }
-            s.addView(relay)
-            s.addView(keyRow(relay, "github", Guides.github.url) { KeyTest.github(it) })
-            s.addView(sub("5.2", "How it works"))
-            s.addView(note("Claude can ask for 3 things only: report, errors, devices. The app asks Accept / No first (no answer = No) and only checks while it is open."))
-        })
-
-        // 6 · Updates
-        col.addView(section("6", "Updates", "update check upgrade release version") { s ->
-            s.addView(sub("6.1", "Check for updates (also checked once a day)"))
-            s.addView(note("Last check: ${Prefs.lastUpdateCheckText(this)}"))
-            s.addView(btn("Check for updates") { UpdateFlow.run(this, manual = true) })
-        })
-
-        // 7 · Issues & history
-        col.addView(section("7", "Issues & history", "issues history log error crash files folder download") { s ->
-            s.addView(sub("7.1", "Everything the app recorded (share it to get help)"))
-            s.addView(btn("Issues & history") { startActivity(Intent(this, LogActivity::class.java)) })
-            s.addView(sub("7.2", "Files"))
-            s.addView(note("Log, reports and updates are kept in Download/NovaNavigation."))
-        })
-
-        // 8 · About
-        col.addView(section("8", "About", "about build version signature") { s ->
-            s.addView(sub("8.1", "Nova Navigation"))
-            s.addView(note(BuildInfo.footer(this)))
-        })
-
-        // 9 · Navigation
-        col.addView(section("9", "Navigation", "navigation voice guidance roundabout screen on test") { s ->
-            fun check(label: String, get: Boolean, set: (Boolean) -> Unit) = android.widget.CheckBox(this).apply {
-                text = label
-                isChecked = get
-                setOnCheckedChangeListener { _, v -> set(v) }
-            }
-            s.addView(sub("9.1", "Voice guidance"))
-            s.addView(check("Speak the directions", Prefs.voiceOn(this)) { Prefs.setVoiceOn(this, it) })
-            s.addView(btn("🔊 Test the voice") {
-                val l = Prefs.guideLang(this)
-                val vg = VoiceGuide(this, l)
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    if (!vg.languageOk) {
-                        Toast.makeText(this, "No voice installed for this language. Install it in Android settings › Text-to-speech.", Toast.LENGTH_LONG).show()
-                    }
-                    vg.speak(VoiceGuide.phrase(l, "test"))
-                }, 1200)
-            })
-            s.addView(sub("9.2", "Roundabout view"))
-            s.addView(check("Show the roundabout diagram before a roundabout", Prefs.roundaboutOn(this)) { Prefs.setRoundaboutOn(this, it) })
-            s.addView(sub("9.3", "Screen"))
-            s.addView(check("Keep the screen on while navigating", Prefs.keepScreen(this)) { Prefs.setKeepScreen(this, it) })
-            s.addView(note("Navigation works while the app is open on screen. Use a car holder and charger."))
-        })
-
-        // 10 · Alerts & traffic
-        col.addView(section("10", "Alerts & traffic", "speed limit sign over-speed alert tolerance camera radar traffic faster route") { s ->
-            fun check(label: String, get: Boolean, set: (Boolean) -> Unit) = android.widget.CheckBox(this).apply {
-                text = label
-                isChecked = get
-                setOnCheckedChangeListener { _, v -> set(v) }
-            }
-            s.addView(sub("10.1", "Speed limit"))
-            s.addView(check("Show the speed limit sign", Prefs.speedSign(this)) { Prefs.setSpeedSign(this, it) })
-            s.addView(sub("10.2", "Over-speed alert"))
-            s.addView(check("Warn me when I go over the limit", Prefs.overspeed(this)) { Prefs.setOverspeed(this, it) })
-            val tb = btn("") {}
-            tb.text = "Allowed over the limit: +${Prefs.tolerance(this)} km/h (tap to change)"
-            tb.setOnClickListener {
-                val next = when (Prefs.tolerance(this)) { 0 -> 5; 5 -> 10; else -> 0 }
-                Prefs.setTolerance(this, next)
-                tb.text = "Allowed over the limit: +$next km/h (tap to change)"
-            }
-            s.addView(tb)
-            s.addView(sub("10.3", "Speed cameras"))
-            s.addView(check("Warn me about speed cameras ahead", Prefs.cameras(this)) { Prefs.setCameras(this, it) })
-            s.addView(note("Cameras come from OpenStreetMap. Some are missing and some are not on your side of the road. Never rely on this alone."))
-            s.addView(sub("10.4", "Live traffic"))
-            s.addView(check("Suggest a faster route when traffic changes", Prefs.fasterRoute(this)) { Prefs.setFasterRoute(this, it) })
-            s.addView(note("Traffic colours on the route: amber = slow, red = heavy, dark red = stopped. Speed limits come from Mapbox and are missing on some roads."))
-        })
-
-        col.addView(btn("Save") {
-            val chosen = providers[spinner.selectedItemPosition].first
-            Prefs.setProvider(this, chosen)
-            Prefs.setTomtomKey(this, tomtom.text.toString())
-            Prefs.setGoogleKey(this, google.text.toString())
-            Prefs.setMapboxToken(this, token.text.toString())
-            Prefs.setRelayToken(this, relay.text.toString())
-            NovaLog.info("SETTINGS", "Saved (provider $chosen)")
-            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
-            finish()
-        })
-
-        col.addView(TextView(this).apply {
-            text = BuildInfo.footer(context)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, 48, 0, 0)
-        })
+        val rowsById = HashMap<String, View>()
+        fun rowFor(g: Group): View {
+            val r = Ui.row(this, p, g.icon, g.color, g.num, g.title, null) { open(g.id) }
+            rowsById[g.id] = r
+            return r
+        }
+        val blocks = ArrayList<View>()
+        fun block(header: String?, ids: List<String>) {
+            val hv = if (header != null) Ui.header(this, p, header) else null
+            val card = Ui.card(this, p)
+            Ui.fill(this, p, card, ids.map { id -> rowFor(groups.first { it.id == id }) })
+            if (hv != null) content.addView(hv)
+            content.addView(card)
+        }
+        block(null, listOf("general", "map", "voice"))
+        block("Driving preferences", listOf("navigation", "vehicle", "alerts", "providers"))
+        block("Nova", listOf("gps", "connector", "issues", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString()?.trim()?.lowercase().orEmpty()
-                for (sec in sections) {
-                    sec.view.visibility = if (q.isEmpty() || sec.keywords.contains(q)) View.VISIBLE else View.GONE
+                for (g in groups) {
+                    val hit = q.isEmpty() || "${g.num} ${g.title} ${g.keywords}".lowercase().contains(q)
+                    rowsById[g.id]?.visibility = if (hit) View.VISIBLE else View.GONE
                 }
             }
         })
-
-        val sv = ScrollView(this)
-        sv.addView(col)
-        setContentView(sv)
     }
 
-    /** A numbered group: "3 · Units & language". */
-    private fun section(num: String, name: String, keywords: String, fill: (LinearLayout) -> Unit): LinearLayout {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(TextView(this).apply {
-            text = "$num · $name"
-            textSize = 20f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, 48, 0, 8)
+    // ------------------------------------------------------------------ pages
+
+    private fun choose(title: String, items: List<String>, current: Int, onPick: (Int) -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(items.toTypedArray(), current) { d, which -> d.dismiss(); onPick(which) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun buildPage(id: String) {
+        val ctx = this
+        when (id) {
+            "general" -> {
+                val langRow = Ui.row(ctx, p, "🌐", "#29B6D6", "1.1", "Language", Guides.langs.first { it.first == Prefs.guideLang(ctx) }.second)
+                langRow.setOnClickListener {
+                    choose("Language", Guides.langs.map { it.second }, Guides.langs.indexOfFirst { it.first == Prefs.guideLang(ctx) }.coerceAtLeast(0)) { i ->
+                        Prefs.setGuideLang(ctx, Guides.langs[i].first)
+                        Ui.setSub(langRow, Guides.langs[i].second)
+                    }
+                }
+                val units = Ui.row(ctx, p, "📏", "#4C7DF0", "1.2", "Units", "Kilometres, km/h, 24-hour clock (fixed)")
+                val help = Ui.row(ctx, p, "📖", "#34A853", "1.4", "Help & tutorials", "How it works and a guide for each provider") {
+                    startActivity(Intent(ctx, GuideActivity::class.java).putExtra("guide", "overview"))
+                }
+                addCard(listOf(langRow, units))
+                addNote("1.3  Your name (shown in the menu)")
+                content.addView(field(Prefs.userName(ctx), "Name", false) { Prefs.setUserName(ctx, it) })
+                addCard(listOf(help))
+                addNote("Language is used for search results, routes, the tutorials and the spoken directions.")
+            }
+            "map" -> {
+                val modes = listOf("auto", "day", "night")
+                val row = Ui.row(ctx, p, "🌗", "#34A853", "2.1", "Colour scheme", Theme.label(Prefs.themeMode(ctx)))
+                row.setOnClickListener {
+                    choose("Colour scheme", modes.map { Theme.label(it) }, modes.indexOf(Prefs.themeMode(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setThemeMode(ctx, modes[i])
+                        Theme.apply(ctx)
+                        recreate()
+                    }
+                }
+                addCard(listOf(row))
+                addNote("Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
+            }
+            "voice" -> {
+                val test = Ui.row(ctx, p, "🔊", "#1E9BFF", "3.2", "Test the voice", "Plays a short sentence in your language") {
+                    val l = Prefs.guideLang(ctx)
+                    val vg = VoiceGuide(ctx, l)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (!vg.languageOk) {
+                            Toast.makeText(ctx, "No voice installed for this language. Install it in Android settings › Text-to-speech.", Toast.LENGTH_LONG).show()
+                        }
+                        vg.speak(VoiceGuide.phrase(l, "test"))
+                    }, 1200)
+                }
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "🗣", "#1E9BFF", "3.1", "Speak the directions", Prefs.voiceOn(ctx)) { Prefs.setVoiceOn(ctx, it) },
+                    test
+                ))
+                addNote("3.3  The spoken language is the language in 1.1.")
+            }
+            "navigation" -> {
+                val unpaved = Ui.row(ctx, p, "🛞", "#C0651E", "4.4", "Unpaved roads", if (Prefs.allowUnpaved(ctx)) "Allow" else "Don't allow")
+                unpaved.setOnClickListener {
+                    choose("Unpaved roads", listOf("Don't allow", "Allow"), if (Prefs.allowUnpaved(ctx)) 1 else 0) { i ->
+                        Prefs.setAllowUnpaved(ctx, i == 1)
+                        Ui.setSub(unpaved, if (i == 1) "Allow" else "Don't allow")
+                    }
+                }
+                content.addView(Ui.header(ctx, p, "Preferences"))
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "🚧", "#F25C5C", "4.1", "Avoid toll roads", Prefs.avoidToll(ctx)) { Prefs.setAvoidToll(ctx, it) },
+                    Ui.switchRow(ctx, p, "⛴", "#1EB5F0", "4.2", "Avoid ferries", Prefs.avoidFerry(ctx)) { Prefs.setAvoidFerry(ctx, it) },
+                    Ui.switchRow(ctx, p, "🛣", "#3DBE6E", "4.3", "Avoid freeways", Prefs.avoidMotorway(ctx)) { Prefs.setAvoidMotorway(ctx, it) },
+                    unpaved
+                ))
+                addNote("Applied to the next route you search. Unpaved roads: Mapbox and TomTom only. OpenStreetMap may ignore these choices.")
+                content.addView(Ui.header(ctx, p, "While driving"))
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "⟳", "#4C7DF0", "4.5", "Roundabout diagram", Prefs.roundaboutOn(ctx)) { Prefs.setRoundaboutOn(ctx, it) },
+                    Ui.switchRow(ctx, p, "📱", "#26A69A", "4.6", "Keep the screen on", Prefs.keepScreen(ctx)) { Prefs.setKeepScreen(ctx, it) },
+                    Ui.switchRow(ctx, p, "⏱", "#FF8A00", "4.7", "Suggest a faster route", Prefs.fasterRoute(ctx)) { Prefs.setFasterRoute(ctx, it) },
+                    Ui.row(ctx, p, "🚗", "#1EA7E8", "4.8", "Vehicle details", "Open page 5") { open("vehicle") }
+                ))
+                addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
+            }
+            "vehicle" -> buildVehicle()
+            "alerts" -> {
+                val tol = Ui.row(ctx, p, "⚡", "#E5484D", "6.3", "Allowed over the limit", "+${Prefs.tolerance(ctx)} km/h")
+                tol.setOnClickListener {
+                    val v = listOf(0, 5, 10)
+                    choose("Allowed over the limit", v.map { "+$it km/h" }, v.indexOf(Prefs.tolerance(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setTolerance(ctx, v[i]); Ui.setSub(tol, "+${v[i]} km/h")
+                    }
+                }
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "🚸", "#FF8A00", "6.1", "Show the speed limit sign", Prefs.speedSign(ctx)) { Prefs.setSpeedSign(ctx, it) },
+                    Ui.switchRow(ctx, p, "🔔", "#E5484D", "6.2", "Warn me when I go over the limit", Prefs.overspeed(ctx)) { Prefs.setOverspeed(ctx, it) },
+                    tol,
+                    Ui.switchRow(ctx, p, "📷", "#8E44AD", "6.4", "Warn me about speed cameras", Prefs.cameras(ctx)) { Prefs.setCameras(ctx, it) }
+                ))
+                addNote("Speed limits come from Mapbox and are missing on some roads or with other providers. Cameras come from OpenStreetMap: some are missing and some are on the other side of the road. Never rely on this alone. Traffic colours: amber = slow, red = heavy, dark red = stopped.")
+            }
+            "providers" -> buildProviders()
+            "gps" -> {
+                val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                addCard(listOf(
+                    Ui.row(ctx, p, "📡", "#26A69A", "8.1", "GPS status", "Satellites per system, accuracy, speed") {
+                        startActivity(Intent(ctx, GpsActivity::class.java))
+                    },
+                    Ui.row(ctx, p, "📍", "#4C7DF0", "8.2", "Location permission", if (fine) "✓ Allowed" else "✗ Not allowed (tap to open Android settings)") {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    }
+                ))
+            }
+            "connector" -> {
+                addNote("9.1  Connector token (GitHub, relay repo only)")
+                val f = field(Prefs.relayToken(ctx), "github_pat_…", true) { Prefs.setRelayToken(ctx, it) }
+                content.addView(f)
+                content.addView(keyRow(f, "github", Guides.github.url) { KeyTest.github(it) })
+                addNote("9.2  Claude can ask for 3 things only: report, errors, devices. The app asks Accept / No first (no answer = No) and only checks while it is open.")
+            }
+            "issues" -> addCard(listOf(
+                Ui.row(ctx, p, "🧾", "#D9534F", "10.1", "Issues & history", "Everything the app recorded (share it to get help)") {
+                    startActivity(Intent(ctx, LogActivity::class.java))
+                },
+                Ui.row(ctx, p, "📁", "#4C7DF0", "10.2", "Files", "Log, reports and updates are kept in Download/NovaNavigation")
+            ))
+            "about" -> addCard(listOf(
+                Ui.row(ctx, p, "ℹ", "#1CA3DC", "11.1", "Nova Navigation", BuildInfo.footer(ctx)),
+                Ui.row(ctx, p, "⬇", "#34A853", "11.2", "Check for updates", "Last check: ${Prefs.lastUpdateCheckText(ctx)} (also once a day)") {
+                    UpdateFlow.run(ctx, manual = true)
+                }
+            ))
+        }
+    }
+
+    private fun buildVehicle() {
+        val ctx = this
+        class V(val id: String, val emoji: String, val name: String, val text: String)
+        val vs = listOf(
+            V("private", "🚗", "Private", "Normal car routing"),
+            V("taxi", "🚕", "Taxi", "Routed like a private car for now"),
+            V("motorcycle", "🏍", "Motorcycle", "Routed like a private car for now")
+        )
+        val desc = TextView(ctx).apply {
+            textSize = 16f; setTextColor(p.text); gravity = Gravity.CENTER
+            setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12))
+            text = vs.first { it.id == Prefs.vehicle(ctx) }.text
+            background = Ui.round(p.chip, Ui.dp(ctx, 22).toFloat())
+        }
+        val cards = ArrayList<Pair<V, LinearLayout>>()
+        fun paint() {
+            cards.forEach { (v, c) ->
+                val on = v.id == Prefs.vehicle(ctx)
+                c.background = Ui.round(p.card, Ui.dp(ctx, 18).toFloat(), if (on) p.accent else p.line, Ui.dp(ctx, if (on) 4 else 1))
+            }
+        }
+        val hs = HorizontalScrollView(ctx)
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(ctx, 4), Ui.dp(ctx, 16), Ui.dp(ctx, 4), Ui.dp(ctx, 16)) }
+        vs.forEach { v ->
+            val c = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(Ui.dp(ctx, 28), Ui.dp(ctx, 28), Ui.dp(ctx, 28), Ui.dp(ctx, 20))
+                addView(TextView(ctx).apply { text = v.emoji; textSize = 64f; gravity = Gravity.CENTER })
+                addView(TextView(ctx).apply { text = v.name; textSize = 20f; setTextColor(p.sub); gravity = Gravity.CENTER; setPadding(0, Ui.dp(ctx, 8), 0, 0) })
+                setOnClickListener { Prefs.setVehicle(ctx, v.id); desc.text = v.text; paint() }
+            }
+            cards.add(v to c)
+            row.addView(c, LinearLayout.LayoutParams(Ui.dp(ctx, 190), -2).apply { setMargins(Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6), 0) })
+        }
+        hs.addView(row)
+        content.addView(hs)
+        paint()
+        content.addView(desc)
+        addNote("5.1  Vehicle type. The map providers used here route cars only, so Taxi and Motorcycle give the same routes as Private for now. The choice is kept for when a provider supports it.")
+    }
+
+    private fun buildProviders() {
+        val ctx = this
+        val cur = providers.indexOfFirst { it.first == Prefs.provider(ctx) }.coerceAtLeast(0)
+        val prov = Ui.row(ctx, p, "🧭", "#8E44AD", "7.1", "Search & route provider", providers[cur].second)
+        prov.setOnClickListener {
+            choose("Search & route provider", providers.map { it.second }, providers.indexOfFirst { it.first == Prefs.provider(ctx) }.coerceAtLeast(0)) { i ->
+                Prefs.setProvider(ctx, providers[i].first)
+                Ui.setSub(prov, providers[i].second)
+            }
+        }
+        addCard(listOf(prov))
+        addNote("The map picture is always Mapbox. If the chosen provider fails, Nova tries the others that have a key, and OpenStreetMap last.")
+
+        addNote("7.2  Mapbox public token (starts with pk.)")
+        val mb = field(Prefs.mapboxToken(ctx), "pk.…", false) { Prefs.setMapboxToken(ctx, it) }
+        content.addView(mb)
+        content.addView(keyRow(mb, "mapbox", Guides.mapbox.url) { KeyTest.mapbox(it) })
+
+        addNote("7.3  TomTom key")
+        val tt = field(Prefs.tomtomKey(ctx), "TomTom key", false) { Prefs.setTomtomKey(ctx, it) }
+        content.addView(tt)
+        content.addView(keyRow(tt, "tomtom", Guides.tomtom.url) { KeyTest.tomtom(it) })
+
+        addNote("7.4  Google key (Places API New + Routes API)")
+        val gg = field(Prefs.googleKey(ctx), "Google key", false) { Prefs.setGoogleKey(ctx, it) }
+        content.addView(gg)
+        content.addView(keyRow(gg, "google", Guides.google.url) { KeyTest.google(it) })
+
+        addNote("7.5  OpenStreetMap needs no key. It has no live traffic or speed limits, and its free servers are for light use.")
+        content.addView(Button(ctx).apply {
+            text = "OpenStreetMap guide"
+            setOnClickListener { startActivity(Intent(ctx, GuideActivity::class.java).putExtra("guide", "osm")) }
         })
-        fill(box)
-        sections.add(Section(box, ("$num $name $keywords").lowercase()))
-        return box
     }
 
-    private fun sub(num: String, t: String) = TextView(this).apply {
-        text = "$num  $t"
-        textSize = 15f
-        setPadding(0, 24, 0, 8)
-    }
+    // ------------------------------------------------------------------ helpers
 
-    private fun note(t: String) = TextView(this).apply {
-        text = t
-        textSize = 14f
-        setTextColor(android.graphics.Color.GRAY)
-        setPadding(0, 4, 0, 8)
+    /** A text field that saves itself as you type. */
+    private fun field(initial: String, hint: String, secret: Boolean, onChange: (String) -> Unit) = EditText(this).apply {
+        setText(initial)
+        this.hint = hint
+        isSingleLine = true
+        textSize = 16f
+        setTextColor(p.text)
+        setHintTextColor(p.sub)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+            (if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0)
+        background = Ui.round(p.card, Ui.dp(this@SettingsActivity, 12).toFloat())
+        setPadding(Ui.dp(this@SettingsActivity, 16), Ui.dp(this@SettingsActivity, 14), Ui.dp(this@SettingsActivity, 16), Ui.dp(this@SettingsActivity, 14))
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { onChange(s?.toString().orEmpty()) }
+        })
     }
 
     /** Get key · Paste · How-to · Test key, under a key field. */
@@ -313,29 +437,8 @@ class SettingsActivity : AppCompatActivity() {
         return row
     }
 
-    private fun linkRow(name: String, guide: String, url: String): LinearLayout {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(TextView(this).apply { text = name; textSize = 15f; gravity = Gravity.CENTER_VERTICAL },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        row.addView(Button(this).apply {
-            text = "🔗"; setOnClickListener { openUrl(url) }
-        })
-        row.addView(Button(this).apply {
-            text = "❓"; setOnClickListener {
-                startActivity(Intent(context, GuideActivity::class.java).putExtra("guide", guide))
-            }
-        })
-        return row
-    }
-
     private fun openUrl(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         catch (e: Throwable) { NovaLog.warn("SETTINGS", "Could not open $url: ${e.message}") }
-    }
-
-    private fun btn(text: String, f: () -> Unit) = Button(this).apply {
-        this.text = text
-        setOnClickListener { f() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 }

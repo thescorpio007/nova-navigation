@@ -26,11 +26,21 @@ object OsmApi {
         return out to null
     }
 
-    fun routes(from: Point, to: Point, lang: String): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
         val url = "https://router.project-osrm.org/route/v1/driving/$coords" +
             "?alternatives=true&geometries=geojson&overview=full&steps=true"
-        val r = Net.getJson("ROUTE", url)
+        val ex = ArrayList<String>()
+        if (avoid != null) {
+            if (avoid.toll) ex.add("toll")
+            if (avoid.motorway) ex.add("motorway")
+            if (avoid.ferry) ex.add("ferry")
+        }
+        var r = Net.getJson("ROUTE", if (ex.isEmpty()) url else "$url&exclude=${ex.joinToString(",")}")
+        if (ex.isNotEmpty() && (r.json == null || r.json?.optString("code") != "Ok")) {
+            NovaLog.warn("ROUTE", "OpenStreetMap did not accept the avoid choices; routing without them")
+            r = Net.getJson("ROUTE", url)
+        }
         if (r.json == null) return null to Routing.Failure(Providers.httpMessage("OpenStreetMap", r.code))
         if (r.json.optString("code") != "Ok") {
             return null to Routing.Failure(if (r.json.optString("code") == "NoRoute") "No driving route was found to this place." else "OpenStreetMap routing failed.")

@@ -254,10 +254,10 @@ class NavSession(
         bottom = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#F2FFFFFF"))
+            setBackgroundColor(Theme.pal(act).cardA)
             setPadding(24, 16, 24, 16)
         }
-        etaText = TextView(act).apply { textSize = 18f; setTextColor(Color.BLACK) }
+        etaText = TextView(act).apply { textSize = 18f; setTextColor(Theme.pal(act).text) }
         speedText = TextView(act).apply { textSize = 22f; setTextColor(Color.parseColor("#0A84FF")); setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER }
         val mute = TextView(act).apply {
             text = if (voice.enabled) "🔊" else "🔇"
@@ -302,11 +302,11 @@ class NavSession(
 
         offerBox = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F2FFFFFF"))
+            setBackgroundColor(Theme.pal(act).cardA)
             setPadding(24, 16, 24, 16)
             visibility = View.GONE
         }
-        offerText = TextView(act).apply { textSize = 18f; setTextColor(Color.BLACK) }
+        offerText = TextView(act).apply { textSize = 18f; setTextColor(Theme.pal(act).text) }
         val btns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         btns.addView(TextView(act).apply {
             text = "Ignore"; textSize = 18f; setPadding(32, 16, 32, 16)

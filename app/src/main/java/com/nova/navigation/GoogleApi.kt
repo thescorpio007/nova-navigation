@@ -33,12 +33,15 @@ object GoogleApi {
     private fun ll(p: Point) = JSONObject().put("location", JSONObject().put("latLng",
         JSONObject().put("latitude", p.latitude()).put("longitude", p.longitude())))
 
-    fun routes(key: String, from: Point, to: Point, lang: String): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(key: String, from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val body = JSONObject()
             .put("origin", ll(from)).put("destination", ll(to))
             .put("travelMode", "DRIVE").put("routingPreference", "TRAFFIC_AWARE")
             .put("computeAlternativeRoutes", true).put("languageCode", lang).put("units", "METRIC")
             .put("extraComputations", JSONArray().put("TRAFFIC_ON_POLYLINE"))
+        if (avoid != null && (avoid.toll || avoid.ferry || avoid.motorway)) {
+            body.put("routeModifiers", JSONObject().put("avoidTolls", avoid.toll).put("avoidHighways", avoid.motorway).put("avoidFerries", avoid.ferry))
+        }
         val mask = "routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline," +
             "routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction," +
             "routes.legs.steps.startLocation,routes.legs.steps.endLocation,routes.travelAdvisory.speedReadingIntervals"

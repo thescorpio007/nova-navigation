@@ -1,10 +1,15 @@
 package com.nova.navigation
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.result.contract.ActivityResultContracts
+import org.json.JSONArray
+import org.json.JSONObject
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -13,6 +18,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -61,13 +67,31 @@ class MainActivity : AppCompatActivity() {
     private lateinit var searchBox: EditText
     private lateinit var resultsBox: LinearLayout
     private lateinit var panel: LinearLayout
+    private lateinit var sheet: LinearLayout
+    private lateinit var listScroll: ScrollView
+    private var recenterBtn: View? = null
+    private var carChip: TextView? = null
+    private var menuLayer: FrameLayout? = null
+    private var expanded = false
     private var searchRunnable: Runnable? = null
     private var nav: NavSession? = null
     private val chrome = ArrayList<View>()
-    private var searchContainer: View? = null
+    private var lastLocSave = 0L
+    private lateinit var pal: Theme.Pal
+
+    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val t = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (r.resultCode == RESULT_OK && !t.isNullOrBlank()) {
+            expand()
+            searchBox.setText(t)
+            searchBox.setSelection(searchBox.text.length)
+        }
+    }
 
     private val positionListener = OnIndicatorPositionChangedListener { point: Point ->
         lastPoint = point
+        val now = System.currentTimeMillis()
+        if (now - lastLocSave > 60_000) { lastLocSave = now; Prefs.setLastLoc(this, point.latitude(), point.longitude()) }
         if (follow && routes.isEmpty()) {
             mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(point).zoom(16.0).build())
         }
@@ -89,12 +113,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Theme.apply(this)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         root = FrameLayout(this)
         setContentView(root)
     }
 
     override fun onStart() {
         super.onStart()
+        Theme.apply(this)
+        pal = Theme.pal(this)
+        root.setBackgroundColor(pal.bg)
         buildScreen()
     }
 
@@ -129,7 +158,7 @@ class MainActivity : AppCompatActivity() {
             mapView = null
             message("The map could not start.\nThe problem was recorded in Settings › 7 · Issues & history.\n\nTap to retry.")
             root.setOnClickListener { root.setOnClickListener(null); buildScreen() }
-            addButtons()
+            addMenuButton()
         }
     }
 
@@ -147,7 +176,7 @@ class MainActivity : AppCompatActivity() {
 
         val token = Prefs.mapboxToken(this)
         if (token.isEmpty()) {
-            message("Enter your Mapbox public token in Settings › 2.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)")
+            message("Enter your Mapbox public token in Settings › 7.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)")
         } else {
             MapboxOptions.accessToken = token
             val mv = MapView(this)
@@ -156,78 +185,190 @@ class MainActivity : AppCompatActivity() {
             mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
                 NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
             })
-            mv.mapboxMap.loadStyle(Style.MAPBOX_STREETS) {
-                NovaLog.info("MAP", "Style loaded")
+            mv.mapboxMap.loadStyle(if (pal.night) Style.DARK else Style.MAPBOX_STREETS) {
+                NovaLog.info("MAP", "Style loaded (${if (pal.night) "night" else "day"})")
                 styleReady = true
                 if (routes.isNotEmpty()) drawRoutes()
             }
             askLocation()
-            addSearchUi()
+            addSheet()
             addRoutePanel()
+            addFloating()
         }
-        addButtons()
+        addMenuButton()
+        addMenu()
     }
 
     private fun message(text: String) {
         val tv = TextView(this).apply {
             this.text = text
             textSize = 18f
+            setTextColor(pal.text)
             gravity = Gravity.CENTER
             setPadding(48, 48, 48, 48)
         }
         root.addView(tv, FrameLayout.LayoutParams(-1, -1))
     }
 
-    private fun roundButton(label: String, onClick: () -> Unit) = TextView(this).apply {
+    private fun dp(v: Int) = Ui.dp(this, v)
+
+    private fun squareButton(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 24f
-        setTextColor(Color.WHITE)
-        setBackgroundColor(Color.parseColor("#CC1A73E8"))
+        setTextColor(pal.text)
+        background = Ui.round(pal.card, dp(14).toFloat())
         gravity = Gravity.CENTER
+        elevation = dp(4).toFloat()
         setOnClickListener { onClick() }
     }
 
-    private fun addButtons() {
-        val gear = roundButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        root.addView(gear, FrameLayout.LayoutParams(130, 130, Gravity.TOP or Gravity.END).apply { setMargins(0, 110, 24, 0) })
-        chrome.add(gear)
-
-        if (mapView != null) {
-            val gps = roundButton("📡") { startActivity(Intent(this, GpsActivity::class.java)) }
-            root.addView(gps, FrameLayout.LayoutParams(130, 130, Gravity.TOP or Gravity.END).apply { setMargins(0, 260, 24, 0) })
-            chrome.add(gps)
-
-            val recenter = roundButton("◎") {
-                follow = true
-                lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
-            }
-            root.addView(recenter, FrameLayout.LayoutParams(130, 130, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, 24, 330) })
-            chrome.add(recenter)
-        }
+    private fun addMenuButton() {
+        val b = squareButton("☰") { showMenu(true) }
+        root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(16), 0, 0) })
+        chrome.add(b)
     }
 
-    // ---------------------------------------------------------------- search
+    /** Recentre button and the vehicle chip, just above the bottom sheet. */
+    private fun addFloating() {
+        val rc = squareButton("◎") {
+            follow = true
+            lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
+        }
+        root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, 0, dp(190)) })
+        recenterBtn = rc
+        chrome.add(rc)
 
-    private fun addSearchUi() {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F2FFFFFF"))
-            setPadding(24, 8, 24, 8)
-        }
-        searchBox = EditText(this).apply {
-            hint = "🔍 Search a destination"
-            isSingleLine = true
-            textSize = 17f
+        val chip = TextView(this).apply {
+            textSize = 16f
             setTextColor(Color.BLACK)
-            setHintTextColor(Color.GRAY)
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = Ui.round(pal.accent, dp(22).toFloat())
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            elevation = dp(4).toFloat()
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java).putExtra("page", "vehicle")) }
         }
+        root.addView(chip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(196)) })
+        carChip = chip
+        chrome.add(chip)
+        refreshChip()
+    }
+
+    private fun refreshChip() {
+        val v = when (Prefs.vehicle(this)) { "taxi" -> "🚕 Taxi"; "motorcycle" -> "🏍 Motorcycle"; else -> "🚗 Car info" }
+        carChip?.text = "$v ▾"
+    }
+
+    // ---------------------------------------------------------------- menu
+
+    private fun addMenu() {
+        val layer = FrameLayout(this).apply { visibility = View.GONE; isClickable = true }
+        layer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#99000000")); setOnClickListener { showMenu(false) } },
+            FrameLayout.LayoutParams(-1, -1))
+        val panelV = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pal.card)
+            setPadding(dp(20), dp(36), dp(20), dp(20))
+            isClickable = true
+        }
+        val name = Prefs.userName(this).ifEmpty { "Driver" }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(24)) }
+        head.addView(TextView(this).apply {
+            text = name.take(1).uppercase()
+            textSize = 30f
+            setTextColor(Color.BLACK)
+            gravity = Gravity.CENTER
+            background = Ui.round(pal.accent, dp(36).toFloat())
+        }, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(16) })
+        head.addView(TextView(this).apply { text = name; textSize = 24f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        panelV.addView(head)
+        fun item(icon: String, label: String, f: () -> Unit) {
+            panelV.addView(TextView(this).apply {
+                text = "$icon   $label"
+                textSize = 19f
+                setTextColor(pal.text)
+                setPadding(0, dp(16), 0, dp(16))
+                setOnClickListener { showMenu(false); f() }
+            })
+        }
+        item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
+        item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
+        item("🧾", "Issues & history") { startActivity(Intent(this, LogActivity::class.java)) }
+        item("⏻", "Shut off") { nav?.end(false); finishAffinity() }
+        panelV.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        panelV.addView(TextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
+        layer.addView(panelV, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
+        root.addView(layer, FrameLayout.LayoutParams(-1, -1))
+        menuLayer = layer
+    }
+
+    private fun showMenu(on: Boolean) {
+        menuLayer?.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    // ---------------------------------------------------------------- bottom sheet: search, chips, recent
+
+    private fun addSheet() {
+        sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.topRound(pal.card, dp(24).toFloat())
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+            elevation = dp(8).toFloat()
+        }
+        sheet.addView(View(this).apply {
+            background = Ui.round(pal.line, dp(3).toFloat())
+            setOnClickListener { if (expanded) collapse() else expand() }
+        }, LinearLayout.LayoutParams(dp(48), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(4), 0, dp(12)) })
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.round(pal.chip, dp(28).toFloat())
+            setPadding(dp(16), 0, dp(8), 0)
+        }
+        bar.addView(TextView(this).apply { text = "🔍"; textSize = 20f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        searchBox = EditText(this).apply {
+            hint = "Where to?"
+            isSingleLine = true
+            textSize = 18f
+            setTextColor(pal.text)
+            setHintTextColor(pal.sub)
+            background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnFocusChangeListener { _, f -> if (f) expand() }
+        }
+        bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(56), 1f))
+        bar.addView(TextView(this).apply {
+            text = "🎤"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { startVoiceSearch() }
+        })
+        sheet.addView(bar)
+
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
+        fun chip(icon: String, label: String) = TextView(this).apply {
+            text = "$icon  $label"
+            textSize = 17f
+            setTextColor(pal.text)
+            gravity = Gravity.CENTER
+            background = Ui.round(Color.TRANSPARENT, dp(20).toFloat(), pal.line, dp(2))
+            setPadding(dp(8), dp(14), dp(8), dp(14))
+            setOnClickListener { Toast.makeText(this@MainActivity, "Saved places arrive in stage 6.", Toast.LENGTH_SHORT).show() }
+        }
+        chips.addView(chip("🏠", "Home"), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        chips.addView(chip("💼", "Work"), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        chips.addView(chip("＋", "New"), LinearLayout.LayoutParams(0, -2, 1f))
+        sheet.addView(chips)
+
         resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(searchBox)
-        box.addView(resultsBox)
-        root.addView(box, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(24, 100, 180, 0) })
-        searchContainer = box
-        chrome.add(box)
+        listScroll = ScrollView(this).apply { visibility = View.GONE }
+        listScroll.addView(resultsBox)
+        sheet.addView(listScroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.42).toInt()))
+
+        root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        chrome.add(sheet)
 
         searchBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -235,7 +376,7 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {
                 searchRunnable?.let { handler.removeCallbacks(it) }
                 val q = s?.toString()?.trim().orEmpty()
-                if (q.length < 3) { resultsBox.removeAllViews(); return }
+                if (q.length < 3) { if (expanded) showRecents(); return }
                 val r = Runnable { runSearch(q) }
                 searchRunnable = r
                 handler.postDelayed(r, 600)
@@ -243,8 +384,102 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun expand() {
+        if (!::sheet.isInitialized) return
+        expanded = true
+        listScroll.visibility = View.VISIBLE
+        recenterBtn?.visibility = View.GONE
+        carChip?.visibility = View.GONE
+        if (searchBox.text.toString().trim().length < 3) showRecents()
+    }
+
+    private fun collapse() {
+        if (!::sheet.isInitialized) return
+        expanded = false
+        listScroll.visibility = View.GONE
+        searchBox.clearFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
+        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; carChip?.visibility = View.VISIBLE }
+    }
+
+    private fun startVoiceSearch() {
+        val tag = when (Prefs.guideLang(this)) { "ar" -> "ar"; "fr" -> "fr-FR"; else -> "en-US" }
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Where to?")
+        try {
+            speech.launch(i)
+        } catch (e: ActivityNotFoundException) {
+            NovaLog.warn("SEARCH", "Voice search not available on this phone")
+            Toast.makeText(this, "Voice search is not available on this phone.", Toast.LENGTH_LONG).show()
+        } catch (e: Throwable) {
+            NovaLog.error("SEARCH", "Voice search failed", e)
+        }
+    }
+
+    private fun showSheet(on: Boolean) {
+        if (!::sheet.isInitialized) return
+        sheet.visibility = if (on) View.VISIBLE else View.GONE
+        val vis = if (on && !expanded) View.VISIBLE else View.GONE
+        recenterBtn?.visibility = vis
+        carChip?.visibility = vis
+    }
+
+    // ---------------------------------------------------------------- recent places
+
+    private fun recents(): List<Routing.Place> {
+        val out = ArrayList<Routing.Place>()
+        try {
+            val a = JSONArray(Prefs.recentsJson(this))
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                out.add(Routing.Place(o.getString("n"), o.optString("d", ""), Point.fromLngLat(o.getDouble("x"), o.getDouble("y"))))
+            }
+        } catch (e: Throwable) {
+            NovaLog.warn("SEARCH", "Could not read recent places: ${e.message}")
+        }
+        return out
+    }
+
+    private fun addRecent(p: Routing.Place) {
+        try {
+            val list = recents().filter { it.name != p.name || it.detail != p.detail }.toMutableList()
+            list.add(0, p)
+            val a = JSONArray()
+            list.take(8).forEach {
+                a.put(JSONObject().put("n", it.name).put("d", it.detail).put("x", it.point.longitude()).put("y", it.point.latitude()))
+            }
+            Prefs.setRecentsJson(this, a.toString())
+        } catch (e: Throwable) {
+            NovaLog.warn("SEARCH", "Could not save recent place: ${e.message}")
+        }
+    }
+
+    private fun placeRow(p: Routing.Place, icon: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), dp(12), dp(4), dp(12))
+        addView(TextView(context).apply { text = icon; textSize = 22f; setTextColor(pal.sub) },
+            LinearLayout.LayoutParams(dp(44), -2))
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(context).apply { text = p.name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        if (p.detail.isNotEmpty()) col.addView(TextView(context).apply { text = p.detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        setOnClickListener { chooseDestination(p) }
+    }
+
+    private fun showRecents() {
+        resultsBox.removeAllViews()
+        val r = recents()
+        if (r.isEmpty()) { resultsBox.addView(note("Type a place, or tap the microphone.")); return }
+        resultsBox.addView(Ui.header(this, pal, "Recent"))
+        r.forEach { resultsBox.addView(placeRow(it, "🕘")) }
+    }
+
+    // ---------------------------------------------------------------- search
+
     private fun runSearch(q: String) {
-        val token = Prefs.mapboxToken(this)
         val near = lastPoint
         val lang = Prefs.guideLang(this)
         thread {
@@ -255,28 +490,20 @@ class MainActivity : AppCompatActivity() {
                 resultsBox.removeAllViews()
                 if (fail != null) { resultsBox.addView(note(fail.message)); return@runOnUiThread }
                 if (places.isNullOrEmpty()) { resultsBox.addView(note("No place found.")); return@runOnUiThread }
-                for (p in places) {
-                    resultsBox.addView(TextView(this).apply {
-                        text = p.name + (if (p.detail.isNotEmpty()) "\n" + p.detail else "")
-                        textSize = 15f
-                        setTextColor(Color.BLACK)
-                        setPadding(8, 16, 8, 16)
-                        setOnClickListener { chooseDestination(p) }
-                    })
-                }
+                for (p in places) resultsBox.addView(placeRow(p, "📍"))
             }
         }
     }
 
     private fun note(t: String) = TextView(this).apply {
-        text = t; textSize = 14f; setTextColor(Color.DKGRAY); setPadding(8, 16, 8, 16)
+        text = t; textSize = 14f; setTextColor(pal.sub); setPadding(dp(8), dp(16), dp(8), dp(16))
     }
 
     private fun chooseDestination(p: Routing.Place) {
+        addRecent(p)
         resultsBox.removeAllViews()
         searchBox.setText(p.name)
-        searchBox.clearFocus()
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
+        collapse()
         destination = p
         val from = lastPoint ?: lastKnown()
         if (from == null) {
@@ -284,7 +511,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         showPanelMessage("Finding routes…")
-        val token = Prefs.mapboxToken(this)
         val lang = Prefs.guideLang(this)
         thread {
             val (list, fail) = Providers.routes(this, from, p.point, lang)
@@ -292,7 +518,7 @@ class MainActivity : AppCompatActivity() {
                 Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing) return@runOnUiThread
                 if (fail != null || list.isNullOrEmpty()) {
-                    showPanelMessage(fail?.message ?: "No route found.")
+                    showPanelMessage(fail?.message ?: "No route found.", closable = true)
                     return@runOnUiThread
                 }
                 routes = list
@@ -322,28 +548,38 @@ class MainActivity : AppCompatActivity() {
     private fun addRoutePanel() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F2FFFFFF"))
-            setPadding(24, 16, 24, 16)
+            background = Ui.topRound(pal.card, dp(24).toFloat())
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            elevation = dp(8).toFloat()
             visibility = View.GONE
         }
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.add(panel)
     }
 
-    private fun showPanelMessage(t: String) {
+    private fun showPanelMessage(t: String, closable: Boolean = false) {
         panel.removeAllViews()
         panel.visibility = View.VISIBLE
+        showSheet(false)
         panel.addView(note(t))
+        if (closable) panel.addView(TextView(this).apply {
+            text = "✕ Close"
+            textSize = 16f
+            setTextColor(pal.accent)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            setOnClickListener { clearRoute() }
+        })
     }
 
     private fun renderPanel() {
         panel.removeAllViews()
         panel.visibility = View.VISIBLE
+        showSheet(false)
         val sel = routes[selected]
         panel.addView(TextView(this).apply {
             text = "${Units.duration(sel.durationS)}  ·  ${Units.distance(sel.distanceM)}"
-            textSize = 24f
-            setTextColor(Color.BLACK)
+            textSize = 26f
+            setTextColor(pal.text)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         val d = destination
@@ -356,12 +592,12 @@ class MainActivity : AppCompatActivity() {
                 text = "${i + 1} · ${Units.duration(r.durationS)}\n${Units.distance(r.distanceM)}"
                 textSize = 14f
                 gravity = Gravity.CENTER
-                setPadding(32, 16, 32, 16)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
                 val on = i == selected
-                setTextColor(if (on) Color.WHITE else Color.parseColor("#444444"))
-                setBackgroundColor(Color.parseColor(if (on) "#0A84FF" else "#DDDDDD"))
+                setTextColor(if (on) Color.BLACK else pal.text)
+                background = Ui.round(if (on) pal.accent else pal.chip, dp(14).toFloat())
                 setOnClickListener { selected = i; drawRoutes(); renderPanel() }
-            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 8, 16, 8) })
+            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, dp(6), dp(10), dp(6)) })
         }
         scroll.addView(row)
         panel.addView(scroll)
@@ -371,16 +607,18 @@ class MainActivity : AppCompatActivity() {
             text = "▶ Start navigation"
             textSize = 20f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#0A84FF"))
-            setPadding(24, 24, 24, 24)
+            setTextColor(Color.BLACK)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = Ui.round(pal.accent, dp(28).toFloat())
+            setPadding(dp(24), dp(16), dp(24), dp(16))
             setOnClickListener { startNavigation() }
         })
         panel.addView(TextView(this).apply {
             text = "✕ Clear route"
             textSize = 16f
-            setTextColor(Color.parseColor("#C62828"))
-            setPadding(8, 16, 8, 16)
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#E5484D"))
+            setPadding(dp(8), dp(16), dp(8), dp(4))
             setOnClickListener { clearRoute() }
         })
     }
@@ -405,6 +643,9 @@ class MainActivity : AppCompatActivity() {
                 destination = null
                 searchBox.setText("")
                 follow = true
+                expanded = false
+                listScroll.visibility = View.GONE
+                showSheet(true)
             }
             nav?.start()
         } catch (e: Throwable) {
@@ -418,12 +659,18 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val n = nav
-        if (n != null) {
+        if (menuLayer?.visibility == View.VISIBLE) {
+            showMenu(false)
+        } else if (n != null) {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("End navigation?")
                 .setNegativeButton("No, continue", null)
                 .setPositiveButton("Yes, end") { _, _ -> n.end(false) }
                 .show()
+        } else if (expanded) {
+            collapse()
+        } else if (routes.isNotEmpty() || destination != null) {
+            clearRoute()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -441,6 +688,7 @@ class MainActivity : AppCompatActivity() {
         searchBox.setText("")
         panel.visibility = View.GONE
         removeRouteLayers()
+        showSheet(true)
         follow = true
         lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
     }

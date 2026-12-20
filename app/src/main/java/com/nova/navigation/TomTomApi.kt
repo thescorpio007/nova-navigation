@@ -27,12 +27,19 @@ object TomTomApi {
         return out to null
     }
 
-    fun routes(key: String, from: Point, to: Point, lang: String): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(key: String, from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val url = "https://api.tomtom.com/routing/1/calculateRoute/" +
             "${from.latitude()},${from.longitude()}:${to.latitude()},${to.longitude()}/json" +
             "?key=$key&traffic=true&maxAlternatives=2&routeType=fastest&travelMode=car&instructionsType=coded" +
             "&language=${tl(lang)}&sectionType=traffic&computeTravelTimeFor=all"
-        val r = Net.getJson("ROUTE", url)
+        var u = url
+        if (avoid != null) {
+            if (avoid.toll) u += "&avoid=tollRoads"
+            if (avoid.ferry) u += "&avoid=ferries"
+            if (avoid.motorway) u += "&avoid=motorways"
+            if (avoid.unpaved) u += "&avoid=unpavedRoads"
+        }
+        val r = Net.getJson("ROUTE", u)
         if (r.json == null || r.code !in 200..299) return null to Routing.Failure(Providers.httpMessage("TomTom", r.code))
         val arr = r.json.optJSONArray("routes") ?: return null to Routing.Failure("No route returned.")
         val out = ArrayList<Routing.RouteInfo>()

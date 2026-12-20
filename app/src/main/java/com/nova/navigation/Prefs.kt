@@ -49,6 +49,30 @@ object Prefs {
         sp(c).getString("guide_lang", null) ?: when (java.util.Locale.getDefault().language) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
     fun setGuideLang(c: Context, v: String) = sp(c).edit().putString("guide_lang", v).apply()
 
+    fun themeMode(c: Context): String = sp(c).getString("theme", "auto") ?: "auto"
+    fun setThemeMode(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
+    fun userName(c: Context): String = sp(c).getString("user_name", "") ?: ""
+    fun setUserName(c: Context, v: String) = sp(c).edit().putString("user_name", v.trim()).apply()
+    fun vehicle(c: Context): String = sp(c).getString("vehicle", "private") ?: "private"
+    fun setVehicle(c: Context, v: String) = sp(c).edit().putString("vehicle", v).apply()
+    fun avoidToll(c: Context) = sp(c).getBoolean("avoid_toll", false)
+    fun setAvoidToll(c: Context, v: Boolean) = sp(c).edit().putBoolean("avoid_toll", v).apply()
+    fun avoidFerry(c: Context) = sp(c).getBoolean("avoid_ferry", false)
+    fun setAvoidFerry(c: Context, v: Boolean) = sp(c).edit().putBoolean("avoid_ferry", v).apply()
+    fun avoidMotorway(c: Context) = sp(c).getBoolean("avoid_motorway", false)
+    fun setAvoidMotorway(c: Context, v: Boolean) = sp(c).edit().putBoolean("avoid_motorway", v).apply()
+    fun allowUnpaved(c: Context) = sp(c).getBoolean("allow_unpaved", false)
+    fun setAllowUnpaved(c: Context, v: Boolean) = sp(c).edit().putBoolean("allow_unpaved", v).apply()
+    fun recentsJson(c: Context): String = sp(c).getString("recents", "[]") ?: "[]"
+    fun setRecentsJson(c: Context, v: String) = sp(c).edit().putString("recents", v).apply()
+    fun lastLoc(c: Context): Pair<Double, Double>? {
+        val a = sp(c).getString("last_lat", null)?.toDoubleOrNull() ?: return null
+        val b = sp(c).getString("last_lon", null)?.toDoubleOrNull() ?: return null
+        return a to b
+    }
+    fun setLastLoc(c: Context, lat: Double, lon: Double) =
+        sp(c).edit().putString("last_lat", lat.toString()).putString("last_lon", lon.toString()).apply()
+
     fun voiceOn(c: Context) = sp(c).getBoolean("voice_on", true)
     fun setVoiceOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("voice_on", v).apply()
     fun roundaboutOn(c: Context) = sp(c).getBoolean("roundabout_on", true)
