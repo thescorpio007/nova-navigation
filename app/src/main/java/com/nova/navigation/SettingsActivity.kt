@@ -57,7 +57,10 @@ class SettingsActivity : AppCompatActivity() {
         Group("10", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
         Group("11", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
         Group("12", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo"),
-        Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals")
+        Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals"),
+        Group("14", "ai", "Ask AI", "🤖", "#7E57C2", "ai ask claude chatgpt openai gemini key model assistant speak"),
+        Group("15", "offline", "Offline maps", "🗺", "#1EA7E8", "offline maps download area region storage delete"),
+        Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -182,6 +185,97 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(items.toTypedArray(), current) { d, which -> d.dismiss(); onPick(which) }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private val pickBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val bytes = try { contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (e: Throwable) { null }
+        if (bytes == null) { Toast.makeText(this, "Could not read that file.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
+        askPassword(false) { pw ->
+            val j = Backup.open(bytes, pw)
+            if (j == null) { Toast.makeText(this, "Wrong password, or not a Nova Navigation backup.", Toast.LENGTH_LONG).show(); return@askPassword }
+            AlertDialog.Builder(this)
+                .setTitle("Restore this backup?")
+                .setMessage("Made with build ${j.optString("build")}. Everything on this phone is replaced.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Yes, restore") { _, _ ->
+                    try {
+                        Backup.restore(this, j)
+                        Toast.makeText(this, "Restored ✔", Toast.LENGTH_LONG).show()
+                        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+                        finish()
+                    } catch (e: Throwable) {
+                        NovaLog.error("BACKUP", "Restore failed", e)
+                        Toast.makeText(this, "The restore failed. See Issues & history.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
+        }
+    }
+
+    private var lastBackup: java.io.File? = null
+
+    private fun askPassword(confirm: Boolean, then: (String) -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@SettingsActivity, 20), Ui.dp(this@SettingsActivity, 8), Ui.dp(this@SettingsActivity, 20), 0) }
+        fun field(h: String) = android.widget.EditText(this).apply {
+            hint = h; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val a = field("Password"); val b = field("Repeat the password")
+        box.addView(a); if (confirm) box.addView(b)
+        AlertDialog.Builder(this)
+            .setTitle(if (confirm) "Choose a backup password" else "Backup password")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("OK") { _, _ ->
+                val pw = a.text.toString()
+                when {
+                    pw.length < 6 -> Toast.makeText(this, "Use at least 6 characters.", Toast.LENGTH_LONG).show()
+                    confirm && pw != b.text.toString() -> Toast.makeText(this, "The two passwords differ.", Toast.LENGTH_LONG).show()
+                    else -> then(pw)
+                }
+            }
+            .show()
+    }
+
+    private fun createBackup(pw: String) {
+        try {
+            val bytes = Backup.build(this, pw)
+            val name = Backup.fileName()
+            val dir = java.io.File(getExternalFilesDir(null), "backups").apply { mkdirs() }
+            val f = java.io.File(dir, name)
+            f.writeBytes(bytes)
+            lastBackup = f
+            val ok = DownloadStore.write(this, "Backups", name, bytes, "application/octet-stream")
+            NovaLog.info("BACKUP", "Backup created")
+            Toast.makeText(this, if (ok) "Saved in Download/NovaNavigation/Backups ✔" else "Could not save to Downloads. Use Share.", Toast.LENGTH_LONG).show()
+        } catch (e: Throwable) {
+            NovaLog.error("BACKUP", "Backup failed", e)
+            Toast.makeText(this, "The backup failed. See Issues & history.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun shareLastBackup() {
+        val f = lastBackup ?: java.io.File(getExternalFilesDir(null), "backups").listFiles()?.maxByOrNull { it.lastModified() }
+        if (f == null) { Toast.makeText(this, "Create a backup first.", Toast.LENGTH_LONG).show(); return }
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "application/octet-stream"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, "Share backup"))
+        } catch (e: Throwable) {
+            NovaLog.error("BACKUP", "Share failed", e)
+            Toast.makeText(this, "Could not share the file.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun lastKnown(): com.mapbox.geojson.Point? {
+        return try {
+            val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+            val l = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+            l?.let { com.mapbox.geojson.Point.fromLngLat(it.longitude, it.latitude) }
+        } catch (_: Throwable) { null }
     }
 
     private fun buildPage(id: String) {
@@ -320,6 +414,112 @@ class SettingsActivity : AppCompatActivity() {
                 ))
                 val saved = Saved.list(ctx).size
                 addNote("Saved places: $saved. On the main screen tap Home or Work to go there, or to set it the first time; hold to change it. ＋ New saves any place with your own name; hold a saved place in the list to rename it or make it Home or Work. Trips are kept on this phone only (up to 500). Simulated drives are always listed with 🎬.")
+            }
+            "ai" -> {
+                val provRow = Ui.row(ctx, p, "🤖", "#7E57C2", "14.1", "Assistant", Ai.label(Prefs.aiProvider(ctx)))
+                provRow.setOnClickListener {
+                    val keys = Ai.providers.map { it.first }
+                    choose("Assistant", Ai.providers.map { it.second }, keys.indexOf(Prefs.aiProvider(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setAiProvider(ctx, keys[i]); Ui.setSub(provRow, Ai.label(keys[i]))
+                    }
+                }
+                fun mask(k: String) = if (k.isBlank()) "Not set" else "Saved ••••" + k.takeLast(4)
+                val rows = ArrayList<android.view.View>()
+                rows.add(provRow)
+                Ai.providers.forEachIndexed { n, (id, name) ->
+                    val keyRow = Ui.row(ctx, p, "🔑", "#7E57C2", "14.${n + 2}", "$name key", mask(Prefs.aiKey(ctx, id)))
+                    keyRow.setOnClickListener {
+                        val input = android.widget.EditText(ctx).apply { setSingleLine(); hint = "Paste the $name key"; setText(Prefs.aiKey(ctx, id)) }
+                        AlertDialog.Builder(ctx)
+                            .setTitle("$name key")
+                            .setMessage("Get a key at ${Ai.keyUrl(id)} (open it in Chrome). The key stays on this phone, encrypted.")
+                            .setView(input)
+                            .setNegativeButton("Cancel", null)
+                            .setNeutralButton("Save and test") { _, _ ->
+                                Prefs.setAiKey(ctx, id, input.text.toString())
+                                Ui.setSub(keyRow, mask(Prefs.aiKey(ctx, id)))
+                                Toast.makeText(ctx, "Testing…", Toast.LENGTH_SHORT).show()
+                                Thread {
+                                    val (a, e) = Ai.ask(ctx, "Reply with the single word OK.", id)
+                                    runOnUiThread { Toast.makeText(ctx, if (a != null) "$name works ✔" else (e ?: "Failed"), Toast.LENGTH_LONG).show() }
+                                }.start()
+                            }
+                            .setPositiveButton("Save") { _, _ ->
+                                Prefs.setAiKey(ctx, id, input.text.toString())
+                                Ui.setSub(keyRow, mask(Prefs.aiKey(ctx, id)))
+                            }
+                            .show()
+                    }
+                    rows.add(keyRow)
+                }
+                Ai.providers.forEachIndexed { n, (id, name) ->
+                    val mRow = Ui.row(ctx, p, "🧠", "#7E57C2", "14.${n + 5}", "$name model", Prefs.aiModel(ctx, id))
+                    mRow.setOnClickListener {
+                        val input = android.widget.EditText(ctx).apply { setSingleLine(); setText(Prefs.aiModel(ctx, id)) }
+                        AlertDialog.Builder(ctx).setTitle("$name model").setMessage("Leave empty for the default (${Ai.defaultModel(id)}).").setView(input)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Save") { _, _ -> Prefs.setAiModel(ctx, id, input.text.toString()); Ui.setSub(mRow, Prefs.aiModel(ctx, id)) }
+                            .show()
+                    }
+                    rows.add(mRow)
+                }
+                rows.add(Ui.switchRow(ctx, p, "🔊", "#7E57C2", "14.8", "Speak the answers", Prefs.aiSpeak(ctx)) { Prefs.setAiSpeak(ctx, it) })
+                addCard(rows)
+                addNote("Open it from the menu (Ask AI) or the 🤖 button on the driving screen. It knows your position and your trip (arrival time, next turn, speed). It cannot see live traffic, cameras or opening hours, and answers can be wrong. Questions are sent to the company whose assistant you chose.")
+            }
+            "offline" -> {
+                val kms = listOf(10, 25, 50)
+                fun startDownload(label: String, centre: com.mapbox.geojson.Point?) {
+                    if (centre == null) { Toast.makeText(ctx, "No position yet. Open the map first.", Toast.LENGTH_LONG).show(); return }
+                    if (Prefs.mapboxToken(ctx).isBlank()) { Toast.makeText(ctx, "Add the Mapbox token first (Settings 7).", Toast.LENGTH_LONG).show(); return }
+                    choose("Radius around $label", kms.map { "$it km" }, 1) { i ->
+                        val dlg = AlertDialog.Builder(ctx).setTitle("Downloading $label").setMessage("0 %").setCancelable(false).show()
+                        OfflineMaps.download(ctx, label, centre, kms[i].toDouble(), { pc ->
+                            runOnUiThread { dlg.setMessage("$pc %") }
+                        }) { err ->
+                            runOnUiThread {
+                                dlg.dismiss()
+                                Toast.makeText(ctx, err ?: "Area saved for offline use ✔", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+                val here = Ui.row(ctx, p, "📍", "#1EA7E8", "15.1", "Download around me", "Map of the area where you are now")
+                here.setOnClickListener { startDownload("my position", lastKnown()) }
+                val home = Ui.row(ctx, p, "🏠", "#1EA7E8", "15.2", "Download around Home", Saved.home(ctx)?.name ?: "Set Home first")
+                home.setOnClickListener {
+                    val h = Saved.home(ctx)
+                    if (h == null) Toast.makeText(ctx, "Set Home on the main screen first.", Toast.LENGTH_LONG).show()
+                    else startDownload("Home", com.mapbox.geojson.Point.fromLngLat(h.lon, h.lat))
+                }
+                val mine = Ui.row(ctx, p, "🗂", "#1EA7E8", "15.3", "Downloaded areas", "Tap to see, tap an area to delete")
+                mine.setOnClickListener {
+                    OfflineMaps.list(ctx) { areas ->
+                        runOnUiThread {
+                            if (areas.isEmpty()) { Toast.makeText(ctx, "No offline areas yet.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                            AlertDialog.Builder(ctx).setTitle("Downloaded areas")
+                                .setItems(areas.map { "${it.label}  ·  ${it.bytes / 1_000_000} MB" }.toTypedArray()) { _, i ->
+                                    AlertDialog.Builder(ctx).setTitle("Delete ${areas[i].label}?")
+                                        .setNegativeButton("Cancel", null)
+                                        .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(areas[i].id); Toast.makeText(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
+                                        .show()
+                                }
+                                .setNegativeButton("Close", null).show()
+                        }
+                    }
+                }
+                addCard(listOf(here, home, mine))
+                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space.")
+            }
+            "backup" -> {
+                val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
+                make.setOnClickListener { askPassword(true) { pw -> createBackup(pw) } }
+                val share = Ui.row(ctx, p, "📤", "#D9534F", "16.2", "Share the last backup", "Send it with any app")
+                share.setOnClickListener { shareLastBackup() }
+                val restore = Ui.row(ctx, p, "♻", "#D9534F", "16.3", "Restore from a backup file", "Replaces what is on this phone")
+                restore.setOnClickListener { pickBackup.launch(arrayOf("*/*")) }
+                addCard(listOf(make, share, restore))
+                addNote("The file is saved in Download/NovaNavigation/Backups and only this app, with your password, can open it. There is no way to recover the password, so keep it safe. A backup is made only when you press the button. Restoring replaces every setting, key, saved place and trip here.")
             }
             "vehicle" -> buildVehicle()
             "alerts" -> {

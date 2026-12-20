@@ -3,6 +3,8 @@ package com.nova.navigation
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -107,6 +109,58 @@ object Prefs {
     fun setSimInTotals(c: Context, v: Boolean) = sp(c).edit().putBoolean("sim_in_totals", v).apply()
     fun savedJson(c: Context): String = sp(c).getString("saved_places", "[]") ?: "[]"
     fun setSavedJson(c: Context, v: String) = sp(c).edit().putString("saved_places", v).apply()
+    fun aiProvider(c: Context) = sp(c).getString("ai_provider", "claude") ?: "claude"
+    fun setAiProvider(c: Context, v: String) = sp(c).edit().putString("ai_provider", v).apply()
+    fun aiKey(c: Context, p: String): String = secure(c)?.getString("ai_key_$p", "") ?: ""
+    fun setAiKey(c: Context, p: String, v: String) { secure(c)?.edit()?.putString("ai_key_$p", v.trim())?.apply() }
+    fun aiModel(c: Context, p: String): String = sp(c).getString("ai_model_$p", "")?.ifBlank { null } ?: Ai.defaultModel(p)
+    fun setAiModel(c: Context, p: String, v: String) = sp(c).edit().putString("ai_model_$p", v.trim()).apply()
+    fun aiSpeak(c: Context) = sp(c).getBoolean("ai_speak", false)
+    fun setAiSpeak(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_speak", v).apply()
+
+    private fun dump(m: Map<String, *>): JSONObject {
+        val o = JSONObject()
+        for ((k, v) in m) {
+            val e = JSONObject()
+            when (v) {
+                is String -> e.put("t", "s").put("v", v)
+                is Int -> e.put("t", "i").put("v", v)
+                is Long -> e.put("t", "l").put("v", v)
+                is Float -> e.put("t", "f").put("v", v.toDouble())
+                is Boolean -> e.put("t", "b").put("v", v)
+                is Set<*> -> e.put("t", "ss").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            o.put(k, e)
+        }
+        return o
+    }
+
+    private fun load(ed: android.content.SharedPreferences.Editor, o: JSONObject) {
+        ed.clear()
+        for (k in o.keys()) {
+            val e = o.getJSONObject(k)
+            when (e.getString("t")) {
+                "s" -> ed.putString(k, e.getString("v"))
+                "i" -> ed.putInt(k, e.getInt("v"))
+                "l" -> ed.putLong(k, e.getLong("v"))
+                "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
+                "b" -> ed.putBoolean(k, e.getBoolean("v"))
+                "ss" -> { val a = e.getJSONArray("v"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+            }
+        }
+        ed.commit()
+    }
+
+    /** Everything stored on the phone (settings, saved places, keys) for the password-locked backup. */
+    fun exportAll(c: Context): JSONObject =
+        JSONObject().put("prefs", dump(sp(c).all)).put("secure", dump(secure(c)?.all ?: emptyMap<String, Any>()))
+
+    fun importAll(c: Context, o: JSONObject) {
+        load(sp(c).edit(), o.getJSONObject("prefs"))
+        secure(c)?.let { load(it.edit(), o.getJSONObject("secure")) }
+    }
+
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
     fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()
 

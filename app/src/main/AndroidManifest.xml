@@ -52,6 +52,11 @@
             android:label="Issues &amp; history" />
 
         <activity
+            android:name=".AskActivity"
+            android:exported="false"
+            android:label="Ask AI" />
+
+        <activity
             android:name=".TripsActivity"
             android:exported="false"
             android:label="Trips &amp; reports" />

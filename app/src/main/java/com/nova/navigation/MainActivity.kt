@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
 
     private val positionListener = OnIndicatorPositionChangedListener { point: Point ->
         lastPoint = point
+        Ai.Context.where = { lastPoint?.let { "Current position: %.5f, %.5f.".format(java.util.Locale.US, it.latitude(), it.longitude()) } ?: "" }
         val now = System.currentTimeMillis()
         if (now - lastLocSave > 60_000) { lastLocSave = now; Prefs.setLastLoc(this, point.latitude(), point.longitude()) }
         if (follow && routes.isEmpty()) {
@@ -318,6 +319,7 @@ class MainActivity : AppCompatActivity() {
         }
         item("🎬", "Simulation") { enterSimulation() }
         item("🕘", "Trips & reports") { startActivity(Intent(this, TripsActivity::class.java)) }
+        item("🤖", "Ask AI") { startActivity(Intent(this, AskActivity::class.java)) }
         item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }

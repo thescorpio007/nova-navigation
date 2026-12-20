@@ -212,6 +212,14 @@ class NavSession(
         }
         buildUi()
         drawRoute()
+        Ai.Context.trip = {
+            val secs = engine.remainingSeconds()
+            val eta = SimpleDateFormat("HH:mm", Locale.US).format(Date(System.currentTimeMillis() + (secs * 1000).toLong()))
+            val nxt = engine.route.steps.getOrNull(engine.stepIndex() + 1)
+            "Driving to $destName. Remaining ${Units.distance(engine.remainingRoute())}, ${Units.hm(secs)}, arrival $eta. " +
+                "Speed ${"%.0f".format(Locale.US, speed * 3.6)} km/h, limit ${engine.speedLimitKmh().toInt().let { if (it > 0) "$it km/h" else "unknown" }}. " +
+                "Next: ${bannerText.text} in ${Units.distance(engine.remainingInStep())}." + (if (nxt != null) "" else "")
+        }
         mv.location.updateSettings { enabled = false }   // our own snapped car marker replaces the default puck
         val style = mv.mapboxMap.style
         try {
@@ -255,6 +263,7 @@ class NavSession(
             mv.gestures.removeOnMoveListener(moveListener)
             mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
         } catch (_: Throwable) {}
+        Ai.Context.trip = null
         closeSearch()
         saveTrip(arrived || arrivedAt != 0L)
         voice.shutdown()
@@ -532,6 +541,8 @@ class NavSession(
 
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        rightCol.addView(circleText("🤖", pal.card).apply { setOnClickListener { act.startActivity(android.content.Intent(act, AskActivity::class.java)) } },
+            LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("🔍", pal.card).apply { setOnClickListener { openSearch() } },
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("＋", pal.card).apply { textSize = 26f; setOnClickListener { zoomBy(0.8) } },
