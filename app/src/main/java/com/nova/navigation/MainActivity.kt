@@ -879,10 +879,14 @@ class MainActivity : NovaActivity() {
         return true
     }
 
-    private fun gpsSwitchedOff(): Boolean = try {
-        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
-        !(lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER))
-    } catch (_: Throwable) { false }
+    private fun gpsSwitchedOff(): Boolean {
+        return try {
+            val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+            val on = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ||
+                lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
+            !on
+        } catch (_: Throwable) { false }
+    }
 
     /** Green: a fresh position (within 15 s). Red: permission off, location off, or no position yet. */
     private fun updateLocateButton() {
