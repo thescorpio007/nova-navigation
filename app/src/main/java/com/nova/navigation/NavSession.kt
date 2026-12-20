@@ -19,13 +19,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.mapbox.geojson.Feature
+import com.mapbox.geojson.FeatureCollection
 import com.mapbox.geojson.LineString
+import com.mapbox.geojson.MultiLineString
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.MapView
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.addLayerBelow
+import com.mapbox.maps.extension.style.layers.generated.LineLayer
 import com.mapbox.maps.extension.style.layers.generated.circleLayer
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
 import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
@@ -67,6 +72,16 @@ class NavSession(
     private var rerouting = false
     private var ended = false
     private var arrivedAt = 0L
+    private var cams: List<Double> = emptyList()
+    private val camAlerted = HashSet<Int>()
+    private var lastOverspeed = 0L
+    private var lastFasterCheck = SystemClock.elapsedRealtime()
+    private var offerHideAt = 0L
+    private var offerRoute: Routing.RouteInfo? = null
+    private lateinit var signView: TextView
+    private lateinit var camChip: TextView
+    private lateinit var offerBox: LinearLayout
+    private lateinit var offerText: TextView
 
     private lateinit var bannerBox: LinearLayout
     private lateinit var arrow: TextView
@@ -99,6 +114,13 @@ class NavSession(
         mv.location.updateSettings { enabled = false }   // our own snapped car marker replaces the default puck
         val style = mv.mapboxMap.style
         try {
+            style?.addSource(geoJsonSource(CAM_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
+            style?.addLayer(circleLayer(CAM_LAYER, CAM_SRC) {
+                circleRadius(9.0)
+                circleColor("#FF6F00")
+                circleStrokeColor("#FFFFFF")
+                circleStrokeWidth(3.0)
+            })
             style?.addSource(geoJsonSource(POS_SRC) { geometry(engine.currentFix().snapped) })
             style?.addLayer(circleLayer(POS_LAYER, POS_SRC) {
                 circleRadius(11.0)
@@ -116,6 +138,7 @@ class NavSession(
                 NovaLog.error("NAV", "Could not start GPS updates", e)
             }
         }
+        loadCams()
         NovaLog.info("NAV", "Navigation started: ${Units.distance(engine.totalM)}")
         refresh()
         handler.postDelayed(ticker, 500)
@@ -159,6 +182,12 @@ class NavSession(
             refresh()
         }
         if (arrivedAt != 0L && SystemClock.elapsedRealtime() - arrivedAt > 5000) end(true)
+        val now = SystemClock.elapsedRealtime()
+        if (offerHideAt != 0L && now > offerHideAt) hideOffer()
+        if (Prefs.fasterRoute(act) && !rerouting && arrivedAt == 0L && offerHideAt == 0L && now - lastFasterCheck > 180000 && engine.remainingRoute() > 3000) {
+            lastFasterCheck = now
+            checkFaster()
+        }
     }
 
     private fun tryReroute(from: Point) {
@@ -181,6 +210,7 @@ class NavSession(
                 spoken.clear()
                 offCount = 0
                 drawRoute()
+                loadCams()
                 voice.speak(VoiceGuide.phrase(lang, "rerouted"))
                 refresh()
             }
@@ -251,6 +281,44 @@ class NavSession(
         bottom.addView(mute)
         bottom.addView(stop)
         add(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+
+        signView = TextView(act).apply {
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            visibility = View.GONE
+        }
+        add(signView, FrameLayout.LayoutParams(150, 150, Gravity.BOTTOM or Gravity.START).apply { setMargins(24, 0, 0, 220) })
+
+        camChip = TextView(act).apply {
+            textSize = 18f
+            setTextColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#FFB300"))
+            setPadding(24, 12, 24, 12)
+            visibility = View.GONE
+        }
+        add(camChip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 380, 0, 0) })
+
+        offerBox = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F2FFFFFF"))
+            setPadding(24, 16, 24, 16)
+            visibility = View.GONE
+        }
+        offerText = TextView(act).apply { textSize = 18f; setTextColor(Color.BLACK) }
+        val btns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        btns.addView(TextView(act).apply {
+            text = "Ignore"; textSize = 18f; setPadding(32, 16, 32, 16)
+            setOnClickListener { hideOffer() }
+        })
+        btns.addView(TextView(act).apply {
+            text = "Switch"; textSize = 18f; setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0A84FF")); setPadding(32, 16, 32, 16)
+            setOnClickListener { switchToOffer() }
+        })
+        offerBox.addView(offerText)
+        offerBox.addView(btns)
+        add(offerBox, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(0, 0, 0, 150) })
     }
 
     private fun refresh() {
@@ -306,7 +374,9 @@ class NavSession(
         val left = engine.remainingRoute()
         val secs = engine.remainingSeconds()
         val eta = SimpleDateFormat("HH:mm", Locale.US).format(Date(System.currentTimeMillis() + (secs * 1000).toLong()))
-        etaText.text = "${Units.duration(secs)} · ${Units.distance(left)} · $eta"
+        val delay = engine.route.typicalS?.let { engine.route.durationS - it } ?: 0.0
+        etaText.text = "${Units.duration(secs)} · ${Units.distance(left)} · $eta" +
+            if (delay > 120) " · +${Math.round(delay / 60.0)} min traffic" else ""
         speedText.text = Units.speed(speed)
 
         // Map: snapped marker and camera
@@ -325,6 +395,8 @@ class NavSession(
         } catch (e: Throwable) {
             NovaLog.warn("NAV", "Camera update failed: ${e.message}")
         }
+
+        updateAlerts()
 
         // Arrival
         if (left < 25.0 && arrivedAt == 0L) {
@@ -354,24 +426,154 @@ class NavSession(
 
     // ------------------------------------------------------------------ map layers
 
+    private fun updateAlerts() {
+        val kmh = speed * 3.6
+        val limit = engine.speedLimitKmh()
+        if (Prefs.speedSign(act) && limit > 0) {
+            val over = Prefs.overspeed(act) && kmh > limit + Prefs.tolerance(act)
+            signView.visibility = View.VISIBLE
+            signView.text = limit.toInt().toString()
+            signView.setTextColor(if (over) Color.WHITE else Color.BLACK)
+            signView.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (over) Color.parseColor("#C62828") else Color.WHITE)
+                setStroke(14, Color.parseColor("#C62828"))
+            }
+        } else {
+            signView.visibility = View.GONE
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (Prefs.overspeed(act) && limit > 0 && kmh > limit + Prefs.tolerance(act) && now - lastOverspeed > 30000) {
+            lastOverspeed = now
+            voice.speak(VoiceGuide.phrase(lang, "overspeed"))
+        }
+
+        // Cameras ahead
+        var shown = false
+        if (Prefs.cameras(act)) {
+            val along = engine.along
+            for ((i, c) in cams.withIndex()) {
+                val d = c - along
+                if (d in 0.0..800.0) {
+                    if (!shown) {
+                        camChip.text = "📷 Speed camera · ${Units.distanceShort(d)}"
+                        shown = true
+                    }
+                    if (d <= 500.0 && camAlerted.add(i)) voice.speak(VoiceGuide.phrase(lang, "camera"))
+                }
+            }
+        }
+        camChip.visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
+    private fun loadCams() {
+        if (!Prefs.cameras(act)) return
+        val eng = engine
+        camAlerted.clear()
+        cams = emptyList()
+        thread {
+            val pts = Cameras.fetch(eng.route.points)
+            act.runOnUiThread {
+                if (ended || eng !== engine) return@runOnUiThread
+                val on = pts.mapNotNull { p -> eng.alongOf(p)?.let { p to it } }
+                cams = on.map { it.second }.sorted()
+                try {
+                    mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(CAM_SRC)
+                        ?.featureCollection(FeatureCollection.fromFeatures(on.map { Feature.fromGeometry(it.first) }))
+                } catch (e: Throwable) {
+                    NovaLog.warn("NAV", "Could not draw cameras: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun checkFaster() {
+        val from = engine.currentFix().snapped
+        val eng = engine
+        thread {
+            val (list, fail) = Routing.routes(token, from, dest, lang)
+            act.runOnUiThread {
+                if (ended || eng !== engine || fail != null || list.isNullOrEmpty()) return@runOnUiThread
+                val best = list[0]
+                val remain = eng.remainingSeconds()
+                val saves = remain - best.durationS
+                if (saves >= maxOf(120.0, remain * 0.1)) {
+                    offerRoute = best
+                    offerText.text = "Faster route: saves ${Math.round(saves / 60.0)} min"
+                    offerBox.visibility = View.VISIBLE
+                    offerHideAt = SystemClock.elapsedRealtime() + 20000
+                    voice.speak(VoiceGuide.phrase(lang, "faster"))
+                    NovaLog.info("NAV", "Faster route offered: saves ${Math.round(saves / 60.0)} min")
+                }
+            }
+        }
+    }
+
+    private fun hideOffer() {
+        offerBox.visibility = View.GONE
+        offerHideAt = 0L
+        offerRoute = null
+    }
+
+    private fun switchToOffer() {
+        val r = offerRoute ?: return
+        hideOffer()
+        engine = NavEngine(r)
+        spoken.clear()
+        offCount = 0
+        drawRoute()
+        loadCams()
+        voice.speak(VoiceGuide.phrase(lang, "rerouted"))
+        NovaLog.info("NAV", "Switched to the faster route")
+        refresh()
+    }
+
+    private fun put(style: Style, layer: LineLayer) {
+        if (style.styleLayerExists(POS_LAYER)) style.addLayerBelow(layer, POS_LAYER) else style.addLayer(layer)
+    }
+
     private fun drawRoute() {
         val style = mv.mapboxMap.style ?: return
         try {
             removeRouteLayers(style)
-            val pts = engine.route.points
+            val r = engine.route
+            val pts = r.points
             style.addSource(geoJsonSource(ROUTE_SRC) { geometry(LineString.fromLngLats(pts)) })
-            style.addLayer(lineLayer(CASING_LAYER, ROUTE_SRC) {
+            put(style, lineLayer(CASING_LAYER, ROUTE_SRC) {
                 lineColor("#FFFFFF"); lineWidth(13.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
             })
-            style.addLayer(lineLayer(ROUTE_LAYER, ROUTE_SRC) {
+            put(style, lineLayer(ROUTE_LAYER, ROUTE_SRC) {
                 lineColor("#0A84FF"); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
             })
+            val levels = listOf("moderate" to "#FFB300", "heavy" to "#E53935", "severe" to "#7B1010")
+            val c = r.congestion
+            for ((k, lv) in levels.withIndex()) {
+                val lines = ArrayList<List<Point>>()
+                var i = 0
+                while (i < c.size && i < pts.size - 1) {
+                    if (c[i] == lv.first) {
+                        var j = i
+                        while (j + 1 < c.size && j + 1 < pts.size - 1 && c[j + 1] == lv.first) j++
+                        lines.add(pts.subList(i, j + 2))
+                        i = j + 1
+                    } else i++
+                }
+                if (lines.isEmpty()) continue
+                style.addSource(geoJsonSource("$CONG_SRC$k") { geometry(MultiLineString.fromLngLats(lines)) })
+                put(style, lineLayer("$CONG_LAYER$k", "$CONG_SRC$k") {
+                    lineColor(lv.second); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+                })
+            }
         } catch (e: Throwable) {
             NovaLog.error("NAV", "Could not draw the route", e)
         }
     }
 
     private fun removeRouteLayers(style: Style) {
+        for (k in 0..2) {
+            try { style.removeStyleLayer("$CONG_LAYER$k") } catch (_: Throwable) {}
+            try { style.removeStyleSource("$CONG_SRC$k") } catch (_: Throwable) {}
+        }
         for (id in listOf(ROUTE_LAYER, CASING_LAYER)) try { style.removeStyleLayer(id) } catch (_: Throwable) {}
         try { style.removeStyleSource(ROUTE_SRC) } catch (_: Throwable) {}
     }
@@ -380,6 +582,8 @@ class NavSession(
         val style = mv.mapboxMap.style ?: return
         removeRouteLayers(style)
         try { style.removeStyleLayer(POS_LAYER) } catch (_: Throwable) {}
+        try { style.removeStyleLayer(CAM_LAYER) } catch (_: Throwable) {}
+        try { style.removeStyleSource(CAM_SRC) } catch (_: Throwable) {}
         try { style.removeStyleSource(POS_SRC) } catch (_: Throwable) {}
     }
 
@@ -389,5 +593,9 @@ class NavSession(
         private const val CASING_LAYER = "nav-casing"
         private const val POS_SRC = "nav-pos-src"
         private const val POS_LAYER = "nav-pos"
+        private const val CAM_SRC = "nav-cam-src"
+        private const val CAM_LAYER = "nav-cam"
+        private const val CONG_SRC = "nav-cong-src-"
+        private const val CONG_LAYER = "nav-cong-"
     }
 }

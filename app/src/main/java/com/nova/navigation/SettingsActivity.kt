@@ -27,6 +27,7 @@ import kotlin.concurrent.thread
 /**
  * Settings, numbered and sorted like Nova Glucose, with a search box. Numbers never move or get reused.
  *  1 Help & tutorials          5 Claude connector        9 Navigation
+ *                                                       10 Alerts & traffic
  *  2 Map provider & keys       6 Updates
  *  3 Units & language          7 Issues & history
  *  4 Location & GPS            8 About
@@ -182,6 +183,33 @@ class SettingsActivity : AppCompatActivity() {
             s.addView(sub("9.3", "Screen"))
             s.addView(check("Keep the screen on while navigating", Prefs.keepScreen(this)) { Prefs.setKeepScreen(this, it) })
             s.addView(note("Navigation works while the app is open on screen. Use a car holder and charger."))
+        })
+
+        // 10 · Alerts & traffic
+        col.addView(section("10", "Alerts & traffic", "speed limit sign over-speed alert tolerance camera radar traffic faster route") { s ->
+            fun check(label: String, get: Boolean, set: (Boolean) -> Unit) = android.widget.CheckBox(this).apply {
+                text = label
+                isChecked = get
+                setOnCheckedChangeListener { _, v -> set(v) }
+            }
+            s.addView(sub("10.1", "Speed limit"))
+            s.addView(check("Show the speed limit sign", Prefs.speedSign(this)) { Prefs.setSpeedSign(this, it) })
+            s.addView(sub("10.2", "Over-speed alert"))
+            s.addView(check("Warn me when I go over the limit", Prefs.overspeed(this)) { Prefs.setOverspeed(this, it) })
+            val tb = btn("") {}
+            tb.text = "Allowed over the limit: +${Prefs.tolerance(this)} km/h (tap to change)"
+            tb.setOnClickListener {
+                val next = when (Prefs.tolerance(this)) { 0 -> 5; 5 -> 10; else -> 0 }
+                Prefs.setTolerance(this, next)
+                tb.text = "Allowed over the limit: +$next km/h (tap to change)"
+            }
+            s.addView(tb)
+            s.addView(sub("10.3", "Speed cameras"))
+            s.addView(check("Warn me about speed cameras ahead", Prefs.cameras(this)) { Prefs.setCameras(this, it) })
+            s.addView(note("Cameras come from OpenStreetMap. Some are missing and some are not on your side of the road. Never rely on this alone."))
+            s.addView(sub("10.4", "Live traffic"))
+            s.addView(check("Suggest a faster route when traffic changes", Prefs.fasterRoute(this)) { Prefs.setFasterRoute(this, it) })
+            s.addView(note("Traffic colours on the route: amber = slow, red = heavy, dark red = stopped. Speed limits come from Mapbox and are missing on some roads."))
         })
 
         col.addView(btn("Save") {

@@ -38,12 +38,19 @@ object Routing {
         val isRoundabout get() = type == "roundabout" || type == "rotary"
     }
 
+    class Incident(val type: String, val description: String, val startIdx: Int)
+
     class RouteInfo(
         val points: List<Point>,
         val distanceM: Double,
         val durationS: Double,
         val typicalS: Double?,
-        val steps: List<Step>
+        val steps: List<Step>,
+        /** Speed limit per route segment in km/h; -1 when unknown. */
+        val maxSpeed: DoubleArray = DoubleArray(0),
+        /** Traffic per route segment: low, moderate, heavy, severe or unknown. */
+        val congestion: List<String> = emptyList(),
+        val incidents: List<Incident> = emptyList()
     )
 
     class Failure(val message: String)
@@ -80,7 +87,7 @@ object Routing {
         val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
         val url = "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords" +
             "?alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
-            "&voice_instructions=true&voice_units=metric&roundabout_exits=true&language=$lang&access_token=$token"
+            "&voice_instructions=true&voice_units=metric&roundabout_exits=true&annotations=maxspeed,congestion&language=$lang&access_token=$token"
         val r = Net.getJson("ROUTE", url)
         if (r.json == null) {
             return null to Failure(if (r.code == -1) "No internet connection. Try again." else "Routing is not available now (HTTP ${r.code}).")
@@ -103,7 +110,8 @@ object Routing {
                     pts.add(Point.fromLngLat(c.getDouble(0), c.getDouble(1)))
                 }
                 val typical = if (o.has("duration_typical")) o.optDouble("duration_typical") else null
-                out.add(RouteInfo(pts, o.optDouble("distance"), o.optDouble("duration"), typical, parseSteps(o)))
+                val (ms, cg, inc) = parseAnno(o)
+                out.add(RouteInfo(pts, o.optDouble("distance"), o.optDouble("duration"), typical, parseSteps(o), ms, cg, inc))
             } catch (e: Throwable) {
                 NovaLog.error("ROUTE", "Could not read route $i", e)
             }
@@ -183,6 +191,34 @@ object Routing {
             }
         }
         return out
+    }
+
+    private fun parseAnno(route: JSONObject): Triple<DoubleArray, List<String>, List<Incident>> {
+        var ms = DoubleArray(0)
+        val cg = ArrayList<String>()
+        val inc = ArrayList<Incident>()
+        try {
+            val leg = route.optJSONArray("legs")?.optJSONObject(0)
+            val an = leg?.optJSONObject("annotation")
+            an?.optJSONArray("maxspeed")?.let { a ->
+                ms = DoubleArray(a.length()) { i ->
+                    val o = a.optJSONObject(i)
+                    if (o == null || o.optBoolean("unknown") || o.optBoolean("none") || !o.has("speed")) -1.0
+                    else if (o.optString("unit") == "mph") o.optDouble("speed") * 1.609344
+                    else o.optDouble("speed")
+                }
+            }
+            an?.optJSONArray("congestion")?.let { a -> for (i in 0 until a.length()) cg.add(a.optString(i)) }
+            leg?.optJSONArray("incidents")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    inc.add(Incident(o.optString("type"), o.optString("description"), o.optInt("geometry_index_start", -1)))
+                }
+            }
+        } catch (e: Throwable) {
+            NovaLog.error("ROUTE", "Could not read speed limits or traffic", e)
+        }
+        return Triple(ms, cg, inc)
     }
 
     private fun ints(a: JSONArray?): List<Int> {

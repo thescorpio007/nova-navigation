@@ -85,6 +85,23 @@ class NavEngine(val route: Routing.RouteInfo) {
         return max(0.0, stepEnd[stepIndex()] - along)
     }
 
+    /** Speed limit of the road you are on in km/h, or -1 when unknown. */
+    fun speedLimitKmh(): Double {
+        val m = route.maxSpeed
+        return if (lastSeg in m.indices) m[lastSeg] else -1.0
+    }
+
+    /** Distance along the route of a point that lies on it (within maxOffM), or null. */
+    fun alongOf(p: Point, maxOffM: Double = 25.0): Double? {
+        var best = Double.MAX_VALUE
+        var res = 0.0
+        for (i in 0 until n - 1) {
+            val (d, t) = project(p.longitude(), p.latitude(), route.points[i], route.points[i + 1])
+            if (d < best) { best = d; res = cum[i] + t * (cum[i + 1] - cum[i]) }
+        }
+        return if (best <= maxOffM) res else null
+    }
+
     fun remainingRoute(): Double = max(0.0, totalM - along)
 
     fun remainingSeconds(): Double = if (totalM > 0) route.durationS * remainingRoute() / totalM else 0.0

@@ -51,6 +51,17 @@ object Prefs {
     fun keepScreen(c: Context) = sp(c).getBoolean("keep_screen", true)
     fun setKeepScreen(c: Context, v: Boolean) = sp(c).edit().putBoolean("keep_screen", v).apply()
 
+    fun speedSign(c: Context) = sp(c).getBoolean("speed_sign", true)
+    fun setSpeedSign(c: Context, v: Boolean) = sp(c).edit().putBoolean("speed_sign", v).apply()
+    fun overspeed(c: Context) = sp(c).getBoolean("overspeed", true)
+    fun setOverspeed(c: Context, v: Boolean) = sp(c).edit().putBoolean("overspeed", v).apply()
+    fun tolerance(c: Context) = sp(c).getInt("tolerance", 5)
+    fun setTolerance(c: Context, v: Int) = sp(c).edit().putInt("tolerance", v).apply()
+    fun cameras(c: Context) = sp(c).getBoolean("cameras", true)
+    fun setCameras(c: Context, v: Boolean) = sp(c).edit().putBoolean("cameras", v).apply()
+    fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
+    fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()
+
     fun lastUpdateCheck(c: Context): Long = sp(c).getLong("update_check", 0L)
     fun setLastUpdateCheck(c: Context, t: Long) = sp(c).edit().putLong("update_check", t).apply()
     fun lastUpdateCheckText(c: Context): String {

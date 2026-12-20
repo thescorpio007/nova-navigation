@@ -73,6 +73,9 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             "reroute" -> when (lang) { "ar" -> "إعادة حساب المسار"; "fr" -> "Recalcul de l'itinéraire"; else -> "Recalculating the route" }
             "rerouted" -> when (lang) { "ar" -> "تم تحديث المسار"; "fr" -> "Itinéraire mis à jour"; else -> "Route updated" }
             "arrive" -> when (lang) { "ar" -> "لقد وصلت إلى وجهتك"; "fr" -> "Vous êtes arrivé"; else -> "You have arrived" }
+            "overspeed" -> when (lang) { "ar" -> "تجاوز السرعة المحددة"; "fr" -> "Vitesse limite dépassée"; else -> "Speed limit exceeded" }
+            "camera" -> when (lang) { "ar" -> "كاميرا سرعة أمامك"; "fr" -> "Radar de vitesse devant"; else -> "Speed camera ahead" }
+            "faster" -> when (lang) { "ar" -> "يوجد طريق أسرع"; "fr" -> "Un itinéraire plus rapide est disponible"; else -> "A faster route is available" }
             "test" -> when (lang) { "ar" -> "هذا اختبار للصوت"; "fr" -> "Ceci est un test de la voix"; else -> "This is a voice test" }
             else -> ""
         }
