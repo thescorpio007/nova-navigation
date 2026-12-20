@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Waze-style screens, day and night)" \
-            --notes "Waze-style main screen, menu and Settings pages with day, night and auto colours, voice search, avoid-roads options, vehicle picker, plus TomTom, Google and OpenStreetMap providers with fallback, traffic colours, speed limit sign, over-speed and camera alerts, turn-by-turn voice, rerouting, lanes, roundabout view. Includes search, routes, GPS status, connector, updates, issue log. Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Waze-style overview and driving screens, Simulation)" \
+            --notes "Route overview (alternatives, Avoid, car or motorcycle, Go now, Leave later), Waze-style driving screen with next turns and reports ahead, North/heading toggle, compass voice, metric scale bar, Simulation drive at the posted speed limit. Also: Waze-style main screen, menu and Settings pages with day, night and auto colours, voice search, avoid-roads options, vehicle picker, plus TomTom, Google and OpenStreetMap providers with fallback, traffic colours, speed limit sign, over-speed and camera alerts, turn-by-turn voice, rerouting, lanes, roundabout view. Includes search, routes, GPS status, connector, updates, issue log. Android phone."

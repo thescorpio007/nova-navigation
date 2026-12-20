@@ -77,7 +77,28 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             "camera" -> when (lang) { "ar" -> "كاميرا سرعة أمامك"; "fr" -> "Radar de vitesse devant"; else -> "Speed camera ahead" }
             "faster" -> when (lang) { "ar" -> "يوجد طريق أسرع"; "fr" -> "Un itinéraire plus rapide est disponible"; else -> "A faster route is available" }
             "test" -> when (lang) { "ar" -> "هذا اختبار للصوت"; "fr" -> "Ceci est un test de la voix"; else -> "This is a voice test" }
+            "nogps" -> when (lang) { "ar" -> "لا يوجد GPS - يتم عرض موقعك التقريبي"; "fr" -> "Pas de GPS - position approximative affichée"; else -> "No GPS - showing your approximate location" }
+            "proceed" -> when (lang) { "ar" -> "توجه إلى المسار المحدد"; "fr" -> "Rejoignez l'itinéraire en surbrillance"; else -> "Proceed to highlighted route" }
             else -> ""
+        }
+
+        private val dirs = listOf("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
+
+        /** Compass word for a bearing in degrees, in the chosen language. */
+        fun compass(lang: String, deg: Double): String {
+            val i = (((deg % 360 + 360) % 360 + 22.5) / 45.0).toInt() % 8
+            return when (lang) {
+                "ar" -> listOf("الشمال", "الشمال الشرقي", "الشرق", "الجنوب الشرقي", "الجنوب", "الجنوب الغربي", "الغرب", "الشمال الغربي")[i]
+                "fr" -> listOf("le nord", "le nord-est", "l'est", "le sud-est", "le sud", "le sud-ouest", "l'ouest", "le nord-ouest")[i]
+                else -> dirs[i]
+            }
+        }
+
+        /** " heading north" added to a spoken instruction when the map is North-up. */
+        fun heading(lang: String, deg: Double): String = when (lang) {
+            "ar" -> "، باتجاه ${compass(lang, deg)}"
+            "fr" -> ", cap vers ${compass(lang, deg)}"
+            else -> ", heading ${compass(lang, deg)}"
         }
     }
 }

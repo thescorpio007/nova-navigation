@@ -55,7 +55,8 @@ class SettingsActivity : AppCompatActivity() {
         Group("8", "gps", "Location & GPS", "📡", "#26A69A", "location gps satellite accuracy permission"),
         Group("9", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
         Group("10", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
-        Group("11", "about", "About", "ℹ", "#1CA3DC", "about build version update")
+        Group("11", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
+        Group("12", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,7 +158,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         block(null, listOf("general", "map", "voice"))
         block("Driving preferences", listOf("navigation", "vehicle", "alerts", "providers"))
-        block("Nova", listOf("gps", "connector", "issues", "about"))
+        block("Nova", listOf("gps", "connector", "issues", "simulation", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -213,8 +214,15 @@ class SettingsActivity : AppCompatActivity() {
                         recreate()
                     }
                 }
-                addCard(listOf(row))
-                addNote("Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
+                val dirRow = Ui.row(ctx, p, "🧭", "#34A853", "2.2", "Map direction", if (Prefs.northUp(ctx)) "North up" else "Heading up (follows your drive)")
+                dirRow.setOnClickListener {
+                    choose("Map direction", listOf("Heading up (follows your drive)", "North up"), if (Prefs.northUp(ctx)) 1 else 0) { i ->
+                        Prefs.setNorthUp(ctx, i == 1)
+                        Ui.setSub(dirRow, if (i == 1) "North up" else "Heading up (follows your drive)")
+                    }
+                }
+                addCard(listOf(row, dirRow))
+                addNote("The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
             }
             "voice" -> {
                 val test = Ui.row(ctx, p, "🔊", "#1E9BFF", "3.2", "Test the voice", "Plays a short sentence in your language") {
@@ -229,9 +237,10 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 addCard(listOf(
                     Ui.switchRow(ctx, p, "🗣", "#1E9BFF", "3.1", "Speak the directions", Prefs.voiceOn(ctx)) { Prefs.setVoiceOn(ctx, it) },
-                    test
+                    test,
+                    Ui.switchRow(ctx, p, "🧭", "#34A853", "3.4", "Say the compass direction", Prefs.compassVoice(ctx)) { Prefs.setCompassVoice(ctx, it) }
                 ))
-                addNote("3.3  The spoken language is the language in 1.1.")
+                addNote("3.3  The spoken language is the language in 1.1. 3.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.")
             }
             "navigation" -> {
                 val unpaved = Ui.row(ctx, p, "🛞", "#C0651E", "4.4", "Unpaved roads", if (Prefs.allowUnpaved(ctx)) "Allow" else "Don't allow")
@@ -257,6 +266,21 @@ class SettingsActivity : AppCompatActivity() {
                     Ui.row(ctx, p, "🚗", "#1EA7E8", "4.8", "Vehicle details", "Open page 5") { open("vehicle") }
                 ))
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
+            }
+            "simulation" -> {
+                val speeds = listOf(1, 2, 5, 10)
+                val row = Ui.row(ctx, p, "⏩", "#FF8A00", "12.1", "Start speed", "×${Prefs.simSpeed(ctx)}")
+                row.setOnClickListener {
+                    choose("Start speed", speeds.map { "×$it" }, speeds.indexOf(Prefs.simSpeed(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setSimSpeed(ctx, speeds[i])
+                        Ui.setSub(row, "×${speeds[i]}")
+                    }
+                }
+                addCard(listOf(
+                    Ui.row(ctx, p, "🎬", "#FF8A00", "12.2", "How to use", "Menu › Simulation: pick the start and the end, then Simulate"),
+                    row
+                ))
+                addNote("The car drives the chosen route at the posted speed limit, with the same screens, voice, cameras, roundabout view and traffic colours as a real drive. Where no limit is known it uses the road's average speed. The voice is silent at ×5 and ×10. Simulated drives are marked in Issues & history.")
             }
             "vehicle" -> buildVehicle()
             "alerts" -> {

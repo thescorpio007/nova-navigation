@@ -42,6 +42,8 @@ import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.OnIndicatorPositionChangedListener
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
+import com.mapbox.maps.plugin.compass.compass
+import com.mapbox.maps.plugin.scalebar.scalebar
 import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.ln
@@ -53,20 +55,26 @@ import kotlin.math.tan
 class MainActivity : AppCompatActivity() {
 
     private lateinit var root: FrameLayout
-    private var mapView: MapView? = null
+    internal var mapView: MapView? = null
     private var follow = true
-    private var lastPoint: Point? = null
+    internal var lastPoint: Point? = null
     private var styleReady = false
 
-    private var routes: List<Routing.RouteInfo> = emptyList()
-    private var selected = 0
-    private var destination: Routing.Place? = null
+    internal var routes: List<Routing.RouteInfo> = emptyList()
+    internal var selected = 0
+    internal var destination: Routing.Place? = null
+    internal var fromPlace: Routing.Place? = null
+    internal var simMode = false
+    internal var departAt: String? = null
+    internal var overviewMessage: String? = null
+    internal var overviewLoading = false
+    private lateinit var overview: Overview
+    private var menuBtn: View? = null
     private var drawnLayerIds = ArrayList<String>()
     private var drawnSourceIds = ArrayList<String>()
 
     private lateinit var searchBox: EditText
     private lateinit var resultsBox: LinearLayout
-    private lateinit var panel: LinearLayout
     private lateinit var sheet: LinearLayout
     private lateinit var listScroll: ScrollView
     private var recenterBtn: View? = null
@@ -77,7 +85,7 @@ class MainActivity : AppCompatActivity() {
     private var nav: NavSession? = null
     private val chrome = ArrayList<View>()
     private var lastLocSave = 0L
-    private lateinit var pal: Theme.Pal
+    internal lateinit var pal: Theme.Pal
 
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -121,6 +129,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (nav != null) return      // a trip is running: keep its screen as it is
         Theme.apply(this)
         pal = Theme.pal(this)
         root.setBackgroundColor(pal.bg)
@@ -190,13 +199,29 @@ class MainActivity : AppCompatActivity() {
                 styleReady = true
                 if (routes.isNotEmpty()) drawRoutes()
             }
+            try {
+                mv.scalebar.updateSettings {
+                    enabled = true
+                    isMetricUnits = true
+                    position = Gravity.TOP or Gravity.END
+                    marginTop = dp(48).toFloat()
+                    marginRight = dp(14).toFloat()
+                }
+                mv.compass.updateSettings { enabled = false }
+            } catch (e: Throwable) {
+                NovaLog.warn("MAP", "Could not set the scale bar: ${e.message}")
+            }
             askLocation()
             addSheet()
-            addRoutePanel()
             addFloating()
+            overview = Overview(this).also { it.build(root) }
         }
         addMenuButton()
         addMenu()
+        if (mapView != null && (simMode || routes.isNotEmpty() || destination != null)) {
+            showSheet(false)
+            overview.show()
+        }
     }
 
     private fun message(text: String) {
@@ -224,8 +249,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun addMenuButton() {
         val b = squareButton("☰") { showMenu(true) }
-        root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(16), 0, 0) })
+        root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(40), 0, 0) })
         chrome.add(b)
+        menuBtn = b
     }
 
     /** Recentre button and the vehicle chip, just above the bottom sheet. */
@@ -290,6 +316,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { showMenu(false); f() }
             })
         }
+        item("🎬", "Simulation") { enterSimulation() }
         item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
@@ -428,7 +455,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- recent places
 
-    private fun recents(): List<Routing.Place> {
+    internal fun recents(): List<Routing.Place> {
         val out = ArrayList<Routing.Place>()
         try {
             val a = JSONArray(Prefs.recentsJson(this))
@@ -442,7 +469,7 @@ class MainActivity : AppCompatActivity() {
         return out
     }
 
-    private fun addRecent(p: Routing.Place) {
+    internal fun addRecent(p: Routing.Place) {
         try {
             val list = recents().filter { it.name != p.name || it.detail != p.detail }.toMutableList()
             list.add(0, p)
@@ -504,32 +531,105 @@ class MainActivity : AppCompatActivity() {
         resultsBox.removeAllViews()
         searchBox.setText(p.name)
         collapse()
+        simMode = false
+        fromPlace = null
+        departAt = null
         destination = p
-        val from = lastPoint ?: lastKnown()
+        fetchRoutes(false)
+    }
+
+    internal fun menuButtonVisible(on: Boolean) { menuBtn?.visibility = if (on) View.VISIBLE else View.GONE }
+
+    internal fun scaleBarOn(on: Boolean) {
+        try { mapView?.scalebar?.updateSettings { enabled = on } } catch (_: Throwable) {}
+    }
+
+    /** Menu › Simulation: the overview with a free start and end. */
+    private fun enterSimulation() {
+        routes = emptyList()
+        destination = null
+        fromPlace = null
+        departAt = null
+        overviewMessage = null
+        simMode = true
+        follow = false
+        removeRouteLayers()
+        showSheet(false)
+        overview.show()
+    }
+
+    /** Gets the routes between the start (your location unless chosen) and the end, then shows the overview. */
+    internal fun fetchRoutes(startAfter: Boolean) {
+        val to = destination ?: return
+        val from = fromPlace?.point ?: lastPoint ?: lastKnown()
+        showSheet(false)
+        follow = false
         if (from == null) {
-            Toast.makeText(this, "Waiting for your GPS position… try again in a moment.", Toast.LENGTH_LONG).show()
+            routes = emptyList()
+            removeRouteLayers()
+            overviewLoading = false
+            overviewMessage = if (simMode) "Choose a start point (tap the start line)." else "Waiting for your GPS position… try again in a moment."
+            overview.show()
             return
         }
-        showPanelMessage("Finding routes…")
+        routes = emptyList()
+        removeRouteLayers()
+        overviewLoading = true
+        overviewMessage = "Finding routes…"
+        overview.show()
         val lang = Prefs.guideLang(this)
+        val dep = departAt
         thread {
-            val (list, fail) = Providers.routes(this, from, p.point, lang)
+            val (list, fail) = Providers.routes(this, from, to.point, lang, dep)
             runOnUiThread {
                 Providers.takeNote()?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
-                if (isFinishing) return@runOnUiThread
+                if (isFinishing || destination !== to) return@runOnUiThread
+                overviewLoading = false
                 if (fail != null || list.isNullOrEmpty()) {
-                    showPanelMessage(fail?.message ?: "No route found.", closable = true)
+                    overviewMessage = fail?.message ?: "No route found."
+                    overview.refresh()
                     return@runOnUiThread
                 }
+                overviewMessage = null
                 routes = list
                 selected = 0
-                follow = false
                 NovaLog.info("ROUTE", "${list.size} route(s) found")
                 drawRoutes()
                 fitToRoutes()
-                renderPanel()
+                overview.show()
+                if (startAfter) startNavigation()
             }
         }
+    }
+
+    internal fun selectRoute(i: Int) {
+        selected = i
+        drawRoutes()
+        overview.refresh()
+    }
+
+    internal fun afterEndsChanged() {
+        if (destination != null) fetchRoutes(false) else { routes = emptyList(); removeRouteLayers(); overview.refresh() }
+    }
+
+    internal fun swapEnds() {
+        val oldTo = destination ?: return
+        val mine = lastPoint ?: lastKnown()
+        val oldFrom = fromPlace ?: mine?.let { Routing.Place("Your location", "", it) }
+        if (oldFrom == null) { Toast.makeText(this, "Waiting for your GPS position…", Toast.LENGTH_SHORT).show(); return }
+        fromPlace = oldTo
+        destination = oldFrom
+        afterEndsChanged()
+    }
+
+    internal fun goNow() {
+        if (routes.isEmpty()) return
+        if (!simMode && fromPlace != null) {
+            Toast.makeText(this, "Navigation starts from your location. To drive between two other places, use Simulation.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!simMode && departAt != null) { departAt = null; fetchRoutes(true); return }
+        startNavigation()
     }
 
     @android.annotation.SuppressLint("MissingPermission")
@@ -543,104 +643,31 @@ class MainActivity : AppCompatActivity() {
         return l?.let { Point.fromLngLat(it.longitude, it.latitude) }
     }
 
-    // ---------------------------------------------------------------- route panel
-
-    private fun addRoutePanel() {
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.topRound(pal.card, dp(24).toFloat())
-            setPadding(dp(20), dp(16), dp(20), dp(16))
-            elevation = dp(8).toFloat()
-            visibility = View.GONE
-        }
-        root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        chrome.add(panel)
-    }
-
-    private fun showPanelMessage(t: String, closable: Boolean = false) {
-        panel.removeAllViews()
-        panel.visibility = View.VISIBLE
-        showSheet(false)
-        panel.addView(note(t))
-        if (closable) panel.addView(TextView(this).apply {
-            text = "✕ Close"
-            textSize = 16f
-            setTextColor(pal.accent)
-            setPadding(dp(8), dp(12), dp(8), dp(12))
-            setOnClickListener { clearRoute() }
-        })
-    }
-
-    private fun renderPanel() {
-        panel.removeAllViews()
-        panel.visibility = View.VISIBLE
-        showSheet(false)
-        val sel = routes[selected]
-        panel.addView(TextView(this).apply {
-            text = "${Units.duration(sel.durationS)}  ·  ${Units.distance(sel.distanceM)}"
-            textSize = 26f
-            setTextColor(pal.text)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        val d = destination
-        if (d != null) panel.addView(note("to ${d.name}"))
-
-        val scroll = HorizontalScrollView(this)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        routes.forEachIndexed { i, r ->
-            row.addView(TextView(this).apply {
-                text = "${i + 1} · ${Units.duration(r.durationS)}\n${Units.distance(r.distanceM)}"
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(8), dp(16), dp(8))
-                val on = i == selected
-                setTextColor(if (on) Color.BLACK else pal.text)
-                background = Ui.round(if (on) pal.accent else pal.chip, dp(14).toFloat())
-                setOnClickListener { selected = i; drawRoutes(); renderPanel() }
-            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, dp(6), dp(10), dp(6)) })
-        }
-        scroll.addView(row)
-        panel.addView(scroll)
-
-        panel.addView(note("Blue = the route you chose. Grey = other routes: tap one above to switch."))
-        panel.addView(TextView(this).apply {
-            text = "▶ Start navigation"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(Color.BLACK)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = Ui.round(pal.accent, dp(28).toFloat())
-            setPadding(dp(24), dp(16), dp(24), dp(16))
-            setOnClickListener { startNavigation() }
-        })
-        panel.addView(TextView(this).apply {
-            text = "✕ Clear route"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#E5484D"))
-            setPadding(dp(8), dp(16), dp(8), dp(4))
-            setOnClickListener { clearRoute() }
-        })
-    }
+    // ---------------------------------------------------------------- start navigation
 
     private fun startNavigation() {
         val mv = mapView ?: return
         val d = destination ?: return
         val r = routes.getOrNull(selected) ?: return
         if (nav != null) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (!simMode && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Allow Location first.", Toast.LENGTH_LONG).show()
             return
         }
         try {
+            overview.hide()
             chrome.forEach { it.visibility = View.GONE }
             removeRouteLayers()
-            nav = NavSession(this, root, mv, r, d.point, Prefs.guideLang(this), Prefs.mapboxToken(this)) {
+            nav = NavSession(this, root, mv, r, d.point, Prefs.guideLang(this), Prefs.mapboxToken(this), simMode) {
                 nav = null
                 chrome.forEach { it.visibility = View.VISIBLE }
-                panel.visibility = View.GONE
+                overview.hide()
                 routes = emptyList()
                 destination = null
+                fromPlace = null
+                simMode = false
+                departAt = null
+                overviewMessage = null
                 searchBox.setText("")
                 follow = true
                 expanded = false
@@ -652,6 +679,7 @@ class MainActivity : AppCompatActivity() {
             NovaLog.error("NAV", "Could not start navigation", e)
             nav = null
             chrome.forEach { it.visibility = View.VISIBLE }
+            overview.show()
             Toast.makeText(this, "Navigation could not start. See Issues & history.", Toast.LENGTH_LONG).show()
         }
     }
@@ -661,6 +689,8 @@ class MainActivity : AppCompatActivity() {
         val n = nav
         if (menuLayer?.visibility == View.VISIBLE) {
             showMenu(false)
+        } else if (::overview.isInitialized && overview.pickerOpen) {
+            overview.closePicker()
         } else if (n != null) {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("End navigation?")
@@ -669,7 +699,7 @@ class MainActivity : AppCompatActivity() {
                 .show()
         } else if (expanded) {
             collapse()
-        } else if (routes.isNotEmpty() || destination != null) {
+        } else if (routes.isNotEmpty() || destination != null || simMode) {
             clearRoute()
         } else {
             @Suppress("DEPRECATION")
@@ -682,14 +712,20 @@ class MainActivity : AppCompatActivity() {
         nav?.end(false)
     }
 
-    private fun clearRoute() {
+    internal fun clearRoute() {
         routes = emptyList()
         destination = null
+        fromPlace = null
+        simMode = false
+        departAt = null
+        overviewMessage = null
+        overviewLoading = false
         searchBox.setText("")
-        panel.visibility = View.GONE
+        if (::overview.isInitialized) overview.hide()
         removeRouteLayers()
         showSheet(true)
         follow = true
+        mapView?.let { MapFit.reset(it) }
         lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
     }
 
@@ -711,11 +747,11 @@ class MainActivity : AppCompatActivity() {
             removeRouteLayers()
             routes.forEachIndexed { i, r ->
                 if (i == selected) return@forEachIndexed
-                addLine(style, "alt-$i", r, "#9E9E9E", 7.0, null)
+                addLine(style, "alt-$i", r, "#9AA0A6", 8.0, null)
             }
             val r = routes[selected]
             addLine(style, "sel-casing", r, "#FFFFFF", 12.0, null)
-            addLine(style, "sel", r, "#0A84FF", 8.0, null)
+            addLine(style, "sel", r, String.format("#%06X", 0xFFFFFF and pal.accent), 9.0, null)
         } catch (e: Throwable) {
             NovaLog.error("MAP", "Could not draw the routes", e)
         }
@@ -733,28 +769,10 @@ class MainActivity : AppCompatActivity() {
         drawnLayerIds.add("lay-$id")
     }
 
-    private fun mercY(lat: Double): Double = ln(tan(PI / 4 + Math.toRadians(lat) / 2))
-
-    /** Centre and zoom so every route fits above the bottom panel. */
+    /** Centre and zoom so every route fits between the top card and the bottom card. */
     private fun fitToRoutes() {
         val mv = mapView ?: return
-        val pts = routes.flatMap { it.points }
-        if (pts.isEmpty()) return
-        var minLon = 180.0; var maxLon = -180.0; var minLat = 90.0; var maxLat = -90.0
-        for (p in pts) {
-            minLon = min(minLon, p.longitude()); maxLon = max(maxLon, p.longitude())
-            minLat = min(minLat, p.latitude()); maxLat = max(maxLat, p.latitude())
-        }
-        val w = max(mv.width - 160, 200).toDouble()
-        val h = max(mv.height - 800, 200).toDouble()
-        val lonSpan = max(Math.toRadians(maxLon - minLon), 1e-6)
-        val latSpan = max(mercY(maxLat) - mercY(minLat), 1e-6)
-        val zLon = ln(w / 512.0 * 2 * PI / lonSpan) / ln(2.0)
-        val zLat = ln(h / 512.0 * 2 * PI / latSpan) / ln(2.0)
-        val zoom = min(min(zLon, zLat), 17.0).coerceAtLeast(3.0)
-        val center = Point.fromLngLat((minLon + maxLon) / 2, (minLat + maxLat) / 2)
-        // shift the centre a little down so the routes sit above the bottom panel
-        mv.mapboxMap.setCamera(CameraOptions.Builder().center(center).zoom(zoom).build())
+        MapFit.fit(mv, routes.flatMap { it.points }, dp(200), dp(380))
     }
 
     // ---------------------------------------------------------------- location

@@ -33,7 +33,10 @@ object Routing {
         val drivingSide: String,
         val voice: List<Voice>,
         val banners: List<Banner>,
-        val intersections: List<Intersection>
+        val intersections: List<Intersection>,
+        val ref: String = "",
+        val toll: Boolean = false,
+        val duration: Double = 0.0
     ) {
         val isRoundabout get() = type == "roundabout" || type == "rotary"
     }
@@ -51,7 +54,24 @@ object Routing {
         /** Traffic per route segment: low, moderate, heavy, severe or unknown. */
         val congestion: List<String> = emptyList(),
         val incidents: List<Incident> = emptyList()
-    )
+    ) {
+        val hasToll: Boolean get() = steps.any { it.toll }
+
+        /** Main roads of the route, longest first: "E10 - Sh Zayed Bin Sultan St; E11 - Sh Zayed Rd". */
+        val via: String
+            get() {
+                val named = steps.filter { it.name.isNotEmpty() || it.ref.isNotEmpty() }
+                    .groupBy { "${it.ref}|${it.name}" }
+                    .map { (_, v) -> v.first() to v.sumOf { it.distance } }
+                    .sortedByDescending { it.second }
+                    .take(2)
+                    .map { it.first }
+                return named.joinToString("; ") { st ->
+                    if (st.ref.isNotEmpty() && st.name.isNotEmpty() && st.ref != st.name) "${st.ref} - ${st.name}"
+                    else st.ref.ifEmpty { st.name }
+                }
+            }
+    }
 
     class Failure(val message: String)
 
@@ -83,7 +103,7 @@ object Routing {
         return out to null
     }
 
-    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<RouteInfo>?, Failure?> {
+    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, departAt: String? = null): Pair<List<RouteInfo>?, Failure?> {
         val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
         val ex = ArrayList<String>()
         if (avoid != null) {
@@ -94,6 +114,7 @@ object Routing {
         }
         val url = "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/$coords?" +
             (if (ex.isEmpty()) "" else "exclude=${ex.joinToString(",")}&") +
+            (if (departAt.isNullOrEmpty()) "" else "depart_at=$departAt&") +
             "alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
             "&voice_instructions=true&voice_units=metric&roundabout_exits=true&annotations=maxspeed,congestion&language=$lang&access_token=$token"
         val r = Net.getJson("ROUTE", url)
@@ -170,9 +191,11 @@ object Routing {
                     }
                 }
                 val inter = ArrayList<Intersection>()
+                var isToll = false
                 s.optJSONArray("intersections")?.let { a ->
                     for (k in 0 until a.length()) {
                         val x = a.getJSONObject(k)
+                        x.optJSONArray("classes")?.let { cl -> for (q in 0 until cl.length()) if (cl.optString(q) == "toll") isToll = true }
                         inter.add(
                             Intersection(
                                 ints(x.optJSONArray("bearings")),
@@ -193,7 +216,8 @@ object Routing {
                         m.optInt("bearing_before", 0),
                         m.optInt("bearing_after", 0),
                         s.optString("driving_side", "right"),
-                        voice, banners, inter
+                        voice, banners, inter,
+                        s.optString("ref"), isToll, s.optDouble("duration", 0.0)
                     )
                 )
             }

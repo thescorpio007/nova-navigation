@@ -23,4 +23,13 @@ object Units {
         val m = totalMin % 60
         return if (h == 0) "$m min" else String.format(Locale.US, "%d h %02d min", h, m)
     }
+
+    /** Waze style: 1:26 h, or 34 min. */
+    fun hm(s: Double): String {
+        val totalMin = Math.round(s / 60.0).toInt()
+        if (totalMin < 1) return "< 1 min"
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return if (h == 0) "$m min" else String.format(Locale.US, "%d:%02d h", h, m)
+    }
 }

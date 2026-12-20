@@ -88,6 +88,12 @@ object Prefs {
     fun setTolerance(c: Context, v: Int) = sp(c).edit().putInt("tolerance", v).apply()
     fun cameras(c: Context) = sp(c).getBoolean("cameras", true)
     fun setCameras(c: Context, v: Boolean) = sp(c).edit().putBoolean("cameras", v).apply()
+    fun northUp(c: Context) = sp(c).getBoolean("north_up", false)
+    fun setNorthUp(c: Context, v: Boolean) = sp(c).edit().putBoolean("north_up", v).apply()
+    fun compassVoice(c: Context) = sp(c).getBoolean("compass_voice", true)
+    fun setCompassVoice(c: Context, v: Boolean) = sp(c).edit().putBoolean("compass_voice", v).apply()
+    fun simSpeed(c: Context) = sp(c).getInt("sim_speed", 1)
+    fun setSimSpeed(c: Context, v: Int) = sp(c).edit().putInt("sim_speed", v).apply()
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
     fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()
 

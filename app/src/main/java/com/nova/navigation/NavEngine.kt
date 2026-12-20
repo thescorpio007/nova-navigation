@@ -102,6 +102,29 @@ class NavEngine(val route: Routing.RouteInfo) {
         return if (best <= maxOffM) res else null
     }
 
+    /** Distance along the route where step i ends (where the next manoeuvre happens). */
+    fun stepEndAlong(i: Int): Double = if (i in stepEnd.indices) stepEnd[i] else totalM
+
+    /** Distance along the route of the route point with this index. */
+    fun alongOfIndex(i: Int): Double = if (i in 0 until n) cum[i] else totalM
+
+    /** The point on the route m metres from its start. */
+    fun pointAt(m: Double): Point {
+        if (n < 2) return route.points.firstOrNull() ?: Point.fromLngLat(0.0, 0.0)
+        val d = m.coerceIn(0.0, totalM)
+        var i = 0
+        while (i < n - 2 && cum[i + 1] < d) i++
+        val segLen = max(cum[i + 1] - cum[i], 0.01)
+        val t = ((d - cum[i]) / segLen).coerceIn(0.0, 1.0)
+        val a = route.points[i]
+        val b = route.points[i + 1]
+        return Point.fromLngLat(a.longitude() + (b.longitude() - a.longitude()) * t, a.latitude() + (b.latitude() - a.latitude()) * t)
+    }
+
+    /** The part of the route still ahead (for the overview). */
+    fun remainingPoints(): List<Point> =
+        if (n < 2) route.points else listOf(currentFix().snapped) + route.points.subList(min(n - 1, lastSeg + 1), n)
+
     fun remainingRoute(): Double = max(0.0, totalM - along)
 
     fun remainingSeconds(): Double = if (totalM > 0) route.durationS * remainingRoute() / totalM else 0.0
