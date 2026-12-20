@@ -1,0 +1,38 @@
+name: Build Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      NOVA_BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build release APK
+        run: gradle --no-daemon assembleRelease
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" \
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (stage 1)" \
+            --notes "Stage 1: map, your GPS position, Settings (Map provider, Mapbox token). Android phone."
