@@ -31,7 +31,7 @@ jobs:
         run: |
           gh release create "buildlog-${NOVA_BUILD_NUMBER}" build.log \
             --title "Failed build ${NOVA_BUILD_NUMBER} - log" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Settings now lists 13 Saved places & trips, 14 Ask AI, 15 Offline maps and 16 Backup & restore (they were missing from the list). Offline maps: 15.4 download a whole country inside its real border (search Oman, UAE, Tunisia, Saudi), choose roads only or streets, size estimate and free-space check before you confirm; 15.5 update or delete countries and route areas; countries older than 30 days offer an update (Later is the default). During navigation live data is always used first; if the offline map along your route changed since your download Nova offers to update a strip around the route (15.6: 2, 5 or 10 km each side). Translations by Claude: please check Arabic and French. Android phone."
+            --notes "Build ${NOVA_BUILD_NUMBER}: the map opens on your last known position, else the position Nova saved, else your last destination, and follows you as soon as a fresh position arrives. The locate button is green with the label GPS while a position from the last 15 seconds is available, and red with the label No GPS when there is none (permission off, location off or no signal); tapping it when red explains why and opens Android settings. Android phone."
       - name: Name the APK
         run: |
           mkdir -p out
@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Settings list fixed, offline maps by country, route-area map update)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Settings now lists 13 Saved places & trips, 14 Ask AI, 15 Offline maps and 16 Backup & restore (they were missing from the list). Offline maps: 15.4 download a whole country inside its real border (search Oman, UAE, Tunisia, Saudi), choose roads only or streets, size estimate and free-space check before you confirm; 15.5 update or delete countries and route areas; countries older than 30 days offer an update (Later is the default). During navigation live data is always used first; if the offline map along your route changed since your download Nova offers to update a strip around the route (15.6: 2, 5 or 10 km each side). Translations by Claude: please check Arabic and French. Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (opens on your position, green or red locate button)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: the map opens on your last known position, else the position Nova saved, else your last destination, and follows you as soon as a fresh position arrives. The locate button is green with the label GPS while a position from the last 15 seconds is available, and red with the label No GPS when there is none (permission off, location off or no signal); tapping it when red explains why and opens Android settings. Android phone."

@@ -90,6 +90,10 @@ class MainActivity : NovaActivity() {
     override fun canRedraw(): Boolean = nav == null
     private val chrome = ArrayList<View>()
     private var lastLocSave = 0L
+    /** When the last position arrived from the phone; the locate button is green only while it is fresh (15 s). */
+    private var lastFixAt = 0L
+    private var gpsLabel: TextView? = null
+    private var gpsGreen: Boolean? = null
     internal lateinit var pal: Theme.Pal
 
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -103,6 +107,8 @@ class MainActivity : NovaActivity() {
 
     private val positionListener = OnIndicatorPositionChangedListener { point: Point ->
         lastPoint = point
+        lastFixAt = android.os.SystemClock.elapsedRealtime()
+        updateLocateButton()
         Ai.Context.where = { lastPoint?.let { "Current position: %.5f, %.5f.".format(java.util.Locale.US, it.latitude(), it.longitude()) } ?: "" }
         val now = System.currentTimeMillis()
         if (now - lastLocSave > 60_000) { lastLocSave = now; Prefs.setLastLoc(this, point.latitude(), point.longitude()) }
@@ -146,6 +152,7 @@ class MainActivity : NovaActivity() {
         super.onResume()
         polling = true
         handler.postDelayed(pollTask, 5_000)
+        handler.postDelayed(gpsTask, 1_000)
         if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 24L * 3600 * 1000) {
             UpdateFlow.run(this, manual = false)
         }
@@ -184,6 +191,7 @@ class MainActivity : NovaActivity() {
         super.onPause()
         polling = false
         handler.removeCallbacks(pollTask)
+        handler.removeCallbacks(gpsTask)
     }
 
     override fun onStop() {
@@ -226,6 +234,7 @@ class MainActivity : NovaActivity() {
             val mv = MapView(this)
             mapView = mv
             root.addView(mv, FrameLayout.LayoutParams(-1, -1))
+            setStartCamera(mv)
             mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
                 NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
             })
@@ -298,12 +307,25 @@ class MainActivity : NovaActivity() {
     /** Recentre button and the vehicle chip, just above the bottom sheet. */
     private fun addFloating() {
         val rc = squareButton("◎") {
-            follow = true
-            lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
+            if (gpsGreen == true) {
+                follow = true
+                lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
+            } else explainNoLocation()
         }
         root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, 0, dp(190)) })
         recenterBtn = rc
         chrome.add(rc)
+        val gl = NTextView(this).apply {
+            textSize = 11f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(1), dp(8), dp(1))
+        }
+        root.addView(gl, FrameLayout.LayoutParams(dp(52), dp(16), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, 0, dp(171)) })
+        gpsLabel = gl
+        chrome.add(gl)
+        updateLocateButton()
 
         val chip = NTextView(this).apply {
             textSize = 16f
@@ -829,6 +851,80 @@ class MainActivity : NovaActivity() {
         }
         if (!simMode && departAt != null) { departAt = null; fetchRoutes(true); return }
         startNavigation()
+    }
+
+    // ---------------------------------------------------------------- start position and locate button
+
+    /** Opens the map where you most likely are: the phone's last fix, else the position Nova saved, else the last destination. */
+    private fun setStartCamera(mv: MapView) {
+        try {
+            val fix = lastKnown()
+            val saved = Prefs.lastLoc(this)
+            val dest = try { Recents.entries(this).maxByOrNull { it.ts } } catch (_: Throwable) { null }
+            val cam = when {
+                fix != null -> CameraOptions.Builder().center(fix).zoom(16.0).build()
+                saved != null -> CameraOptions.Builder().center(Point.fromLngLat(saved.second, saved.first)).zoom(15.0).build()
+                dest != null -> CameraOptions.Builder().center(Point.fromLngLat(dest.lon, dest.lat)).zoom(13.0).build()
+                else -> null
+            }
+            if (cam != null) mv.mapboxMap.setCamera(cam)
+        } catch (e: Throwable) {
+            NovaLog.warn("MAP", "Could not set the start position: ${e.message}")
+        }
+    }
+
+    private fun locationReady(): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
+        return true
+    }
+
+    private fun gpsSwitchedOff(): Boolean = try {
+        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+        !(lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER))
+    } catch (_: Throwable) { false }
+
+    /** Green: a fresh position (within 15 s). Red: permission off, location off, or no position yet. */
+    private fun updateLocateButton() {
+        val b = recenterBtn ?: return
+        val fresh = lastFixAt != 0L && android.os.SystemClock.elapsedRealtime() - lastFixAt < 15_000 && locationReady() && !gpsSwitchedOff()
+        if (gpsGreen == fresh) { gpsLabel?.visibility = b.visibility; return }
+        gpsGreen = fresh
+        val col = if (fresh) Color.parseColor("#2E9E5B") else Color.parseColor("#D9453D")
+        b.background = Ui.round(col, dp(14).toFloat())
+        (b as? TextView)?.setTextColor(Color.WHITE)
+        gpsLabel?.apply {
+            text = if (fresh) "GPS" else "No GPS"
+            background = Ui.round(col, dp(8).toFloat())
+            visibility = b.visibility
+        }
+    }
+
+    private fun explainNoLocation() {
+        val ctx = this
+        when {
+            !locationReady() -> TBuilder(ctx).setTitle("No location")
+                .setMessage("Location permission is off. Allow it for Nova Navigation in Android settings.")
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Open Android settings") { _, _ ->
+                    try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) } catch (_: Throwable) {}
+                }.show()
+            gpsSwitchedOff() -> TBuilder(ctx).setTitle("No location")
+                .setMessage("Location is switched off on this phone. Switch it on in Android settings.")
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Open Android settings") { _, _ ->
+                    try { startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: Throwable) {}
+                }.show()
+            else -> T.toast(ctx, "Searching for a GPS signal… Go outside or near a window.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val gpsTask = object : Runnable {
+        override fun run() {
+            if (!polling) return
+            updateLocateButton()
+            handler.postDelayed(this, 1_000)
+        }
     }
 
     @android.annotation.SuppressLint("MissingPermission")
