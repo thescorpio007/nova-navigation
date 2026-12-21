@@ -7,6 +7,8 @@ import com.mapbox.geojson.Point
  * so some cameras will be missing. Never throws: on any problem it returns what it has and logs.
  */
 object Cameras {
+    private var mirror = 0
+    private fun Uri(u: String) = u.substringAfter("//").substringBefore("/")
     fun fetch(route: List<Point>): List<Point> {
         val out = ArrayList<Point>()
         try {
@@ -24,10 +26,18 @@ object Cameras {
                 val pts = chunk.joinToString(",") { "${it.latitude()},${it.longitude()}" }
                 val q = "[out:json][timeout:20];(node[\"highway\"=\"speed_camera\"](around:25,$pts);" +
                     "node[\"enforcement\"=\"maxspeed\"](around:25,$pts););out;"
-                val r = Net.getJson("CAMERAS", "https://overpass-api.de/api/interpreter?data=" + Net.enc(q))
-                val els = r.json?.optJSONArray("elements")
+                var els: org.json.JSONArray? = null
+                var lastCode = -1
+                for (k in PoiMap.MIRRORS.indices) {
+                    val base = PoiMap.MIRRORS[(mirror + k) % PoiMap.MIRRORS.size]
+                    val r = Net.getJsonOnce("CAMERAS", base + Net.enc(q))
+                    lastCode = r.code
+                    val a = r.json?.optJSONArray("elements")
+                    if (a != null) { els = a; mirror = (mirror + k) % PoiMap.MIRRORS.size; break }
+                    NovaLog.warn("CAMERAS", "Server ${Uri(base)} gave HTTP ${r.code}; trying the next one")
+                }
                 if (els == null) {
-                    NovaLog.warn("CAMERAS", "Camera data not available (HTTP ${r.code})")
+                    NovaLog.warn("CAMERAS", "Camera data not available (HTTP $lastCode)")
                     continue
                 }
                 for (i in 0 until els.length()) {

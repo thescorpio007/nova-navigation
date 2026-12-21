@@ -15,6 +15,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -464,6 +465,13 @@ class MainActivity : NovaActivity() {
             mapCol = col
             satBadge = sb
             sb.attach()
+            chrome.add(sb.view)
+            sb.onHome = {
+                (sb.view.parent as? ViewGroup)?.removeView(sb.view)
+                col.addView(sb.view, 0, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
+                sb.view.scaleX = 1f; sb.view.scaleY = 1f
+            }
+            sb.enableFloat(root)
         } catch (e: Throwable) { NovaLog.warn("MAP", "Button column failed: ${e.message}") }
     }
 

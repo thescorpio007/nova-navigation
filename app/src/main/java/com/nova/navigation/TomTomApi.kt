@@ -31,7 +31,7 @@ object TomTomApi {
         val url = "https://api.tomtom.com/routing/1/calculateRoute/" +
             (listOf(from) + via + listOf(to)).joinToString(":") { "${it.latitude()},${it.longitude()}" } + "/json" +
             "?key=$key&traffic=true&maxAlternatives=${if (via.isEmpty()) 2 else 0}&routeType=fastest&travelMode=car&instructionsType=coded" +
-            "&language=${tl(lang)}&sectionType=traffic&computeTravelTimeFor=all"
+            "&language=${tl(lang)}&sectionType=traffic&sectionType=lanes&computeTravelTimeFor=all"
         var u = url
         if (avoid != null) {
             if (avoid.toll) u += "&avoid=tollRoads"
@@ -87,6 +87,32 @@ object TomTomApi {
             }
         }
 
+        // lanes along the route (sectionType=lanes): left to right, with the direction(s) of each lane and the one to follow
+        val laneSecs = ArrayList<Routing.LaneSec>()
+        o.optJSONArray("sections")?.let { a ->
+            for (i in 0 until a.length()) {
+                try {
+                    val sec = a.getJSONObject(i)
+                    if (!sec.optString("sectionType").equals("LANES", true)) continue
+                    val la = sec.optJSONArray("lanes") ?: continue
+                    val list = ArrayList<Routing.Lane>()
+                    for (k in 0 until la.length()) {
+                        val ln = la.getJSONObject(k)
+                        val ds = ln.optJSONArray("directions")
+                        val dirs = ArrayList<String>()
+                        if (ds != null) for (q in 0 until ds.length()) dirs.add(Lanes.dir(ds.optString(q)))
+                        val follow = ln.optString("follow", "")
+                        list.add(Routing.Lane(dirs.ifEmpty { listOf("straight") }, follow.isNotEmpty(), if (follow.isNotEmpty()) Lanes.dir(follow) else ""))
+                    }
+                    if (list.isEmpty()) continue
+                    val sp = sec.optInt("startPointIndex").coerceIn(0, pts.size - 1)
+                    val ep = sec.optInt("endPointIndex").coerceIn(0, pts.size - 1)
+                    laneSecs.add(Routing.LaneSec(pts[sp], pts[ep], list))
+                } catch (_: Throwable) {}
+            }
+        }
+        NovaLog.info("ROUTE", "TomTom lane sections: ${laneSecs.size}")
+
         // steps from the coded instructions
         class Ins(val offset: Double, val idx: Int, val street: String, val maneuver: String, val exit: Int, val side: String, val ref: String = "")
         val ins = ArrayList<Ins>()
@@ -113,7 +139,7 @@ object TomTomApi {
                     x.side.lowercase(), emptyList(), emptyList(), emptyList(), x.ref))
             }
         }
-        return Routing.RouteInfo(pts, total, sum.optDouble("travelTimeInSeconds"), typical, Instr.fill(steps, lang), DoubleArray(0), cg)
+        return Routing.RouteInfo(pts, total, sum.optDouble("travelTimeInSeconds"), typical, Instr.fill(steps, lang), DoubleArray(0), cg, emptyList(), laneSecs)
     }
 
     private fun mapManeuver(m: String): Pair<String, String> = when {

@@ -12,6 +12,9 @@ object Routing {
 
     class Lane(val directions: List<String>, val active: Boolean, val activeDir: String = "")
 
+    /** Lanes along a stretch of the route (TomTom): from the first point to the last point of the stretch. */
+    class LaneSec(val start: Point, val end: Point, val lanes: List<Lane>)
+
     class Banner(
         val distanceAlong: Double,
         val text: String,
@@ -53,7 +56,9 @@ object Routing {
         val maxSpeed: DoubleArray = DoubleArray(0),
         /** Traffic per route segment: low, moderate, heavy, severe or unknown. */
         val congestion: List<String> = emptyList(),
-        val incidents: List<Incident> = emptyList()
+        val incidents: List<Incident> = emptyList(),
+        /** Lane sections along the route when the provider gives them (TomTom). */
+        val laneSecs: List<LaneSec> = emptyList()
     ) {
         val hasToll: Boolean get() = steps.any { it.toll }
 

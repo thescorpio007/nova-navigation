@@ -67,7 +67,7 @@ object PoiMap {
     private var loaded = false
     private var busy = false
     private var mirror = 0
-    private val MIRRORS = listOf(
+    internal val MIRRORS = listOf(
         "https://overpass-api.de/api/interpreter?data=",
         "https://overpass.private.coffee/api/interpreter?data=",
         "https://overpass.kumi.systems/api/interpreter?data=",

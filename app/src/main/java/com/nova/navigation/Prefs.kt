@@ -302,6 +302,10 @@ object Prefs {
     fun setEarlyWarning(c: Context, v: Boolean) = sp(c).edit().putBoolean("early_warning", v).apply()
     fun tomtomKeyForIncidents(c: Context) = tomtomKey(c)
 
+    /** Where the person dragged the satellite badge: share of the screen width and height ("" = default place). */
+    fun badgePos(c: Context): String = sp(c).getString("badge_pos", "") ?: ""
+    fun setBadgePos(c: Context, v: String) = sp(c).edit().putString("badge_pos", v).apply()
+
     fun smoothMove(c: Context) = sp(c).getBoolean("smooth_move", true)
     fun setSmoothMove(c: Context, v: Boolean) = sp(c).edit().putBoolean("smooth_move", v).apply()
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)

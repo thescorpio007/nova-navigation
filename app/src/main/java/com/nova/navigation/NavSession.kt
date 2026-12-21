@@ -160,6 +160,11 @@ class NavSession(
     private lateinit var bannerText: TextView
     private lateinit var nowOn: TextView
     private lateinit var lanesRow: LinearLayout
+    private lateinit var laneWrap: LinearLayout
+    private lateinit var lanePill: TextView
+    private var laneSecsEng: NavEngine? = null
+    private var laneSecsList: List<Triple<Double, Double, List<Routing.Lane>>> = emptyList()
+    private var laneLogged = ""
     private lateinit var turnsPanel: LinearLayout
     private lateinit var turnsList: LinearLayout
     private lateinit var tabTurns: TextView
@@ -170,6 +175,30 @@ class NavSession(
     private var satBadge: SatBadge? = null
     private var robotBtn: View? = null
     private var searchBtn: View? = null
+
+    private fun badgeDefaultLp() {
+        val b = satBadge ?: return
+        val lp = (b.view.layoutParams as? FrameLayout.LayoutParams) ?: return
+        lp.gravity = Gravity.TOP or Gravity.END
+        lp.width = dp(50); lp.height = dp(62)
+        lp.leftMargin = 0; lp.rightMargin = dp(12)
+        b.view.layoutParams = lp
+    }
+
+    /** Default place of the badge: just under the banner and the lane row; skipped while the person has moved it. */
+    private fun placeBadge() {
+        val b = satBadge ?: return
+        if (!::topBox.isInitialized || !::laneWrap.isInitialized) return
+        val bt = topBox.bottom
+        if (bt <= 0) return
+        val laneH = if (laneWrap.visibility == View.VISIBLE) laneWrap.height + dp(6) else 0
+        val want = bt + dp(8) + laneH
+        if (!b.floating) {
+            val lp = b.view.layoutParams as? FrameLayout.LayoutParams ?: return
+            if (lp.topMargin != want) { lp.topMargin = want; b.view.layoutParams = lp }
+        }
+        fitRightButtons(want + dp(62))
+    }
 
     /** The round buttons share the height between the satellite badge and the speed sign: 38 to 50 dp each. */
     private fun fitRightButtons(topLimit: Int) {
@@ -702,7 +731,7 @@ class NavSession(
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)); visibility = View.GONE
             background = Ui.round((pal.card and 0x00FFFFFF) or (0xE0 shl 24), dp(14).toFloat())
         }
-        junctionBox.addView(lanesRow)
+        junctionBox.addView(lanesRow, LinearLayout.LayoutParams(0, -2, 1f))
         junctionView = JunctionView(act).apply { mineColor = pal.accent; otherColor = pal.sub; cellColor = pal.chip }
         junctionBox.addView(junctionView)
         skipPill = NTextView(act).apply {
@@ -748,14 +777,24 @@ class NavSession(
         topBox.addView(turnsPanel)
         paintTabs()
         add(topBox, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        add(junctionBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), 0, 0) })
+        lanePill = TextView(act).apply {
+            textSize = 14f; maxLines = 2; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK); gravity = Gravity.CENTER
+            background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
+            setPadding(dp(12), dp(5), dp(12), dp(5)); visibility = View.GONE
+        }
+        laneWrap = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        laneWrap.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
+        laneWrap.addView(lanePill, LinearLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(4) })
+        add(laneWrap, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), dp(8), 0) })
         topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
             if (bt > 0) {
-                val jl = junctionBox.layoutParams as FrameLayout.LayoutParams
+                val jl = laneWrap.layoutParams as FrameLayout.LayoutParams
                 val want = bt + dp(6)
-                if (jl.topMargin != want) { jl.topMargin = want; junctionBox.layoutParams = jl }
+                if (jl.topMargin != want) { jl.topMargin = want; laneWrap.layoutParams = jl }
+                placeBadge()
             }
         }
+        laneWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeBadge() }
 
         // ---- street name bubbles
         bubbleLayer = FrameLayout(act).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
@@ -811,14 +850,11 @@ class NavSession(
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         rightColView = rightCol
         satBadge = SatBadge(act, pal).also { b ->
-            // under the banner, at the right edge, so it never covers the street name
+            // default place: under the banner and the lane row, at the right edge; the person can hold and drag it anywhere
             val lp = FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(190), dp(12), 0) }
             add(b.view, lp)
-            topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, ob ->
-                val want = bt + dp(8)
-                if (lp.topMargin != want && bt > 0) { lp.topMargin = want; b.view.layoutParams = lp }
-                if (bt > 0) fitRightButtons(want + dp(62))
-            }
+            b.onHome = { b.view.scaleX = 1f; b.view.scaleY = 1f; badgeDefaultLp(); placeBadge() }
+            b.enableFloat(root)
         }
         robotBtn = circleText("🤖", pal.card).apply { setOnClickListener { if (searchBtn?.visibility == View.GONE) TBuilder(act).setItems(T.arr(arrayOf("🤖  Ask AI", "🔍  Search")), { _, i -> if (i == 0) act.startActivity(android.content.Intent(act, AskActivity::class.java)) else openSearch() }).show() else act.startActivity(android.content.Intent(act, AskActivity::class.java)) } }
         rightCol.addView(robotBtn!!,
@@ -1484,7 +1520,7 @@ class NavSession(
         if (show) {
             try {
                 avoid.add(rectOf(topBox, bubbleLayer))
-                if (junctionBox.visibility == View.VISIBLE) avoid.add(rectOf(junctionBox, bubbleLayer).also { it.inset(-dp(8).toFloat(), -dp(8).toFloat()) })
+                if (laneWrap.visibility == View.VISIBLE) avoid.add(rectOf(laneWrap, bubbleLayer).also { it.inset(-dp(8).toFloat(), -dp(8).toFloat()) })
                 avoid.add(rectOf(bottom, bubbleLayer))
                 avoid.add(rectOf(rightColView, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
                 avoid.add(rectOf(markerView, bubbleLayer).also { it.inset(-dp(14).toFloat(), -dp(14).toFloat()) })
@@ -1716,12 +1752,126 @@ class NavSession(
 
     private fun rel(b: Int, heading: Int): Float = (((b - heading) % 360 + 540) % 360 - 180).toFloat()
 
+    /** TomTom lane sections of this route as along-the-route ranges (worked out once per route). */
+    private fun laneSecs(): List<Triple<Double, Double, List<Routing.Lane>>> {
+        val eng = engine
+        if (laneSecsEng === eng) return laneSecsList
+        laneSecsEng = eng
+        val out = ArrayList<Triple<Double, Double, List<Routing.Lane>>>()
+        try {
+            eng.route.laneSecs.forEach { sec ->
+                val a = eng.alongOf(sec.start, 30.0)
+                val b = eng.alongOf(sec.end, 30.0)
+                if (a != null && b != null && b >= a) out.add(Triple(a, b, sec.lanes))
+            }
+        } catch (_: Throwable) {}
+        laneSecsList = out
+        return out
+    }
+
+    /** The best lane information for here: Mapbox, TomTom, OpenStreetMap, then a marked estimate. */
+    private fun laneInfo(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?): Lanes.Info {
+        val nxt = steps.getOrNull(idx + 1)
+        val turnKind = nxt != null && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
+        val soon = turnKind && ov == null && remain < 900.0
+        val bl = banner?.lanes.orEmpty()
+        if (bl.isNotEmpty() && ov != "wrong" && remain <= rowGate()) return Lanes.Info(bl, "Mapbox", false)
+        val turnAlong = engine.stepEndAlong(idx)
+        val at = if (turnKind && remain < 500.0) turnAlong - 25.0 else engine.along + 5.0
+        laneSecs().firstOrNull { at >= it.first && at <= it.second }?.let { sec ->
+            val l = if (ov == null) sec.third else sec.third.map { Routing.Lane(it.directions, false) }
+            return Lanes.Info(l, "TomTom", false)
+        }
+        val q = if (turnKind && remain < 600.0) engine.pointAt(turnAlong - 40.0) else engine.currentFix().snapped
+        val hd = if (turnKind && remain < 600.0) engine.headingBefore(turnAlong) else engine.currentFix().bearing
+        val osm = Lanes.osmAt(q, hd)
+        if (osm?.count != null) {
+            val mod = (banner?.modifier ?: nxt?.modifier ?: "").ifEmpty { "straight" }
+            val fam = Lanes.family(mod)
+            val lanes = osm.turn?.map { d ->
+                val on = soon && nxt?.type != "continue" && d.any { Lanes.family(it) == fam }
+                Routing.Lane(d, on, if (on) mod else "")
+            } ?: List(osm.count) { Routing.Lane(listOf("straight"), false) }
+            return Lanes.Info(lanes, "OpenStreetMap", false)
+        }
+        val n = Lanes.estimateCount(osm?.highway, engine.speedLimitKmh())
+        return Lanes.Info(List(n) { Routing.Lane(listOf("straight"), false) }, "Estimate", true)
+    }
+
+    private fun dashedBox(fill: Int, stroke: Int): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(fill); cornerRadius = dp(8).toFloat(); setStroke(dp(1), stroke, dp(4).toFloat(), dp(3).toFloat())
+        }
+
+    /** The lane row under the banner: always shown, full width, with the advice pill. */
+    private fun renderLanes(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?) {
+        lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE
+        val info = laneInfo(steps, idx, remain, banner, ov)
+        val all = info.lanes
+        if (all.isEmpty()) return
+        var list = all
+        if (all.size > 8) {
+            val f = all.indexOfFirst { it.active }
+            val l = all.indexOfLast { it.active }
+            list = if (f >= 0) all.subList(maxOf(0, f - 1), minOf(all.size, l + 2)) else all.take(8)
+        }
+        val mod = if (ov == "straight") "straight" else (banner?.modifier ?: "").ifEmpty { "straight" }
+        val screenW = if (root.width > 0) root.width else act.resources.displayMetrics.widthPixels
+        val per = (screenW - dp(16) - dp(16)) / list.size - dp(6)
+        val maxArrows = list.maxOf { if (it.active) 1 else it.directions.size.coerceAtLeast(1) }
+        val sz = (per / maxArrows - dp(8)).coerceIn(dp(16), dp(32))
+        list.forEachIndexed { k, lane ->
+            val box = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+                background = when {
+                    info.estimated -> dashedBox(0x00000000, pal.sub and 0x00FFFFFF or 0x99000000.toInt())
+                    lane.active -> Ui.round(pal.accent, dp(8).toFloat())
+                    else -> Ui.round(pal.chip, dp(8).toFloat())
+                }
+            }
+            val dirs = if (lane.active) listOf(if (lane.activeDir.isNotEmpty() && (mod == "straight" || info.source != "Mapbox")) lane.activeDir else mod)
+            else lane.directions.ifEmpty { listOf("straight") }
+            dirs.forEach { d ->
+                box.addView(ArrowView(act).apply {
+                    color = if (lane.active) Color.BLACK else pal.sub and 0x00FFFFFF or 0xCC000000.toInt()
+                    set("turn", d)
+                }, LinearLayout.LayoutParams(sz, sz))
+            }
+            lanesRow.addView(box, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(if (k == 0) 0 else dp(3), 0, if (k == list.size - 1) 0 else dp(3), 0) })
+        }
+        lanesRow.visibility = View.VISIBLE
+        if (info.estimated) {
+            lanePill.text = T.t("Estimated lanes: no lane data for this road")
+            lanePill.setTextColor(pal.text)
+            lanePill.background = Ui.round(pal.chip, dp(16).toFloat())
+            lanePill.visibility = View.VISIBLE
+        } else {
+            val stay = Lanes.stayIn(all)
+            if (stay.isNotEmpty()) {
+                val text = Lanes.advice(lang, stay, all.size)
+                lanePill.text = text
+                lanePill.setTextColor(Color.BLACK)
+                lanePill.background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
+                lanePill.visibility = View.VISIBLE
+                if (remain < 1200.0 && "ln$idx" !in spoken) { spoken.add("ln$idx"); say(text) }
+            }
+        }
+        val key = "$idx/${info.source}/${all.size}/${all.count { it.active }}"
+        if (key != laneLogged) {
+            laneLogged = key
+            NovaLog.info("LANES", "Step $idx: ${all.size} lane(s) from ${info.source}${if (info.estimated) " (estimate)" else ""}, lanes to keep: ${Lanes.stayIn(all).joinToString(",").ifEmpty { "none marked" }}, ${remain.toInt()} m to the turn")
+        }
+    }
+
     /** One row for lanes or junction roads: from 1 km (town) or 2 km (fast roads) before the manoeuvre. */
     private fun rowGate(): Double = if (speed * 3.6 >= 60.0) 2000.0 else 1000.0
 
     private fun syncRow() {
         val any = lanesRow.visibility == View.VISIBLE || junctionView.visibility == View.VISIBLE || skipPill.visibility == View.VISIBLE
         junctionBox.visibility = if (any) View.VISIBLE else View.GONE
+        laneWrap.visibility = if (any || lanePill.visibility == View.VISIBLE) View.VISIBLE else View.GONE
     }
 
     private fun hideJunction() { junctionView.visibility = View.GONE; skipPill.visibility = View.GONE; syncRow() }
@@ -1849,7 +1999,7 @@ class NavSession(
             nowOn.visibility = View.GONE
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
             bannerText.textSize = 17f
-            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE
+            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE
             thenRow.visibility = View.GONE
         } else {
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -1873,42 +2023,9 @@ class NavSession(
             bannerText.text = nameText
             bannerRef.text = ref
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
-            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE
-            run {
-                val all = banner?.lanes.orEmpty()
-                if (all.isEmpty() || remain > rowGate() || ov == "wrong") return@run
-                // many lanes: show the highlighted ones plus one grey lane on each side
-                var list = all
-                if (all.size > 6) {
-                    val f = all.indexOfFirst { it.active }
-                    val l = all.indexOfLast { it.active }
-                    if (f >= 0) list = all.subList(maxOf(0, f - 1), minOf(all.size, l + 2))
-                }
-                // the highlighted lanes draw the manoeuvre direction, so they always agree with the big arrow
-                val mod = if (ov == "straight") "straight" else (banner?.modifier ?: "").ifEmpty { "straight" }
-                val screenW = if (root.width > 0) root.width else act.resources.displayMetrics.widthPixels
-                val availPx = ((screenW - dp(28) - dp(82)) * 0.72f).toInt()          // keeps clear of the round buttons on the right
-                val maxArrows = list.maxOf { if (it.active) 1 else it.directions.size.coerceAtLeast(1) }
-                val per = availPx / list.size - dp(6) - dp(12)
-                val sz = (per / maxArrows).coerceIn(dp(18), dp(34))
-                list.forEach { lane ->
-                    val box = LinearLayout(act).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER
-                        setPadding(dp(6), dp(4), dp(6), dp(4))
-                        background = Ui.round(if (lane.active) pal.accent else pal.chip, dp(8).toFloat())
-                    }
-                    val dirs = if (lane.active) listOf(if (mod == "straight" && lane.activeDir.isNotEmpty()) lane.activeDir else mod)
-                    else lane.directions.ifEmpty { listOf("straight") }
-                    dirs.forEach { d ->
-                        box.addView(ArrowView(act).apply {
-                            color = if (lane.active) Color.BLACK else pal.sub and 0x00FFFFFF or 0xCC000000.toInt()
-                            set("turn", d)
-                        }, LinearLayout.LayoutParams(sz, sz))
-                    }
-                    lanesRow.addView(box, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
-                }
-                lanesRow.visibility = View.VISIBLE
+            try { renderLanes(steps, idx, remain, banner, ov) } catch (e: Throwable) {
+                lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE
+                NovaLog.warn("LANES", "Lane row failed: ${e.message}")
             }
         }
 

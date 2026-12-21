@@ -23,8 +23,15 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal) {
     val view = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setOnClickListener { details() }
     }
+    private var floatRoot: FrameLayout? = null
+    private var dragging = false
+    private var grabDX = 0f
+    private var grabDY = 0f
+    /** Called after the badge went back to its default place (the screen puts it where it belongs). */
+    var onHome: (() -> Unit)? = null
+    /** True while the badge is floating at a place the person chose. */
+    val floating: Boolean get() = Prefs.badgePos(c).isNotEmpty()
     private val l: () -> Unit = { update() }
     private var on = false
 
@@ -37,6 +44,89 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal) {
         circle.addView(dot, FrameLayout.LayoutParams(Ui.dp(c, 12), Ui.dp(c, 12), Gravity.TOP or Gravity.END).apply { setMargins(0, Ui.dp(c, 2), Ui.dp(c, 2), 0) })
         view.addView(circle, LinearLayout.LayoutParams(d, d))
         view.addView(acc, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 2) })
+        val gd = android.view.GestureDetector(c, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent) = true
+            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { details(); return true }
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { resetHome(); return true }
+            override fun onLongPress(e: android.view.MotionEvent) {
+                if (floatRoot == null) return
+                dragging = true
+                grabDX = e.rawX - view.getLocationOnScreenX()
+                grabDY = e.rawY - view.getLocationOnScreenY()
+                view.parent?.requestDisallowInterceptTouchEvent(true)
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                view.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
+            }
+        })
+        view.setOnTouchListener { _, ev ->
+            gd.onTouchEvent(ev)
+            if (dragging) {
+                when (ev.actionMasked) {
+                    android.view.MotionEvent.ACTION_MOVE -> floatTo(ev.rawX - grabDX, ev.rawY - grabDY, false)
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        dragging = false
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                        floatTo(ev.rawX - grabDX, ev.rawY - grabDY, true)
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    private fun View.getLocationOnScreenX(): Float { val a = IntArray(2); getLocationOnScreen(a); return a[0].toFloat() }
+    private fun View.getLocationOnScreenY(): Float { val a = IntArray(2); getLocationOnScreen(a); return a[1].toFloat() }
+
+    /** Lets the badge float over this screen. A saved place is applied now. */
+    fun enableFloat(root: FrameLayout) {
+        floatRoot = root
+        root.post { restore() }
+    }
+
+    fun restore() {
+        val r = floatRoot ?: return
+        val s = Prefs.badgePos(c)
+        if (s.isEmpty() || r.width <= 0) return
+        val p = s.split(",")
+        val fx = p.getOrNull(0)?.toFloatOrNull() ?: return
+        val fy = p.getOrNull(1)?.toFloatOrNull() ?: return
+        floatTo(fx * r.width + rootX(r), fy * r.height + rootY(r), false)
+    }
+
+    private fun rootX(r: View) = r.getLocationOnScreenX()
+    private fun rootY(r: View) = r.getLocationOnScreenY()
+
+    /** Moves the badge to a screen position (top-left corner); keeps it fully on screen; saves it when asked. */
+    private fun floatTo(sx: Float, sy: Float, save: Boolean) {
+        val r = floatRoot ?: return
+        if (r.width <= 0 || r.height <= 0) return
+        val w = Ui.dp(c, 50)
+        val h = Ui.dp(c, 62)
+        if (view.parent !== r) {
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            r.addView(view, FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.START))
+            view.elevation = Ui.dp(c, 8).toFloat()
+        }
+        val lp = view.layoutParams as FrameLayout.LayoutParams
+        val x = (sx - rootX(r)).coerceIn(0f, (r.width - w).toFloat())
+        val y = (sy - rootY(r)).coerceIn(0f, (r.height - h).toFloat())
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.width = w; lp.height = h
+        lp.leftMargin = x.toInt(); lp.topMargin = y.toInt(); lp.rightMargin = 0; lp.bottomMargin = 0
+        view.layoutParams = lp
+        view.bringToFront()
+        if (save) {
+            Prefs.setBadgePos(c, String.format(Locale.US, "%.4f,%.4f", x / r.width, y / r.height))
+            NovaLog.info("GPS", "Satellite badge moved to ${(x / r.width * 100).toInt()}% / ${(y / r.height * 100).toInt()}% of the screen")
+        }
+    }
+
+    /** Double tap: back to the default place. */
+    fun resetHome() {
+        if (Prefs.badgePos(c).isEmpty()) return
+        Prefs.setBadgePos(c, "")
+        NovaLog.info("GPS", "Satellite badge back to its default place")
+        onHome?.invoke()
     }
 
     fun attach() {

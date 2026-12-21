@@ -88,6 +88,25 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             else -> ""
         }
 
+        /** Lane advice. kind: right, left, one (lane a of m), range (a to b), list (a, b, ... with %s). */
+        fun laneText(lang: String, kind: String, a: Int, b: Int, m: Int): String = when (lang) {
+            "ar" -> when (kind) {
+                "right" -> "ابق في المسار الأيمن"; "left" -> "ابق في المسار الأيسر"
+                "one" -> "ابق في المسار $a من $m"; "range" -> "ابق في المسارات من $a إلى $b"
+                else -> "ابق في المسارات %s"
+            }
+            "fr" -> when (kind) {
+                "right" -> "Restez sur la voie de droite"; "left" -> "Restez sur la voie de gauche"
+                "one" -> "Restez sur la voie $a sur $m"; "range" -> "Restez sur les voies $a à $b"
+                else -> "Restez sur les voies %s"
+            }
+            else -> when (kind) {
+                "right" -> "Stay in the right lane"; "left" -> "Stay in the left lane"
+                "one" -> "Stay in lane $a of $m"; "range" -> "Stay in lanes $a to $b"
+                else -> "Stay in lanes %s"
+            }
+        }
+
         /** Early warning: what is ahead and, when mins > 0, that a different road saves that many minutes. */
         fun warning(lang: String, type: String, mins: Int): String {
             val what = when (type) {
