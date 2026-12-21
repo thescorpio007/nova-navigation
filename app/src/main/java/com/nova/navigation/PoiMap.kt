@@ -114,9 +114,9 @@ object PoiMap {
     }
 
     private fun toImage(b: Bitmap): Image {
-        val bb = ByteBuffer.allocate(b.byteCount)
-        b.copyPixelsToBuffer(bb)
-        return Image(b.width, b.height, bb.array())
+        val ref = com.mapbox.bindgen.DataRef.allocateNative(b.byteCount)
+        b.copyPixelsToBuffer(ref.buffer)
+        return Image(b.width, b.height, ref)
     }
 
     private fun ensureLayer(view: MapView): Boolean {
