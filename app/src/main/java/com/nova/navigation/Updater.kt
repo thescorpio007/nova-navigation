@@ -59,10 +59,19 @@ object Updater {
     }
 
     /** Downloads and verifies the APK. Returns the file or null (reason is logged). */
-    fun download(c: Context, info: Info): File? = try {
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun download(c: Context, info: Info): File? {
+        if (!busy.compareAndSet(false, true)) { lastError = "A download is already running"; return null }
+        try { return downloadOnce(c, info) } finally { busy.set(false) }
+    }
+
+    private fun downloadOnce(c: Context, info: Info): File? = try {
         lastError = ""
         val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
-        val out = File(dir, "NovaNavigation-build-${info.build}.apk")
+        val finalFile = File(dir, "NovaNavigation-build-${info.build}.apk")
+        val out = File(dir, "NovaNavigation-build-${info.build}.apk.part")
+        out.delete()
         http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
             if (!r.isSuccessful) throw RuntimeException("download HTTP ${r.code}")
             r.body!!.byteStream().use { i -> out.outputStream().use { o -> i.copyTo(o) } }
@@ -85,9 +94,11 @@ object Updater {
         } else {
             NovaLog.warn("UPDATE", "No checksum file in the release; installing without verification")
         }
+        finalFile.delete()
+        if (!out.renameTo(finalFile)) throw RuntimeException("could not finish the file")
         // Keep a copy in the main Download folder, like the other Nova apps.
-        DownloadStore.copyFile(c, "Updates", out.name, out, "application/vnd.android.package-archive")
-        out
+        DownloadStore.copyFile(c, "Updates", finalFile.name, finalFile, "application/vnd.android.package-archive")
+        finalFile
     } catch (e: Throwable) {
         NovaLog.error("UPDATE", "Download failed", e)
         lastError = (e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")).take(120)

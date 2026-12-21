@@ -1623,7 +1623,8 @@ class NavSession(
         }
         // your road: the real bend of the route line at the turn point; the arrow's angle only when the two disagree by more than 50 degrees
         val geo = engine.signedBendAt(turnAlong).toFloat()
-        val useGeo = kotlin.math.abs(geo - modNominal) <= 50f && nxt!!.modifier != "uturn"
+        val forkLike = (banner?.type ?: nxt!!.type).let { it == "fork" || it == "off ramp" || it == "on ramp" || it == "merge" }
+        val useGeo = !forkLike && kotlin.math.abs(geo - modNominal) <= 50f && nxt!!.modifier != "uturn"
         val mineAng = if (useGeo) geo else modNominal
         val others = ArrayList<Float>()
         inter.bearings.forEachIndexed { k, b ->
