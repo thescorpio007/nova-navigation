@@ -104,6 +104,13 @@ object Prefs {
     fun setPoiOn(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean("poi_$key", v).apply()
     fun myCams(c: Context): String = sp(c).getString("my_cams", "[]") ?: "[]"
     fun setMyCams(c: Context, v: String) = sp(c).edit().putString("my_cams", v).apply()
+    fun carLinkOn(c: Context) = sp(c).getBoolean("carlink_on", false)
+    fun setCarLinkOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("carlink_on", v).apply()
+    fun carLinkRole(c: Context) = sp(c).getString("carlink_role", "host") ?: "host"
+    fun setCarLinkRole(c: Context, v: String) = sp(c).edit().putString("carlink_role", v).apply()
+    fun carLinkAddr(c: Context) = sp(c).getString("carlink_addr", "") ?: ""
+    fun carLinkName(c: Context) = sp(c).getString("carlink_name", "") ?: ""
+    fun setCarLinkPhone(c: Context, addr: String, name: String) = sp(c).edit().putString("carlink_addr", addr).putString("carlink_name", name).apply()
     fun cameras(c: Context) = sp(c).getBoolean("cameras", true)
     fun setCameras(c: Context, v: Boolean) = sp(c).edit().putBoolean("cameras", v).apply()
     fun northUp(c: Context) = sp(c).getBoolean("north_up", false)

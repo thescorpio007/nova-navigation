@@ -52,6 +52,8 @@ object LocationHub {
     var tracking = false
 
     private var lastGpsAt = 0L
+    private var lastOwn: Location? = null
+    private var lastOwnAt = 0L
     private var rejects = 0
     private var lossStart = 0L
     private var lossFrom: Location? = null
@@ -168,6 +170,35 @@ object LocationHub {
         status = Status(map.toSortedMap().values.toList(), s.satelliteCount, used)
     }
 
+    /** A position from another phone in the car (Car link). The better one wins; two that agree are averaged by their accuracy. */
+    fun onRemote(r: Location, name: String) {
+        handler.post {
+            val now = SystemClock.elapsedRealtime()
+            val accR = if (r.hasAccuracy()) r.accuracy else 50f
+            if (accR > 40f) return@post
+            val own = lastOwn
+            val ownFresh = own != null && now - lastOwnAt < 2500
+            if (!ownFresh) { commit(r, "Car link", accR); return@post }
+            val accO = if (own!!.hasAccuracy()) own.accuracy else 50f
+            val d = dist(own, r)
+            if (d < accO + accR) {
+                val wo = 1.0 / (accO * accO); val wr = 1.0 / (accR * accR)
+                val f = Location("carlink")
+                f.latitude = (own.latitude * wo + r.latitude * wr) / (wo + wr)
+                f.longitude = (own.longitude * wo + r.longitude * wr) / (wo + wr)
+                f.accuracy = (1.0 / Math.sqrt(wo + wr)).toFloat()
+                f.speed = if (accR < accO && r.hasSpeed()) r.speed else own.speed
+                if (own.hasBearing() && own.speed > 2f) f.bearing = own.bearing else if (r.hasBearing()) f.bearing = r.bearing
+                f.time = r.time
+                f.elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                commit(f, "Car link", f.accuracy)
+            } else if (accR < accO * 0.6f) {
+                NovaLog.info("GPS", "Car link: $name has a clearly better fix (${accR.toInt()} m against ${accO.toInt()} m), using it")
+                commit(r, "Car link", accR)
+            }
+        }
+    }
+
     private fun dist(a: Location, b: Location): Double =
         NavEngine.dist(Point.fromLngLat(a.longitude, a.latitude), Point.fromLngLat(b.longitude, b.latitude))
 
@@ -180,6 +211,11 @@ object LocationHub {
             if (now - lastGpsAt < 3000) return      // the GPS chip is fresh: it wins
             if (acc > 40f) return
         }
+        commit(l, src, acc)
+    }
+
+    private fun commit(l: Location, src: String, acc: Float) {
+        val now = SystemClock.elapsedRealtime()
         val prev = lastLoc
         if (prev != null) {
             val dt = (l.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1e9
@@ -206,6 +242,7 @@ object LocationHub {
         lastLoc = l
         lastSource = src
         lastAcceptedAt = now
+        if (src != "Car link") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
         listeners.forEach { try { it(l, src) } catch (e: Throwable) { NovaLog.error("GPS", "Listener failed", e) } }
     }
 }

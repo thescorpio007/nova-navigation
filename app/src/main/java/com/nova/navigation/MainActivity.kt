@@ -150,6 +150,7 @@ class MainActivity : NovaActivity() {
         root.setBackgroundColor(pal.bg)
         LocationHub.start(this)
         hubOn = true
+        try { if (Prefs.carLinkOn(this) && CarLink.status == "Off") CarLink.start(this) } catch (_: Throwable) {}
         buildScreen()
     }
 

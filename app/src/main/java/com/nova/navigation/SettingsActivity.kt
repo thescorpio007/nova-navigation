@@ -62,7 +62,8 @@ class SettingsActivity : NovaActivity() {
         Group("15", "offline", "Offline maps", "🗺", "#1EA7E8", "offline maps download area region storage delete"),
         Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock"),
         Group("17", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
-        Group("18", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report")
+        Group("18", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report"),
+        Group("19", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -172,7 +173,7 @@ class SettingsActivity : NovaActivity() {
         block(null, listOf("general", "map", "voice"))
         block("Driving preferences", listOf("navigation", "vehicle", "alerts", "mapitems", "providers"))
         block("Nova", listOf("gps", "connector", "issues", "about", "simulation"))
-        block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions"))
+        block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions", "carlink"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -308,6 +309,7 @@ class SettingsActivity : NovaActivity() {
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
         if (page == "permissions") recreate()
+        if (page == "carlink") recreate()
     }
 
     private fun appSettings() = try {
@@ -315,6 +317,49 @@ class SettingsActivity : NovaActivity() {
     } catch (_: Throwable) {}
 
     /** Settings 17: the strong permissions, each with its status and a button to the matching Android screen. */
+    private fun buildCarLink() {
+        val ctx = this
+        val on = Prefs.carLinkOn(ctx)
+        val host = Prefs.carLinkRole(ctx) == "host"
+        val r1 = Ui.row(ctx, p, "🚘", "#FF6F00", "19.1", "Car link", if (on) "On" else "Off (tap to switch on)") {
+            if (!on) {
+                if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
+                TBuilder(ctx).setTitle("Switch on Car link?")
+                    .setMessage("This phone will share its position with the paired phone in the car over Bluetooth, and use the other phone's position when it is better.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Yes, switch on") { _, _ -> Prefs.setCarLinkOn(ctx, true); CarLink.start(ctx); recreate() }
+                    .show()
+            } else {
+                Prefs.setCarLinkOn(ctx, false); CarLink.stop(); recreate()
+            }
+        }
+        val r2 = Ui.row(ctx, p, "🔁", "#FF6F00", "19.2", "This phone is", if (host) "Host: waits for the other phone" else "Joiner: connects to the host") {
+            choose("This phone is", listOf("Host: waits for the other phone", "Joiner: connects to the host"), if (host) 0 else 1) { i ->
+                Prefs.setCarLinkRole(ctx, if (i == 0) "host" else "join")
+                if (Prefs.carLinkOn(ctx)) CarLink.start(ctx)
+                recreate()
+            }
+        }
+        val rows = arrayListOf<View>(r1, r2)
+        if (!host) {
+            val nm = Prefs.carLinkName(ctx)
+            rows.add(Ui.row(ctx, p, "📱", "#FF6F00", "19.3", "Phone to join", if (nm.isEmpty()) "Not chosen (tap to choose a paired phone)" else nm) {
+                if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
+                val dev = CarLink.pairedDevices(ctx)
+                if (dev.isEmpty()) { T.toast(ctx, "No paired phone. Pair the phones in Android Bluetooth settings first.", Toast.LENGTH_LONG).show(); return@row }
+                choose("Phone to join", dev.map { it.first }, dev.indexOfFirst { it.second == Prefs.carLinkAddr(ctx) }) { i ->
+                    Prefs.setCarLinkPhone(ctx, dev[i].second, dev[i].first)
+                    if (Prefs.carLinkOn(ctx)) CarLink.start(ctx)
+                    recreate()
+                }
+            })
+        }
+        val names = CarLink.connectedNames()
+        rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "19.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + "\n(tap to refresh)") { recreate() })
+        addCard(rows)
+        addNote("Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. One phone is the Host, the other joins it. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
+    }
+
     private fun buildMapItems() {
         val ctx = this
         val rows = ArrayList<View>()
@@ -662,6 +707,7 @@ class SettingsActivity : NovaActivity() {
             }
             "permissions" -> buildPermissions()
             "mapitems" -> buildMapItems()
+            "carlink" -> buildCarLink()
             "backup" -> {
                 val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
                 make.setOnClickListener { askPassword(true) { pw -> createBackup(pw) } }

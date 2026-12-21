@@ -1,0 +1,24 @@
+Car link	رابط السيارة	Liaison voiture
+Off (tap to switch on)	متوقف (اضغط للتشغيل)	Désactivée (appuyer pour activer)
+On	يعمل	Activée
+Switch on Car link?	تشغيل رابط السيارة؟	Activer la liaison voiture ?
+This phone will share its position with the paired phone in the car over Bluetooth, and use the other phone's position when it is better.	سيشارك هذا الهاتف موقعه مع الهاتف المقترن في السيارة عبر البلوتوث، وسيستخدم موقع الهاتف الآخر عندما يكون أفضل.	Ce téléphone partagera sa position avec le téléphone associé dans la voiture par Bluetooth, et utilisera la position de l'autre téléphone quand elle est meilleure.
+Yes, switch on	نعم، شغّل	Oui, activer
+This phone is	هذا الهاتف هو	Ce téléphone est
+Host: waits for the other phone	المضيف: ينتظر الهاتف الآخر	Hôte : attend l'autre téléphone
+Joiner: connects to the host	المنضم: يتصل بالمضيف	Invité : se connecte à l'hôte
+Phone to join	الهاتف للانضمام إليه	Téléphone à rejoindre
+Not chosen (tap to choose a paired phone)	غير محدد (اضغط لاختيار هاتف مقترن)	Non choisi (appuyer pour choisir un téléphone associé)
+No paired phone. Pair the phones in Android Bluetooth settings first.	لا يوجد هاتف مقترن. اقرن الهاتفين من إعدادات بلوتوث أندرويد أولاً.	Aucun téléphone associé. Associez d'abord les téléphones dans les réglages Bluetooth d'Android.
+Status	الحالة	État
+(tap to refresh)	(اضغط للتحديث)	(appuyer pour actualiser)
+Off	متوقف	Désactivée
+Waiting for the other phone…	بانتظار الهاتف الآخر…	En attente de l'autre téléphone…
+Connecting…	جارٍ الاتصال…	Connexion…
+Choose the phone to join.	اختر الهاتف للانضمام إليه.	Choisissez le téléphone à rejoindre.
+Bluetooth is off. Switch it on.	البلوتوث متوقف. شغّله.	Le Bluetooth est désactivé. Activez-le.
+This phone has no Bluetooth.	هذا الهاتف بدون بلوتوث.	Ce téléphone n'a pas de Bluetooth.
+Bluetooth permission is needed (tap to allow).	مطلوب إذن البلوتوث (اضغط للسماح).	L'autorisation Bluetooth est nécessaire (appuyer pour autoriser).
+Not connected	غير متصل	Non connecté
+Car link	رابط السيارة	Liaison voiture
+Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. One phone is the Host, the other joins it. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.	يتيح رابط السيارة للهواتف في السيارة نفسها أن تساعد بعضها: يرسل كل هاتف موقعه مرة كل ثانية، ويستخدم كل هاتف الأفضل (يُحسب متوسط موقعين متقاربين حسب دقتهما). يلزم اقتران الهاتفين في إعدادات بلوتوث أندرويد وأن يكون Nova مفتوحاً على كليهما. أحد الهاتفين هو المضيف والآخر ينضم إليه. يفيد أكثر حين يكون موقع أحد الهاتفين ضعيفاً أو مفقوداً. الهواتف في سيارة واحدة ترى الأقمار نفسها، لذا الكسب في الدقة صغير. لا شيء يغادر السيارة: لا يُستخدم الإنترنت.	La liaison voiture permet aux téléphones d'une même voiture de s'entraider : chaque téléphone envoie sa position une fois par seconde et chacun utilise la meilleure (deux positions proches sont moyennées selon leur précision). Il faut que les deux téléphones soient associés dans les réglages Bluetooth d'Android et que Nova soit ouvert sur les deux. L'un est l'hôte, l'autre le rejoint. C'est surtout utile quand un téléphone a une position faible ou absente. Les téléphones d'une même voiture voient les mêmes satellites : le gain de précision est faible. Rien ne quitte la voiture : aucun internet n'est utilisé.

@@ -121,6 +121,7 @@ class GpsActivity : NovaActivity() {
             c2.addView(line("Accuracy", if (l.hasAccuracy()) String.format(Locale.US, "±%.0f m", l.accuracy) else "–"))
             c2.addView(line("Speed", Units.speed(if (l.hasSpeed()) l.speed.toDouble() else 0.0)))
             c2.addView(line("Position source", T.t(LocationHub.lastSource)))
+            if (Prefs.carLinkOn(this)) c2.addView(line("Car link", if (CarLink.connectedNames().isEmpty()) T.t("Not connected") else CarLink.connectedNames().joinToString(", ")))
             c2.addView(line("Last position", String.format(Locale.US, "%.0f s", age)))
             if (s != null) {
                 val avg = s.systems.filter { it.cn0Used > 0 }.let { l2 -> if (l2.isEmpty()) 0f else l2.map { it.avgCn0 }.average().toFloat() }
