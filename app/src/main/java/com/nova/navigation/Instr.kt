@@ -64,7 +64,7 @@ object Instr {
             val banner = Routing.Banner(s.distance, nx.name.takeIf { it.isNotBlank() } ?: txt, nx.type, nx.modifier, emptyList())
             Routing.Step(
                 s.distance, s.name, s.type, s.modifier, s.exit, s.bearingBefore, s.bearingAfter,
-                s.drivingSide, v, listOf(banner), s.intersections
+                s.drivingSide, v, listOf(banner), s.intersections, s.ref, s.toll, s.duration
             )
         }
 }

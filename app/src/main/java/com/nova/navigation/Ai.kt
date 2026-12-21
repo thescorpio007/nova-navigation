@@ -180,6 +180,7 @@ object Ai {
             m.code == -1 -> TestResult(false, "No internet connection or ${label(p)} is unreachable.")
             m.code == 401 || m.code == 403 || isBadKey(m.error) -> TestResult(false, "✗ ${label(p)} refused this key (${m.code}). Copy it again from its key page.", true)
             m.code == 429 -> TestResult(true, "The key is valid but its limit is reached now. Nova will use another key meanwhile.")
+            m.code == 402 -> TestResult(false, "✗ ${label(p)} needs a paid plan for this key (HTTP 402).")
             else -> TestResult(false, "${label(p)} answered HTTP ${m.code}. ${m.error.orEmpty().take(120)}")
         }
     }
@@ -244,6 +245,7 @@ object Ai {
             r.code in listOf(500, 502, 503, 504, 529) -> Reply(Kind.OVERLOAD, msg = msg, coolMs = 30_000L)
             r.code == 401 || r.code == 403 || isBadKey(msg) -> Reply(Kind.REFUSED, msg = msg)
             r.code == 404 -> Reply(Kind.NOMODEL, msg = msg)
+            r.code == 402 -> Reply(Kind.OTHER, msg = "${label(p)} needs a paid plan for this key (HTTP 402). Use another assistant or add a paid plan.")
             else -> Reply(Kind.OTHER, msg = "${label(p)} error ${r.code}. ${msg.take(120)}")
         }
     }

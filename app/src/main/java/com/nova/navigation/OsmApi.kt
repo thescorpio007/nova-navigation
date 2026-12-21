@@ -36,11 +36,9 @@ object OsmApi {
             if (avoid.motorway) ex.add("motorway")
             if (avoid.ferry) ex.add("ferry")
         }
-        var r = Net.getJson("ROUTE", if (ex.isEmpty()) url else "$url&exclude=${ex.joinToString(",")}")
-        if (ex.isNotEmpty() && (r.json == null || r.json?.optString("code") != "Ok")) {
-            NovaLog.warn("ROUTE", "OpenStreetMap did not accept the avoid choices; routing without them")
-            r = Net.getJson("ROUTE", url)
-        }
+        // the public OSRM server refuses the exclude option (HTTP 400), so it is not sent at all
+        if (ex.isNotEmpty()) NovaLog.info("ROUTE", "OpenStreetMap cannot avoid ${ex.joinToString(", ")}; routing without it")
+        val r = Net.getJson("ROUTE", url)
         val rj = r.json ?: return null to Routing.Failure(Providers.httpMessage("OpenStreetMap", r.code))
         if (rj.optString("code") != "Ok") {
             return null to Routing.Failure(if (rj.optString("code") == "NoRoute") "No driving route was found to this place." else "OpenStreetMap routing failed.")

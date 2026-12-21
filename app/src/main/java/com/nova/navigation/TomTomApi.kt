@@ -88,13 +88,14 @@ object TomTomApi {
         }
 
         // steps from the coded instructions
-        class Ins(val offset: Double, val idx: Int, val street: String, val maneuver: String, val exit: Int, val side: String)
+        class Ins(val offset: Double, val idx: Int, val street: String, val maneuver: String, val exit: Int, val side: String, val ref: String = "")
         val ins = ArrayList<Ins>()
         o.optJSONObject("guidance")?.optJSONArray("instructions")?.let { a ->
             for (i in 0 until a.length()) {
                 val x = a.getJSONObject(i)
                 ins.add(Ins(x.optDouble("routeOffsetInMeters"), x.optInt("pointIndex"), x.optString("street", ""),
-                    x.optString("maneuver", ""), x.optInt("roundaboutExitNumber", 0), x.optString("drivingSide", "RIGHT")))
+                    x.optString("maneuver", ""), x.optInt("roundaboutExitNumber", 0), x.optString("drivingSide", "RIGHT"),
+                    x.optJSONArray("roadNumbers")?.optString(0, "").orEmpty()))
             }
         }
         val steps = ArrayList<Routing.Step>()
@@ -109,7 +110,7 @@ object TomTomApi {
                 val before = NavEngine.bearing(pts[maxOf(0, pi - 1)], pts[pi]).toInt()
                 val after = NavEngine.bearing(pts[pi], pts[minOf(pts.size - 1, pi + 1)]).toInt()
                 steps.add(Routing.Step(maxOf(0.0, end - x.offset), x.street, type, mod, x.exit, before, after,
-                    x.side.lowercase(), emptyList(), emptyList(), emptyList()))
+                    x.side.lowercase(), emptyList(), emptyList(), emptyList(), x.ref))
             }
         }
         return Routing.RouteInfo(pts, total, sum.optDouble("travelTimeInSeconds"), typical, Instr.fill(steps, lang), DoubleArray(0), cg)

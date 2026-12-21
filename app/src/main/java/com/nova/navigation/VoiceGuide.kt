@@ -63,6 +63,12 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
         }
     }
 
+    /** Stops whatever is being said right now. */
+    fun silence() {
+        queue.clear()
+        try { tts.stop() } catch (_: Throwable) {}
+    }
+
     fun shutdown() {
         try { tts.stop(); tts.shutdown() } catch (_: Throwable) {}
         try { focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Throwable) {}

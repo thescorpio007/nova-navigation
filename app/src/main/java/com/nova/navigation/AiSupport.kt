@@ -76,6 +76,15 @@ object AiSupport {
         return ls.takeLast(n).map { it.take(200) }
     }
 
+    /** Warnings and errors since the app last started (the current run); older runs are only counted. */
+    private fun thisRun(n: Int): Pair<List<String>, Int> {
+        val all = NovaLog.read().lineSequence().toList()
+        val start = all.indexOfLast { it.contains("[INFO] START:") }.coerceAtLeast(0)
+        val bad = { l: String -> l.contains("[WARN]") || l.contains("[ERROR]") }
+        val now = all.drop(start).filter(bad).takeLast(n).map { it.take(200) }
+        return now to all.take(start).count(bad)
+    }
+
     private fun health(c: Context): Prepared {
         val keys = listOf("mapbox", "tomtom", "google").joinToString("; ") { id ->
             val st = Prefs.keyStatus(c, id)
@@ -87,10 +96,15 @@ object AiSupport {
             val k = Prefs.aiKeys(c, p)
             "$p: ${k.size} key(s), ${k.count { it.refused }} refused"
         }
-        val lines = recent(10, "WARN", "ERROR")
-        return Prepared("Nova health check. $gps. $order. $keys. Assistant keys: $ai.\nLatest warnings and errors from Nova's own log:\n" +
+        val (lines, older) = thisRun(10)
+        return Prepared("Nova health check. $gps. $order. $keys. Assistant keys: $ai.\nWarnings and errors in the current run of Nova (since it started):\n" +
             (if (lines.isEmpty()) "none" else lines.joinToString("\n")) +
-            "\nA FILES line means a copy in the Download folder could not be saved: that is minor, not a storage-space or permission emergency. Is Nova healthy? Name the most important problem and what the user should do. $RULE", null)
+            "\nEarlier runs had $older warnings or errors; they are old and ignored." +
+            "\nA FILES line means a copy in the Download folder could not be saved: that is minor, not a storage-space or permission emergency. " +
+            "A warning that a provider refused an option and was retried without it is harmless when the route was found afterwards. " +
+            "A 402 from an assistant means that assistant needs a paid plan: not a Nova fault. " +
+            "Call something serious only if routing, the position or every assistant key really fails. If the current run shows nothing serious, say Nova looks healthy. " +
+            "Is Nova healthy? Name the most important problem, if any, and what the user should do. $RULE", null)
     }
 
     private fun debrief(c: Context): Prepared {

@@ -53,6 +53,13 @@ class AskActivity : NovaActivity() {
         bar.addView(NTextView(this).apply {
             text = "Ask AI · ${Ai.label(Prefs.aiProvider(this@AskActivity))}"; textSize = 20f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        speaker = NTextView(this).apply {
+            textSize = 22f; gravity = Gravity.CENTER
+            background = Ui.round(p.chip, dp(20).toFloat())
+            setOnClickListener { toggleVoice() }
+        }
+        bar.addView(speaker, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
+        paintSpeaker()
         col.addView(bar)
 
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
@@ -100,12 +107,31 @@ class AskActivity : NovaActivity() {
             textSize = 11f; setTextColor(p.sub); gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), dp(10))
         })
         setContentView(col)
-        if (Prefs.aiSpeak(this)) voice = VoiceGuide(this, Prefs.guideLang(this))
+        if (Prefs.aiSpeak(this) && Prefs.voiceOn(this)) voice = VoiceGuide(this, Prefs.guideLang(this))
         bubble("Ask about your trip or the road. Keep it short while driving.", false)
         intent.getStringExtra("task")?.let { t ->
             val l = when (t) { AiSupport.SECOND -> "Route second opinion"; AiSupport.AHEAD -> "What is ahead?"; AiSupport.HEALTH -> "Health check"; else -> "Drive debrief" }
             go(T.t(l), t)
         }
+    }
+
+    private var speaker: TextView? = null
+
+    private fun voiceIsOn() = Prefs.aiSpeak(this) && Prefs.voiceOn(this)
+
+    private fun paintSpeaker() { speaker?.text = if (voiceIsOn()) "🔊" else "🔇" }
+
+    /** One switch for every Nova voice: off stops the answer being read now and silences navigation too. */
+    private fun toggleVoice() {
+        if (voiceIsOn()) {
+            Prefs.setVoiceOn(this, false)
+            voice?.silence()
+        } else {
+            Prefs.setVoiceOn(this, true)
+            Prefs.setAiSpeak(this, true)
+            if (voice == null) voice = VoiceGuide(this, Prefs.guideLang(this))
+        }
+        paintSpeaker()
     }
 
     private fun bubble(t: String, mine: Boolean) {
@@ -160,7 +186,7 @@ class AskActivity : NovaActivity() {
                 chat.removeView(waiting)
                 if (out.answer != null) {
                     bubble(out.answer, false)
-                    voice?.speak(out.answer)
+                    if (voiceIsOn()) voice?.speak(out.answer)
                 } else {
                     bubble(out.error ?: "No answer.", false)
                     val alts = if (out.allFailed && Prefs.aiAskSwitch(this)) Ai.alternatives(this, prov) else emptyList()
@@ -199,7 +225,7 @@ class AskActivity : NovaActivity() {
                             chat.removeView(waiting)
                             if (out.answer != null) {
                                 bubble(out.answer + "\n(" + T.t("Answered by") + " " + Ai.label(a) + ")", false)
-                                voice?.speak(out.answer)
+                                if (voiceIsOn()) voice?.speak(out.answer)
                             } else bubble(out.error ?: "No answer.", false)
                         }
                     }

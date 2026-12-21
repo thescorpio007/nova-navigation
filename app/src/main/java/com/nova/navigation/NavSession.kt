@@ -197,6 +197,7 @@ class NavSession(
         if (changed) NovaLog.info("NAV", "Right buttons fitted: ${size / act.resources.displayMetrics.density} dp, search ${if (searchBtn?.visibility == View.GONE) "in the AI menu" else "shown"}")
     }
     private lateinit var thenRow: LinearLayout
+    private lateinit var distRow: LinearLayout
     private lateinit var junctionBox: LinearLayout
     private lateinit var junctionView: JunctionView
     private lateinit var skipPill: NTextView
@@ -481,6 +482,11 @@ class NavSession(
 
     /** Between fixes, keep moving along the route so the screen does not freeze for a second. */
     private fun tick() {
+        if (voice.enabled != Prefs.voiceOn(act)) {
+            voice.enabled = Prefs.voiceOn(act)
+            if (!voice.enabled) voice.silence()
+            if (::muteBtn.isInitialized) muteBtn.text = if (voice.enabled) "🔊" else "🔇"
+        }
         val age = SystemClock.elapsedRealtime() - lastFixAt
         if (!sim && lastFixAt != 0L && age in 1500..60000 && speed > 1.5) {
             // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead
@@ -651,46 +657,51 @@ class NavSession(
         bannerBox = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(2), dp(14), dp(6))
+            setPadding(dp(12), 0, dp(12), dp(4))
             setOnClickListener { toggleTurns() }
         }
         val arrowSlot = FrameLayout(act)
         arrowView = ArrowView(act).apply { color = pal.text }
-        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
+        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
         roundabout = RoundaboutView(act).apply {
             compact = true
             style(pal.text, pal.sub, pal.accent)
             visibility = View.GONE
             setOnClickListener { showBigRoundabout() }
         }
-        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.CENTER))
-        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(136), dp(136)).apply { marginEnd = dp(10) })
+        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER))
+        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(8) })
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        bannerDist = NTextView(act).apply { textSize = 40f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
+        bannerDist = NTextView(act).apply { textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bannerRef = NTextView(act).apply {
-            textSize = 15f
+            textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            background = Ui.round(Color.parseColor("#1E6E8C"), dp(6).toFloat())
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = Ui.round(Color.parseColor("#1B6E3C"), dp(5).toFloat())
+            setPadding(dp(6), dp(1), dp(6), dp(1))
             visibility = View.GONE
         }
         bannerText = NTextView(act).apply {
-            textSize = 24f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
+            textSize = 17f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
             maxLines = 2
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 14, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         nowOn = NTextView(act).apply { textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
-        streetRow.addView(bannerRef, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        streetRow.addView(bannerRef, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         streetRow.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
-        col.addView(bannerDist)
+        distRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        distRow.addView(bannerDist, LinearLayout.LayoutParams(0, -2, 1f))
+        col.addView(distRow)
         col.addView(streetRow)
         col.addView(nowOn)
         bannerBox.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         topBox.addView(bannerBox)
         lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        junctionBox = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(2), dp(14), dp(6)); visibility = View.GONE }
+        junctionBox = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)); visibility = View.GONE
+            background = Ui.round((pal.card and 0x00FFFFFF) or (0xE0 shl 24), dp(14).toFloat())
+        }
         junctionBox.addView(lanesRow)
         junctionView = JunctionView(act).apply { mineColor = pal.accent; otherColor = pal.sub; cellColor = pal.chip }
         junctionBox.addView(junctionView)
@@ -698,23 +709,23 @@ class NavSession(
             textSize = 13f; maxLines = 2; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK)
             background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
             setPadding(dp(10), dp(5), dp(10), dp(5)); visibility = View.GONE
+            maxWidth = dp(190)
         }
-        junctionBox.addView(skipPill, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
-        topBox.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
+        junctionBox.addView(skipPill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         thenRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.round(pal.chip, dp(16).toFloat())
-            setPadding(dp(12), dp(4), dp(14), dp(4))
+            setPadding(dp(8), dp(2), dp(10), dp(2))
             visibility = View.GONE
         }
-        thenRow.addView(NTextView(act).apply { text = "Then"; textSize = 15f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
-            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        thenRow.addView(NTextView(act).apply { text = "Then"; textSize = 12f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
+            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(5) })
         thenArrow = ArrowView(act).apply { color = pal.text }
-        thenRow.addView(thenArrow, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) })
-        thenText = NTextView(act).apply { textSize = 15f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
+        thenRow.addView(thenArrow, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(5) })
+        thenText = NTextView(act).apply { textSize = 13f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
         thenRow.addView(thenText)
-        topBox.addView(thenRow, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(14), 0, 0, dp(8)) })
+        distRow.addView(thenRow, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
 
         turnsPanel = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(pal.card) }
@@ -737,6 +748,14 @@ class NavSession(
         topBox.addView(turnsPanel)
         paintTabs()
         add(topBox, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        add(junctionBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), 0, 0) })
+        topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
+            if (bt > 0) {
+                val jl = junctionBox.layoutParams as FrameLayout.LayoutParams
+                val want = bt + dp(6)
+                if (jl.topMargin != want) { jl.topMargin = want; junctionBox.layoutParams = jl }
+            }
+        }
 
         // ---- street name bubbles
         bubbleLayer = FrameLayout(act).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
@@ -823,6 +842,7 @@ class NavSession(
                 voice.enabled = !voice.enabled
                 text = if (voice.enabled) "🔊" else "🔇"
                 Prefs.setVoiceOn(act, voice.enabled)
+                if (!voice.enabled) voice.silence()
             }
         }
         rightCol.addView(muteBtn, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
@@ -1464,6 +1484,7 @@ class NavSession(
         if (show) {
             try {
                 avoid.add(rectOf(topBox, bubbleLayer))
+                if (junctionBox.visibility == View.VISIBLE) avoid.add(rectOf(junctionBox, bubbleLayer).also { it.inset(-dp(8).toFloat(), -dp(8).toFloat()) })
                 avoid.add(rectOf(bottom, bubbleLayer))
                 avoid.add(rectOf(rightColView, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
                 avoid.add(rectOf(markerView, bubbleLayer).also { it.inset(-dp(14).toFloat(), -dp(14).toFloat()) })
@@ -1827,17 +1848,17 @@ class NavSession(
             bannerText.maxLines = 2
             nowOn.visibility = View.GONE
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
-            bannerText.textSize = 24f
+            bannerText.textSize = 17f
             lanesRow.removeAllViews(); lanesRow.visibility = View.GONE
             thenRow.visibility = View.GONE
         } else {
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
             bannerText.maxLines = 2
             val here = cur?.name.orEmpty()
             nowOn.text = if (here.isNotEmpty()) T.t("Now on") + " " + here else ""
-            nowOn.visibility = if (here.isNotEmpty()) View.VISIBLE else View.GONE
+            nowOn.visibility = View.GONE   // the compact banner has no room for a third line
             arrowView.exitAngle = if (steps.getOrNull(idx + 1)?.isRoundabout == true) roundExitAngle(idx) else null
             if (ov != null) arrowView.set("turn", "straight") else arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
