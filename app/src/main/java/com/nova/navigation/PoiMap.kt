@@ -224,7 +224,7 @@ object PoiMap {
         val bbox = "$s,$w,${s + CELL},${w + CELL}"
         val sb = StringBuilder("[out:json][timeout:30];(")
         for (c in need) for (q in c.q) sb.append("nwr").append(q).append("($bbox);")
-        sb.append(");out center tags 1200;")
+        sb.append(");out tags center 1200;")
         thread {
             // the public servers are often busy: try each one in turn and remember the one that worked
             var r: Net.Result = Net.Result(-1, null, "no server tried")
@@ -233,7 +233,7 @@ object PoiMap {
                 val k = (mirror + n) % MIRRORS.size
                 r = Net.getJsonOnce("POI", MIRRORS[k] + Net.enc(sb.toString()))
                 if (r.json?.optJSONArray("elements") != null) { mirror = k; break }
-                NovaLog.warn("POI", "Server ${MIRRORS[k].substringAfter("//").substringBefore("/")} gave " + (if (r.code > 0) "HTTP ${r.code}" else r.error))
+                NovaLog.warn("POI", "Server ${MIRRORS[k].substringAfter("//").substringBefore("/")} gave " + (if (r.code > 0) "HTTP ${r.code}: " + r.body.replace(Regex("\\s+"), " ").take(160) else r.error))
             }
             val ms = System.currentTimeMillis() - t0
             handler.post {

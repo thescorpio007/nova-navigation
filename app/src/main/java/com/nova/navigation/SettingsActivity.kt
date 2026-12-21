@@ -1244,6 +1244,21 @@ class SettingsActivity : NovaActivity() {
 
     /** Get key · Paste · How-to · Test key, under a key field. */
     private fun keyRow(field: EditText, guide: String, url: String, test: (String) -> String): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val status = NTextView(this).apply { textSize = 13f; setPadding(Ui.dp(this@SettingsActivity, 6), Ui.dp(this@SettingsActivity, 4), 0, Ui.dp(this@SettingsActivity, 6)) }
+        val fmt = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
+        fun showStatus() {
+            val st = Prefs.keyStatus(this, guide)
+            if (st == null) { status.text = "○ " + T.t("Not tested"); status.setTextColor(p.sub) }
+            else if (st.first) { status.text = "✓ " + T.t("Working") + " · " + fmt.format(java.util.Date(st.second)); status.setTextColor(0xFF2E9E4F.toInt()) }
+            else { status.text = "✗ " + st.third + " · " + fmt.format(java.util.Date(st.second)); status.setTextColor(0xFFC62828.toInt()) }
+        }
+        showStatus()
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { Prefs.clearKeyStatus(this@SettingsActivity, guide); showStatus() }
+        })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun small(t: String, f: () -> Unit) = NButton(this).apply {
             text = t
@@ -1266,10 +1281,14 @@ class SettingsActivity : NovaActivity() {
             T.toast(this, "Testing…", Toast.LENGTH_SHORT).show()
             thread {
                 val msg = test(v)
-                runOnUiThread { TBuilder(this).setMessage(msg).setPositiveButton("OK", null).show() }
+                val ok = msg.startsWith("✓")
+                if (v.trim().isNotEmpty() && (ok || msg.startsWith("✗"))) Prefs.setKeyStatus(this, guide, ok, msg.removePrefix("✗").removePrefix("✓").trim().substringBefore(". ").take(90))
+                runOnUiThread { showStatus(); TBuilder(this).setMessage(msg).setPositiveButton("OK", null).show() }
             }
         }, lp())
-        return row
+        box.addView(row)
+        box.addView(status)
+        return box
     }
 
     private fun openUrl(url: String) {

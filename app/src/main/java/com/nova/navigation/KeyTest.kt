@@ -37,18 +37,20 @@ object KeyTest {
     fun tomtom(key: String): String {
         val k = key.trim()
         if (k.isEmpty()) return "Paste the TomTom key first."
-        return try {
-            http.newCall(Request.Builder().url("https://api.tomtom.com/search/2/search/london.json?limit=1&key=$k").build()).execute().use { r ->
-                NovaLog.info("KEYTEST", "TomTom: HTTP ${r.code}")
-                when {
-                    r.isSuccessful -> "✓ The TomTom key works for Search. Routing must also be enabled for the key."
-                    r.code == 401 || r.code == 403 -> "✗ TomTom refused this key (${r.code}). Check it in your TomTom dashboard."
-                    else -> "TomTom answered HTTP ${r.code}. Try again later."
-                }
-            }
-        } catch (e: Throwable) {
-            NovaLog.warn("KEYTEST", "TomTom test failed: ${e.javaClass.simpleName} ${e.message}")
-            "No internet connection or TomTom is unreachable."
+        fun code(url: String): Int = try { http.newCall(Request.Builder().url(url).build()).execute().use { it.code } } catch (e: Throwable) {
+            NovaLog.warn("KEYTEST", "TomTom test failed: ${e.javaClass.simpleName} ${e.message}"); -1 }
+        val search = code("https://api.tomtom.com/search/2/search/london.json?limit=1&key=$k")
+        if (search == -1) return "No internet connection or TomTom is unreachable."
+        val route = code("https://api.tomtom.com/routing/1/calculateRoute/51.5074,-0.1278:51.5085,-0.1257/json?key=$k")
+        val tile = code("https://api.tomtom.com/traffic/map/4/tile/flow/relative0/10/511/340.png?key=$k")
+        NovaLog.info("KEYTEST", "TomTom: search $search, routing $route, traffic tiles $tile")
+        fun st(c: Int) = if (c in 200..299) "✓" else "✗ ($c)"
+        val detail = "Search ${st(search)}, Routing ${st(route)}, Traffic tiles ${st(tile)}"
+        return when {
+            search == 401 || search == 403 -> "✗ TomTom refused this key ($search). Check it in MyTomTom › API & SDK Keys."
+            search in 200..299 && route in 200..299 -> "✓ The TomTom key works. $detail" + if (tile in 200..299) "" else ". The traffic layers need Traffic tiles enabled for the key."
+            search in 200..299 -> "✗ Search works but Routing does not. $detail. Enable Routing for this key in MyTomTom."
+            else -> "✗ TomTom answered HTTP $search. $detail. Try again later."
         }
     }
 

@@ -161,6 +161,9 @@ class NavSession(
     private lateinit var rightColView: LinearLayout
     private var satBadge: SatBadge? = null
     private lateinit var thenRow: LinearLayout
+    private lateinit var junctionBox: LinearLayout
+    private lateinit var junctionView: JunctionView
+    private lateinit var skipPill: NTextView
     private lateinit var thenArrow: ArrowView
     private lateinit var thenText: TextView
     private var bannerSpacer: View? = null
@@ -545,6 +548,16 @@ class NavSession(
         topBox.addView(bannerBox)
         lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(14), dp(2), dp(14), dp(6)) }
         topBox.addView(lanesRow, LinearLayout.LayoutParams(-1, -2))
+        junctionBox = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(2), dp(14), dp(6)); visibility = View.GONE }
+        junctionView = JunctionView(act).apply { mineColor = pal.accent; otherColor = pal.sub; cellColor = pal.chip }
+        junctionBox.addView(junctionView)
+        skipPill = NTextView(act).apply {
+            textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK)
+            background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
+            setPadding(dp(12), dp(6), dp(12), dp(6)); visibility = View.GONE
+        }
+        junctionBox.addView(skipPill, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+        topBox.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
         thenRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -636,7 +649,13 @@ class NavSession(
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         rightColView = rightCol
         satBadge = SatBadge(act, pal).also { b ->
-            rightCol.addView(b.view, LinearLayout.LayoutParams(dp(50), dp(62)).apply { bottomMargin = dp(10) })
+            // under the banner, at the right edge, so it never covers the street name
+            val lp = FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(190), dp(12), 0) }
+            add(b.view, lp)
+            topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, ob ->
+                val want = bt + dp(8)
+                if (lp.topMargin != want && bt > 0) { lp.topMargin = want; b.view.layoutParams = lp }
+            }
         }
         rightCol.addView(circleText("🤖", pal.card).apply { setOnClickListener { act.startActivity(android.content.Intent(act, AskActivity::class.java)) } },
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
@@ -1305,6 +1324,80 @@ class NavSession(
         }
     }
 
+
+    private var junctionLogged = ""
+
+    private fun rel(b: Int, heading: Int): Float = (((b - heading) % 360 + 540) % 360 - 180).toFloat()
+
+    /** Junction picture and the "skip the first side road" hint, about 15 s before the manoeuvre. */
+    private fun updateJunction(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, offRoute: Boolean) {
+        val nxt = steps.getOrNull(idx + 1)
+        val inter = nxt?.intersections?.firstOrNull()
+        val typeOk = nxt != null && !offRoute && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
+        val trigger = (speed * 15.0).coerceIn(120.0, 400.0)
+        if (!typeOk || inter == null || remain > trigger || inter.bearings.isEmpty()) { junctionBox.visibility = View.GONE; return }
+        val heading = nxt!!.bearingBefore
+        val roads = ArrayList<JunctionView.Road>()
+        val modNominal = when (banner?.modifier ?: nxt.modifier) {
+            "left" -> -90f; "right" -> 90f; "slight left" -> -45f; "slight right" -> 45f
+            "sharp left" -> -135f; "sharp right" -> 135f; "uturn" -> 180f; else -> 0f
+        }
+        var mineAng = Float.NaN
+        inter.bearings.forEachIndexed { k, b ->
+            if (k == inter.inIdx) return@forEachIndexed
+            val isOut = k == inter.outIdx
+            val enter = inter.entry.getOrNull(k) ?: true
+            if (!isOut && !enter) return@forEachIndexed
+            val a = rel(b, heading)
+            if (isOut) mineAng = a else if (kotlin.math.abs(a) > 160f) return@forEachIndexed
+            roads.add(JunctionView.Road(a, isOut))
+        }
+        if (mineAng.isNaN() || roads.size < 2) { junctionBox.visibility = View.GONE; return }
+        // the blue icon must point where the big arrow points
+        var diff = kotlin.math.abs(mineAng - modNominal)
+        var fixed = false
+        if (diff > 35f && nxt.modifier != "uturn") {
+            val i = roads.indexOfFirst { it.mine }
+            roads[i] = JunctionView.Road(modNominal, true); fixed = true
+        }
+        val sorted = roads.sortedBy { it.angle }.let { l -> if (l.size > 4) l.filter { it.mine || kotlin.math.abs(it.angle - modNominal) < 100f }.take(4) else l }
+        junctionView.roads = sorted
+        val logKey = "$idx/${sorted.size}/${mineAng.toInt()}"
+        if (logKey != junctionLogged) {
+            junctionLogged = logKey
+            NovaLog.info("JUNCTION", "Step $idx: roads " + sorted.joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, map angle ${mineAng.toInt()}" + if (fixed) " (differs by ${diff.toInt()}: the icon follows the banner arrow)" else " (agree)")
+        }
+        // side roads on the same side as the manoeuvre, between the car and the manoeuvre
+        var skip = 0
+        val dirSign = if (modNominal > 15f) 1 else if (modNominal < -15f) -1 else 0
+        if (dirSign != 0) {
+            val here = engine.along
+            val end = engine.stepEndAlong(idx)
+            steps.getOrNull(idx)?.intersections?.drop(1)?.forEach { x ->
+                val a = engine.alongOf(com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat), 25.0) ?: return@forEach
+                if (a < here + 15.0 || a > end - 25.0) return@forEach
+                val h = steps.getOrNull(idx)?.bearingAfter ?: heading
+                val side = x.bearings.withIndex().any { (k, b) ->
+                    k != x.inIdx && k != x.outIdx && (x.entry.getOrNull(k) ?: true) && (rel(b, h) * dirSign) in 30f..150f
+                }
+                if (side) skip++
+            }
+        }
+        if (skip > 0) {
+            val right = dirSign > 0
+            val t = when {
+                right && skip == 1 -> "Skip the first right, then turn right"
+                right -> "Skip the side roads on the right, then turn right"
+                skip == 1 -> "Skip the first left, then turn left"
+                else -> "Skip the side roads on the left, then turn left"
+            }
+            skipPill.text = t
+            skipPill.visibility = View.VISIBLE
+            if ("sk$idx" !in spoken) { spoken.add("sk$idx"); say(T.t(t)) }
+        } else skipPill.visibility = View.GONE
+        junctionBox.visibility = View.VISIBLE
+    }
+
     private fun refresh() {
         if (ended) return
         val steps = engine.route.steps
@@ -1399,6 +1492,8 @@ class NavSession(
                 }
             }
         }
+
+        try { updateJunction(steps, idx, remain, banner, offRoute) } catch (e: Throwable) { junctionBox.visibility = View.GONE; NovaLog.error("JUNCTION", "Junction picture failed", e) }
 
         // Roundabout view
         val next = steps.getOrNull(idx + 1)

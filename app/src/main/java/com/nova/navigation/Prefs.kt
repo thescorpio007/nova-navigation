@@ -19,28 +19,63 @@ object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("nova_nav", Context.MODE_PRIVATE)
 
     /** Secrets (connector token) are kept encrypted with the Android Keystore. */
-    private fun secure(c: Context) = try {
-        val key = MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            c, "nova_secure", key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    } catch (e: Throwable) {
-        NovaLog.error("PREFS", "Encrypted storage unavailable", e)
-        null
+    @Volatile private var secCache: android.content.SharedPreferences? = null
+    private fun secure(c: Context): android.content.SharedPreferences? {
+        secCache?.let { return it }
+        return try {
+            val key = MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            val sp = EncryptedSharedPreferences.create(
+                c.applicationContext, "nova_secure", key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            secCache = sp
+            sp
+        } catch (e: Throwable) {
+            NovaLog.error("PREFS", "Encrypted storage unavailable", e)
+            null
+        }
     }
+
+    /** Provider keys: kept encrypted; a key saved by an older build in the plain file is moved here the first time it is read. */
+    private fun secretGet(c: Context, k: String): String {
+        val sec = secure(c)
+        if (sec == null) return sp(c).getString(k, "") ?: ""
+        val v = sec.getString(k, null)
+        if (v != null) return v
+        val old = sp(c).getString(k, "") ?: ""
+        if (old.isNotEmpty()) {
+            sec.edit().putString(k, old).apply()
+            sp(c).edit().remove(k).apply()
+            NovaLog.info("PREFS", "Moved the $k setting to the encrypted store")
+        }
+        return old
+    }
+    private fun secretSet(c: Context, k: String, v: String) {
+        val sec = secure(c)
+        if (sec != null) { sec.edit().putString(k, v.trim()).apply(); sp(c).edit().remove(k).apply() }
+        else sp(c).edit().putString(k, v.trim()).apply()
+    }
+
+    /** Result of the last Test key per key: ok, time, short message. */
+    fun keyStatus(c: Context, id: String): Triple<Boolean, Long, String>? {
+        val raw = sp(c).getString("keystat_$id", null) ?: return null
+        return try { val o = org.json.JSONObject(raw); Triple(o.getBoolean("ok"), o.getLong("t"), o.optString("m")) } catch (_: Throwable) { null }
+    }
+    fun setKeyStatus(c: Context, id: String, ok: Boolean, msg: String) =
+        sp(c).edit().putString("keystat_$id", org.json.JSONObject().put("ok", ok).put("t", System.currentTimeMillis()).put("m", msg.take(160)).toString()).apply()
+    fun clearKeyStatus(c: Context, id: String) = sp(c).edit().remove("keystat_$id").apply()
 
     fun provider(c: Context): String = sp(c).getString("provider", MAPBOX) ?: MAPBOX
     fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
 
-    fun mapboxToken(c: Context): String = sp(c).getString("mapbox_token", "") ?: ""
-    fun setMapboxToken(c: Context, v: String) = sp(c).edit().putString("mapbox_token", v.trim()).apply()
+    fun mapboxToken(c: Context): String = secretGet(c, "mapbox_token")
+    fun setMapboxToken(c: Context, v: String) = secretSet(c, "mapbox_token", v)
 
-    fun tomtomKey(c: Context): String = sp(c).getString("tomtom_key", "") ?: ""
-    fun setTomtomKey(c: Context, v: String) = sp(c).edit().putString("tomtom_key", v.trim()).apply()
-    fun googleKey(c: Context): String = sp(c).getString("google_key", "") ?: ""
-    fun setGoogleKey(c: Context, v: String) = sp(c).edit().putString("google_key", v.trim()).apply()
+    fun tomtomKey(c: Context): String = secretGet(c, "tomtom_key")
+    fun setTomtomKey(c: Context, v: String) = secretSet(c, "tomtom_key", v)
+    fun googleKey(c: Context): String = secretGet(c, "google_key")
+    fun setGoogleKey(c: Context, v: String) = secretSet(c, "google_key", v)
 
     fun relayToken(c: Context): String = secure(c)?.getString("relay_token", "") ?: ""
     fun setRelayToken(c: Context, v: String) {
