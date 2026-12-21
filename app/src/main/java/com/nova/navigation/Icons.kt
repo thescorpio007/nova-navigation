@@ -60,7 +60,7 @@ class ArrowView(c: Context) : View(c) {
             type == "arrive" -> arrive(cv, s)
             type == "roundabout" || type == "rotary" || type == "roundabout turn" -> roundabout(cv, s)
             modifier == "uturn" -> uturn(cv, s)
-            type == "fork" || type == "off ramp" -> fork(cv, s)
+            type == "fork" || type == "off ramp" || modifier == "slight left" || modifier == "slight right" -> fork(cv, s)
             type == "merge" || type == "on ramp" -> bend(cv, s, if (modifier.isEmpty() || modifier == "straight") 0f else if (isLeft(modifier)) -28f else 28f)
             else -> bend(cv, s, angle(modifier))
         }

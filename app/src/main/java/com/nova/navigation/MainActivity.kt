@@ -90,6 +90,7 @@ class MainActivity : NovaActivity() {
     override fun canRedraw(): Boolean = nav == null
     private val chrome = ArrayList<View>()
     private var satBadge: SatBadge? = null
+    private var mapCol: LinearLayout? = null
     private var hubOn = false
     private var lastLocSave = 0L
     /** When the last position arrived from the phone; the locate button is green only while it is fresh (15 s). */
@@ -262,9 +263,11 @@ class MainActivity : NovaActivity() {
                 mv.scalebar.updateSettings {
                     enabled = true
                     isMetricUnits = true
-                    position = Gravity.TOP or Gravity.END
-                    marginTop = dp(48).toFloat()
-                    marginRight = dp(14).toFloat()
+                    position = Gravity.BOTTOM or Gravity.START
+                    marginBottom = dp(206).toFloat()
+                    marginLeft = dp(84).toFloat()
+                    isMetricUnits = true
+                    ratio = 0.5f
                 }
                 mv.compass.updateSettings { enabled = false }
             } catch (e: Throwable) {
@@ -276,6 +279,7 @@ class MainActivity : NovaActivity() {
             overview = Overview(this).also { it.build(root) }
         }
         addMenuButton()
+        if (mapView != null) addMapColumn()
         addMenu()
         if (mapView != null && (simMode || routes.isNotEmpty() || destination != null)) {
             showSheet(false)
@@ -311,17 +315,72 @@ class MainActivity : NovaActivity() {
         root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(40), 0, 0) })
         chrome.add(b)
         menuBtn = b
-        try {
-            satBadge?.detach()
-            val sb = SatBadge(this, pal)
-            root.addView(sb.view, FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(36), dp(16), 0) })
-            chrome.add(sb.view)
-            satBadge = sb
-            sb.attach()
-        } catch (e: Throwable) { NovaLog.warn("MAP", "Satellite badge failed: ${e.message}") }
     }
 
-    /** Recentre button and the vehicle chip, just above the bottom sheet. */
+    private fun roundBtn(label: String, size: Float = 22f, onClick: () -> Unit) = NTextView(this).apply {
+        text = label
+        textSize = size
+        gravity = Gravity.CENTER
+        setTextColor(pal.text)
+        background = Ui.round(pal.card, dp(25).toFloat())
+        elevation = dp(4).toFloat()
+        setOnClickListener { onClick() }
+    }
+
+    /** Right-hand buttons of the normal map: satellite status, North, zoom in, zoom out, Layers. */
+    private fun addMapColumn() {
+        try {
+            satBadge?.detach()
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            val sb = SatBadge(this, pal)
+            col.addView(sb.view, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
+            val comp = CompassView(this).apply {
+                bgColor = pal.card; ink = pal.text; accent = pal.accent
+                northUp = Prefs.northUp(this@MainActivity)
+                elevation = dp(4).toFloat()
+                setOnClickListener {
+                    val nu = !Prefs.northUp(this@MainActivity)
+                    Prefs.setNorthUp(this@MainActivity, nu)
+                    northUp = nu
+                    mapView?.let { MapFit.reset(it) }
+                    T.toast(this@MainActivity, if (nu) "North up" else "Heading up", Toast.LENGTH_SHORT).show()
+                }
+            }
+            col.addView(comp, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
+            col.addView(roundBtn("＋", 26f) { zoomMap(1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
+            col.addView(roundBtn("－", 26f) { zoomMap(-1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
+            col.addView(roundBtn("🗂") { layersPanel() }, LinearLayout.LayoutParams(dp(50), dp(50)))
+            root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(40), dp(12), 0) })
+            chrome.add(col)
+            mapCol = col
+            satBadge = sb
+            sb.attach()
+        } catch (e: Throwable) { NovaLog.warn("MAP", "Button column failed: ${e.message}") }
+    }
+
+    private fun zoomMap(d: Double) {
+        try {
+            val mv = mapView ?: return
+            mv.mapboxMap.setCamera(CameraOptions.Builder().zoom((mv.mapboxMap.cameraState.zoom + d).coerceIn(2.0, 20.0)).build())
+        } catch (_: Throwable) {}
+    }
+
+    /** Layers: a switch for every kind of map item; changes show at once. */
+    private fun layersPanel() {
+        val cats = PoiMap.cats
+        val names = T.arr(cats.map { it.emoji + "  " + it.title }.toTypedArray())
+        val checked = BooleanArray(cats.size) { PoiMap.on(this, cats[it].key) }
+        TBuilder(this).setTitle("Layers")
+            .setMultiChoiceItems(names, checked) { _, i, on ->
+                Prefs.setPoiOn(this, cats[i].key, on)
+                PoiMap.changed()
+            }
+            .setNegativeButton("Close", null)
+            .setPositiveButton("More in Settings") { _, _ -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "mapitems")) }
+            .show()
+    }
+
+    /** Recentre button, just above the bottom sheet. */
     private fun addFloating() {
         val rc = squareButton("◎") {
             if (gpsGreen == true) {
@@ -344,19 +403,6 @@ class MainActivity : NovaActivity() {
         chrome.add(gl)
         updateLocateButton()
 
-        val chip = NTextView(this).apply {
-            textSize = 16f
-            setTextColor(Color.BLACK)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = Ui.round(pal.accent, dp(22).toFloat())
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            elevation = dp(4).toFloat()
-            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java).putExtra("page", "vehicle")) }
-        }
-        root.addView(chip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(196)) })
-        carChip = chip
-        chrome.add(chip)
-        refreshChip()
     }
 
     private fun refreshChip() {
@@ -502,7 +548,7 @@ class MainActivity : NovaActivity() {
         expanded = true
         listScroll.visibility = View.VISIBLE
         recenterBtn?.visibility = View.GONE
-        carChip?.visibility = View.GONE
+        mapCol?.visibility = View.GONE
         if (searchBox.text.toString().trim().length < 3) showRecents()
     }
 
@@ -512,7 +558,7 @@ class MainActivity : NovaActivity() {
         listScroll.visibility = View.GONE
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
-        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; carChip?.visibility = View.VISIBLE }
+        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE }
     }
 
     private fun startVoiceSearch() {
@@ -536,7 +582,7 @@ class MainActivity : NovaActivity() {
         sheet.visibility = if (on) View.VISIBLE else View.GONE
         val vis = if (on && !expanded) View.VISIBLE else View.GONE
         recenterBtn?.visibility = vis
-        carChip?.visibility = vis
+        mapCol?.visibility = vis
     }
 
     // ---------------------------------------------------------------- recent places

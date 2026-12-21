@@ -5,25 +5,39 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import java.util.Locale
 
-/** Small satellite status badge: green = good, amber = weak, red = no position. Tap for details. */
+/**
+ * Satellite status button: a round button with a satellite and the number of satellites used inside a ring
+ * (green = good, amber = weak, red = no position), the accuracy in small text underneath, and a small dot
+ * for the source in use. Tap for details.
+ */
 class SatBadge(private val c: Context, private val pal: Theme.Pal) {
-    private val icon = NTextView(c).apply { text = "🛰"; textSize = 15f; gravity = Gravity.CENTER }
-    private val count = NTextView(c).apply { textSize = 13f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD) }
-    private val acc = NTextView(c).apply { textSize = 10f; gravity = Gravity.CENTER; setTextColor(pal.sub) }
+    private val icon = NTextView(c).apply { text = "🛰"; textSize = 17f; gravity = Gravity.CENTER; includeFontPadding = false }
+    private val count = NTextView(c).apply { textSize = 15f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD); includeFontPadding = false }
+    private val acc = NTextView(c).apply { textSize = 11f; gravity = Gravity.CENTER; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD); includeFontPadding = false }
+    private val dot = View(c)
+    private val circle = FrameLayout(c).apply { elevation = Ui.dp(c, 4).toFloat() }
     val view = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        elevation = Ui.dp(c, 4).toFloat()
-        addView(icon, LinearLayout.LayoutParams(-2, -2))
-        addView(count, LinearLayout.LayoutParams(-2, -2))
-        addView(acc, LinearLayout.LayoutParams(-2, -2))
+        gravity = Gravity.CENTER_HORIZONTAL
         setOnClickListener { details() }
     }
     private val l: () -> Unit = { update() }
     private var on = false
+
+    init {
+        val d = Ui.dp(c, 50)
+        val inner = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        inner.addView(icon, LinearLayout.LayoutParams(-2, -2))
+        inner.addView(count, LinearLayout.LayoutParams(-2, -2))
+        circle.addView(inner, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        circle.addView(dot, FrameLayout.LayoutParams(Ui.dp(c, 12), Ui.dp(c, 12), Gravity.TOP or Gravity.END).apply { setMargins(0, Ui.dp(c, 2), Ui.dp(c, 2), 0) })
+        view.addView(circle, LinearLayout.LayoutParams(d, d))
+        view.addView(acc, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 2) })
+    }
 
     fun attach() {
         if (on) return
@@ -42,11 +56,13 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal) {
         val q = LocationHub.quality()
         val used = LocationHub.status?.used ?: 0
         val col = when (q) { 2 -> 0xFF2E9E4F.toInt(); 1 -> 0xFFFFA000.toInt(); else -> 0xFFE53935.toInt() }
-        view.background = Ui.round(pal.card, Ui.dp(c, 26).toFloat(), col, Ui.dp(c, 3))
+        circle.background = Ui.round(pal.card, Ui.dp(c, 25).toFloat(), col, Ui.dp(c, 4))
         count.setTextColor(col)
         count.text = used.toString()
         val loc = LocationHub.lastLoc
         acc.text = if (q > 0 && loc != null && loc.hasAccuracy()) String.format(Locale.US, "±%.0f m", loc.accuracy) else "–"
+        val src = when (LocationHub.lastSource) { "GPS" -> 0xFF1E88E5.toInt(); "Network" -> 0xFF8E44AD.toInt(); "Fused" -> 0xFF00897B.toInt(); "Car link" -> 0xFFFF6F00.toInt(); else -> Color.TRANSPARENT }
+        dot.background = if (src == Color.TRANSPARENT) null else Ui.round(src, Ui.dp(c, 6).toFloat(), Color.WHITE, Ui.dp(c, 1))
     }
 
     private fun details() {

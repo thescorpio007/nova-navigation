@@ -1363,21 +1363,40 @@ class NavSession(
             bannerRef.text = ref
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
             lanesRow.removeAllViews()
-            banner?.lanes?.forEach { lane ->
-                val box = LinearLayout(act).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
-                    setPadding(dp(6), dp(4), dp(6), dp(4))
-                    background = Ui.round(if (lane.active) pal.accent else pal.chip, dp(8).toFloat())
+            run {
+                val all = banner?.lanes.orEmpty()
+                if (all.isEmpty()) return@run
+                // many lanes: show the highlighted ones plus one grey lane on each side
+                var list = all
+                if (all.size > 6) {
+                    val f = all.indexOfFirst { it.active }
+                    val l = all.indexOfLast { it.active }
+                    if (f >= 0) list = all.subList(maxOf(0, f - 1), minOf(all.size, l + 2))
                 }
-                val dirs = lane.directions.ifEmpty { listOf("straight") }
-                dirs.forEach { d ->
-                    box.addView(ArrowView(act).apply {
-                        color = if (lane.active) Color.BLACK else pal.sub and 0x00FFFFFF or 0xCC000000.toInt()
-                        set("turn", if (d == "straight") "straight" else d)
-                    }, LinearLayout.LayoutParams(dp(34), dp(34)))
+                // the highlighted lanes draw the manoeuvre direction, so they always agree with the big arrow
+                val mod = (banner?.modifier ?: "").ifEmpty { "straight" }
+                val screenW = if (root.width > 0) root.width else act.resources.displayMetrics.widthPixels
+                val availPx = screenW - dp(28) - dp(82)          // keeps clear of the round buttons on the right
+                val maxArrows = list.maxOf { if (it.active) 1 else it.directions.size.coerceAtLeast(1) }
+                val per = availPx / list.size - dp(6) - dp(12)
+                val sz = (per / maxArrows).coerceIn(dp(18), dp(34))
+                list.forEach { lane ->
+                    val box = LinearLayout(act).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(6), dp(4), dp(6), dp(4))
+                        background = Ui.round(if (lane.active) pal.accent else pal.chip, dp(8).toFloat())
+                    }
+                    val dirs = if (lane.active) listOf(if (mod == "straight" && lane.activeDir.isNotEmpty()) lane.activeDir else mod)
+                    else lane.directions.ifEmpty { listOf("straight") }
+                    dirs.forEach { d ->
+                        box.addView(ArrowView(act).apply {
+                            color = if (lane.active) Color.BLACK else pal.sub and 0x00FFFFFF or 0xCC000000.toInt()
+                            set("turn", d)
+                        }, LinearLayout.LayoutParams(sz, sz))
+                    }
+                    lanesRow.addView(box, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
                 }
-                lanesRow.addView(box, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
             }
         }
 

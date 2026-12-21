@@ -10,7 +10,7 @@ object Routing {
 
     class Voice(val distanceAlong: Double, val text: String)
 
-    class Lane(val directions: List<String>, val active: Boolean)
+    class Lane(val directions: List<String>, val active: Boolean, val activeDir: String = "")
 
     class Banner(
         val distanceAlong: Double,
@@ -256,7 +256,7 @@ object Routing {
                                 if (comp.optString("type") == "lane") {
                                     val d = ArrayList<String>()
                                     comp.optJSONArray("directions")?.let { da -> for (x in 0 until da.length()) d.add(da.getString(x)) }
-                                    lanes.add(Lane(d, comp.optBoolean("active")))
+                                    lanes.add(Lane(d, comp.optBoolean("active"), comp.optString("active_direction", "")))
                                 }
                             }
                         }
