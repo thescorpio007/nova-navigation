@@ -146,6 +146,7 @@ class GpsActivity : NovaActivity() {
                 c1.addView(line3("Total", String.format(Locale.US, "%d / %d", s.seen, s.used), "", if (rs == null) "${rem.used}" else String.format(Locale.US, "%d / %d", rem.seen, rem.used), "", true))
                 if (rs == null) c1.addView(NTextView(this).apply { text = "The other phone runs an older Nova: it sends only the number of satellites it uses. Install the newest build on it."; textSize = 12f; setTextColor(p.sub) })
             }
+        }
         add(c1)
 
         val c2 = card()
