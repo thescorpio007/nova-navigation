@@ -63,6 +63,33 @@ class NavEngine(val route: Routing.RouteInfo) {
 
     fun currentFix(): Fix = fixAt(0.0)
 
+    /** Jumps to a distance along the route (rewind in the simulation). */
+    fun seek(a: Double) {
+        along = a.coerceIn(0.0, totalM)
+        lastSeg = 0
+        while (lastSeg < n - 2 && cum[lastSeg + 1] < along) lastSeg++
+    }
+
+    /** The point on the route at this distance. */
+    fun pointAt(a: Double): Point {
+        if (n < 2) return route.points.firstOrNull() ?: Point.fromLngLat(0.0, 0.0)
+        val d = a.coerceIn(0.0, totalM)
+        var i = 0
+        while (i < n - 2 && cum[i + 1] < d) i++
+        val segLen = max(cum[i + 1] - cum[i], 0.01)
+        val t = ((d - cum[i]) / segLen).coerceIn(0.0, 1.0)
+        val p = route.points[i]; val q = route.points[i + 1]
+        return Point.fromLngLat(p.longitude() + (q.longitude() - p.longitude()) * t, p.latitude() + (q.latitude() - p.latitude()) * t)
+    }
+
+    /** How much the route line really bends within [span] m either side of a point (degrees, 0-180). */
+    fun bendAt(a: Double, span: Double = 60.0): Double {
+        if (n < 2) return 180.0
+        val b1 = bearing(pointAt(a - span), pointAt(a - 5.0))
+        val b2 = bearing(pointAt(a + 5.0), pointAt(a + span))
+        return Math.abs(((b2 - b1) % 360.0 + 540.0) % 360.0 - 180.0)
+    }
+
     private fun fixAt(off: Double): Fix {
         if (n < 2) return Fix(route.points.firstOrNull() ?: Point.fromLngLat(0.0, 0.0), 0.0, off)
         var i = lastSeg

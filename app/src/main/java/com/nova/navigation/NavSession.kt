@@ -300,6 +300,14 @@ class NavSession(
                 circleStrokeColor("#FFFFFF")
                 circleStrokeWidth(3.0)
             })
+            style?.addSource(geoJsonSource(RING_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
+            style?.addLayer(circleLayer(RING_LAYER, RING_SRC) {
+                circleRadius(16.0)
+                circleOpacity(0.0)
+                circleStrokeColor("#00B0FF")
+                circleStrokeWidth(4.0)
+                circleStrokeOpacity(1.0)
+            })
             style?.addSource(geoJsonSource(POS_SRC) { geometry(engine.currentFix().snapped) })
         } catch (e: Throwable) {
             NovaLog.error("NAV", "Could not add the position marker", e)
@@ -836,6 +844,11 @@ class NavSession(
             background = Ui.round(Color.parseColor("#FFB300"), dp(10).toFloat())
             setPadding(dp(8), dp(3), dp(8), dp(3))
         }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        bar.addView(NTextView(act).apply {
+            text = "⏮"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
+            setOnClickListener { rewind(false) }
+            setOnLongClickListener { rewind(true); true }
+        }, LinearLayout.LayoutParams(dp(44), dp(40)))
         val play = NTextView(act).apply {
             text = "⏸"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener {
@@ -1128,6 +1141,7 @@ class NavSession(
     private fun swapEngine(e: NavEngine) {
         drivenBase += engine.along
         engine = e
+        sideCache.clear(); bendCache.clear(); ringKey = ""; arrowLogged = ""
         camBearing = Double.NaN
     }
 
@@ -1396,6 +1410,100 @@ class NavSession(
 
     private var junctionLogged = ""
 
+    // ---- wrong-junction / straight-route rules (build 42)
+    private val sideCache = HashMap<String, List<Double>>()
+    private val bendCache = HashMap<Int, Double>()
+    private var arrowLogged = ""
+    private var ringKey = ""
+
+    private fun dirSignOf(m: String): Int = when (m) {
+        "left", "slight left", "sharp left" -> -1
+        "right", "slight right", "sharp right" -> 1
+        else -> 0
+    }
+
+    /** Positions along the route of side roads (same side as the turn) between the car and the manoeuvre ending step [idx]. */
+    private fun sideRoadsAhead(steps: List<Routing.Step>, idx: Int, dirSign: Int): Int {
+        if (dirSign == 0) return 0
+        val key = "$idx/$dirSign"
+        val list = sideCache.getOrPut(key) {
+            val st = steps.getOrNull(idx) ?: return@getOrPut emptyList()
+            val end = engine.stepEndAlong(idx)
+            val out = ArrayList<Double>()
+            st.intersections.drop(1).forEach { x ->
+                val a = engine.alongOf(com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat), 25.0) ?: return@forEach
+                if (a > end - 25.0) return@forEach
+                val h = st.bearingAfter
+                val side = x.bearings.withIndex().any { (k, b) ->
+                    k != x.inIdx && k != x.outIdx && (x.entry.getOrNull(k) ?: true) && (rel(b, h) * dirSign) in 30f..150f
+                }
+                if (side) out.add(a)
+            }
+            out
+        }
+        val here = engine.along
+        return list.count { it >= here + 15.0 }
+    }
+
+    /** True when the route line is nearly straight at the manoeuvre ending step [k] although the provider says turn. */
+    private fun routeIsStraight(k: Int, type: String, mod: String): Boolean {
+        if (mod != "left" && mod != "right" && mod != "sharp left" && mod != "sharp right") return false
+        if (type != "turn" && type != "end of road") return false
+        val bend = bendCache.getOrPut(k) { engine.bendAt(engine.stepEndAlong(k)) }
+        return bend < 15.0
+    }
+
+    /** null = normal arrow, "wrong" = a side road on the turn side lies before the turn, "straight" = the route does not really turn. */
+    private fun arrowOverride(steps: List<Routing.Step>, idx: Int, banner: Routing.Banner?): String? {
+        banner ?: return null
+        val nxt = steps.getOrNull(idx + 1) ?: return null
+        if (nxt.isRoundabout || nxt.type == "arrive" || nxt.type == "depart" || banner.modifier == "uturn" || banner.type.isEmpty()) return null
+        if (routeIsStraight(idx, banner.type, banner.modifier)) return "straight"
+        if (sideRoadsAhead(steps, idx, dirSignOf(banner.modifier)) > 0) return "wrong"
+        return null
+    }
+
+    private fun updateRing(steps: List<Routing.Step>, idx: Int, offRoute: Boolean) {
+        val nxt = steps.getOrNull(idx + 1)
+        val show = nxt != null && !offRoute && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
+        val key = if (show) "$idx" else "-"
+        if (key == ringKey) return
+        ringKey = key
+        try {
+            val fc = if (show) FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(engine.pointAt(engine.stepEndAlong(idx)))))
+            else FeatureCollection.fromFeatures(emptyList<Feature>())
+            mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(RING_SRC)?.featureCollection(fc)
+        } catch (e: Throwable) {
+            NovaLog.warn("NAV", "Could not draw the turn ring: ${e.message}")
+        }
+    }
+
+    private fun rewind(hold: Boolean) {
+        val before = engine.along
+        val target: Double
+        if (hold) {
+            target = before - max(simSpeed, 8.0) * 15.0
+        } else {
+            var k = engine.stepIndex() - 1
+            var t = 0.0
+            while (k >= 0) {
+                t = max(0.0, engine.stepEndAlong(k) - 150.0)
+                if (before - t > 30.0) break
+                k--
+            }
+            target = if (k < 0) 0.0 else t
+        }
+        engine.seek(max(0.0, target))
+        drivenBase += before - engine.along          // the trip record keeps counting the distance driven
+        spoken.clear()
+        junctionLogged = ""
+        arrowLogged = ""
+        ringKey = ""
+        camBearing = Double.NaN
+        NovaLog.info("SIM", "Rewind (${if (hold) "15 s" else "manoeuvre"}): ${before.toInt()} m -> ${engine.along.toInt()} m, step ${engine.stepIndex()}")
+        refresh()
+    }
+
     private fun rel(b: Int, heading: Int): Float = (((b - heading) % 360 + 540) % 360 - 180).toFloat()
 
     /** One row for lanes or junction roads: from 1 km (town) or 2 km (fast roads) before the manoeuvre. */
@@ -1409,7 +1517,8 @@ class NavSession(
     private fun hideJunction() { junctionView.visibility = View.GONE; skipPill.visibility = View.GONE; syncRow() }
 
     /** Junction picture (when the road has no lane data) and the "skip the first side road" hint. */
-    private fun updateJunction(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, offRoute: Boolean) {
+    private fun updateJunction(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, offRoute: Boolean, ov: String? = null) {
+        if (ov == "straight") { hideJunction(); return }
         val nxt = steps.getOrNull(idx + 1)
         val inter = nxt?.intersections?.firstOrNull()
         val typeOk = nxt != null && !offRoute && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
@@ -1447,21 +1556,8 @@ class NavSession(
             NovaLog.info("JUNCTION", "Step $idx: roads " + sorted.joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, map angle ${mineAng.toInt()}" + if (fixed) " (differs by ${diff.toInt()}: the icon follows the banner arrow)" else " (agree)")
         }
         // side roads on the same side as the manoeuvre, between the car and the manoeuvre
-        var skip = 0
         val dirSign = if (modNominal > 15f) 1 else if (modNominal < -15f) -1 else 0
-        if (dirSign != 0) {
-            val here = engine.along
-            val end = engine.stepEndAlong(idx)
-            steps.getOrNull(idx)?.intersections?.drop(1)?.forEach { x ->
-                val a = engine.alongOf(com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat), 25.0) ?: return@forEach
-                if (a < here + 15.0 || a > end - 25.0) return@forEach
-                val h = steps.getOrNull(idx)?.bearingAfter ?: heading
-                val side = x.bearings.withIndex().any { (k, b) ->
-                    k != x.inIdx && k != x.outIdx && (x.entry.getOrNull(k) ?: true) && (rel(b, h) * dirSign) in 30f..150f
-                }
-                if (side) skip++
-            }
-        }
+        val skip = sideRoadsAhead(steps, idx, dirSign)
         if (skip > 0) {
             val right = dirSign > 0
             val t = when {
@@ -1474,7 +1570,7 @@ class NavSession(
             skipPill.visibility = View.VISIBLE
             if ("sk$idx" !in spoken) { spoken.add("sk$idx"); say(T.t(t)) }
         } else skipPill.visibility = View.GONE
-        junctionView.visibility = if (lanesRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        junctionView.visibility = if (lanesRow.visibility == View.VISIBLE || ov == "wrong") View.GONE else View.VISIBLE
         syncRow()
     }
 
@@ -1485,8 +1581,12 @@ class NavSession(
         val remain = engine.remainingInStep()
         val cur = steps.getOrNull(idx)
 
+        val banners = cur?.banners.orEmpty()
+        val banner = banners.filter { it.distanceAlong >= remain }.minByOrNull { it.distanceAlong } ?: banners.firstOrNull()
+        val ov: String? = try { arrowOverride(steps, idx, banner) } catch (e: Throwable) { null }
+
         // Voice: speak the closest announcement that is due, once.
-        if (cur != null) {
+        if (cur != null && ov != "wrong") {
             val due = cur.voice.withIndex().filter { (k, v) -> v.distanceAlong >= remain && "v$idx/$k" !in spoken }
             if (due.isNotEmpty()) {
                 due.forEach { spoken.add("v$idx/${it.index}") }
@@ -1495,13 +1595,11 @@ class NavSession(
                 if (northUp && Prefs.compassVoice(act) && nxt != null && nxt.type != "arrive" && nxt.type != "depart") {
                     text += VoiceGuide.heading(lang, nxt.bearingAfter.toDouble())
                 }
-                say(text)
+                if (ov != "straight") say(text)
             }
         }
 
-        // Banner: the closest one that is due.
-        val banners = cur?.banners.orEmpty()
-        val banner = banners.filter { it.distanceAlong >= remain }.minByOrNull { it.distanceAlong } ?: banners.firstOrNull()
+        // Banner: the closest one that is due (chosen above, with the wrong-junction / straight-route rule).
         val offRoute = !sim && offM > offLimit && arrivedAt == 0L
         if (offRoute) {
             arrowView.visibility = View.GONE
@@ -1523,7 +1621,7 @@ class NavSession(
             nowOn.text = if (here.isNotEmpty()) T.t("Now on") + " " + here else ""
             nowOn.visibility = if (here.isNotEmpty()) View.VISIBLE else View.GONE
             arrowView.exitAngle = if (steps.getOrNull(idx + 1)?.isRoundabout == true) roundExitAngle(idx) else null
-            arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
+            if (ov != null) arrowView.set("turn", "straight") else arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
             val ref = (steps.getOrNull(idx + 1)?.ref ?: cur?.ref).orEmpty()
             var nameText = banner?.text ?: cur?.name.orEmpty()
@@ -1532,13 +1630,14 @@ class NavSession(
                 val stripped = nameText.replace(Regex("^\\s*" + Regex.escape(ref) + "\\s*[/\\-–|·:]?\\s*", RegexOption.IGNORE_CASE), "").trim()
                 if (stripped.isNotEmpty()) nameText = stripped
             }
+            if (ov == "wrong") nameText = T.t("Continue straight")
             bannerText.text = nameText
             bannerRef.text = ref
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
             lanesRow.removeAllViews(); lanesRow.visibility = View.GONE
             run {
                 val all = banner?.lanes.orEmpty()
-                if (all.isEmpty() || remain > rowGate()) return@run
+                if (all.isEmpty() || remain > rowGate() || ov == "wrong") return@run
                 // many lanes: show the highlighted ones plus one grey lane on each side
                 var list = all
                 if (all.size > 6) {
@@ -1547,7 +1646,7 @@ class NavSession(
                     if (f >= 0) list = all.subList(maxOf(0, f - 1), minOf(all.size, l + 2))
                 }
                 // the highlighted lanes draw the manoeuvre direction, so they always agree with the big arrow
-                val mod = (banner?.modifier ?: "").ifEmpty { "straight" }
+                val mod = if (ov == "straight") "straight" else (banner?.modifier ?: "").ifEmpty { "straight" }
                 val screenW = if (root.width > 0) root.width else act.resources.displayMetrics.widthPixels
                 val availPx = ((screenW - dp(28) - dp(82)) * 0.72f).toInt()          // keeps clear of the round buttons on the right
                 val maxArrows = list.maxOf { if (it.active) 1 else it.directions.size.coerceAtLeast(1) }
@@ -1574,7 +1673,19 @@ class NavSession(
             }
         }
 
-        try { updateJunction(steps, idx, remain, banner, offRoute) } catch (e: Throwable) { hideJunction(); NovaLog.error("JUNCTION", "Junction picture failed", e) }
+        try { updateJunction(steps, idx, remain, banner, offRoute, ov) } catch (e: Throwable) { hideJunction(); NovaLog.error("JUNCTION", "Junction picture failed", e) }
+
+        try {
+            updateRing(steps, idx, offRoute)
+            val key = "$idx/${banner?.type}/${banner?.modifier}/$ov"
+            if (key != arrowLogged && banner != null) {
+                arrowLogged = key
+                val tp = engine.pointAt(engine.stepEndAlong(idx))
+                val cp = engine.currentFix().snapped
+                NovaLog.info("ARROW", "Step $idx: ${banner.type} ${banner.modifier} -> shown " + (if (ov != null) "straight ($ov)" else "as given") +
+                    ", ${remain.toInt()} m to the turn, turn point ${"%.5f".format(tp.latitude())},${"%.5f".format(tp.longitude())}, car ${"%.5f".format(cp.latitude())},${"%.5f".format(cp.longitude())}, bend ${"%.0f".format(engine.bendAt(engine.stepEndAlong(idx)))}°, side roads ${sideRoadsAhead(steps, idx, dirSignOf(banner.modifier))}")
+            }
+        } catch (e: Throwable) { NovaLog.warn("ARROW", "Arrow log failed: ${e.message}") }
 
         // Roundabout view
         val next = steps.getOrNull(idx + 1)
@@ -1605,7 +1716,8 @@ class NavSession(
             && steps.getOrNull(idx + 2) != null && afterB.type.isNotEmpty()) {
             val thenRound = steps.getOrNull(idx + 2)?.isRoundabout == true
             thenArrow.exitAngle = if (thenRound) roundExitAngle(idx + 1) else null
-            thenArrow.set(if (thenRound) "roundabout" else afterB.type, afterB.modifier)
+            val thenStraight = !thenRound && routeIsStraight(idx + 1, afterB.type, afterB.modifier)
+            thenArrow.set(if (thenRound) "roundabout" else if (thenStraight) "turn" else afterB.type, if (thenStraight) "straight" else afterB.modifier)
             val thenExit = steps.getOrNull(idx + 2)?.exit ?: 0
             thenText.text = Units.distanceShort(after.distance) + (if (thenRound && thenExit > 0) "  ·  exit $thenExit" else "")
             thenRow.visibility = View.VISIBLE
@@ -1990,6 +2102,8 @@ class NavSession(
         val style = mv.mapboxMap.style ?: return
         removeRouteLayers(style)
         try { style.removeStyleLayer(POS_LAYER) } catch (_: Throwable) {}
+        try { style.removeStyleLayer(RING_LAYER) } catch (_: Throwable) {}
+        try { style.removeStyleSource(RING_SRC) } catch (_: Throwable) {}
         try { style.removeStyleLayer(CAM_LAYER) } catch (_: Throwable) {}
         try { style.removeStyleSource(CAM_SRC) } catch (_: Throwable) {}
         try { style.removeStyleSource(POS_SRC) } catch (_: Throwable) {}
@@ -2001,6 +2115,8 @@ class NavSession(
         private const val CASING_LAYER = "nav-casing"
         private const val POS_SRC = "nav-pos-src"
         private const val POS_LAYER = "nav-pos"
+        private const val RING_SRC = "nav-ring-src"
+        private const val RING_LAYER = "nav-ring"
         private const val CAM_SRC = "nav-cam-src"
         private const val CAM_LAYER = "nav-cam"
         private const val CONG_SRC = "nav-cong-src-"
