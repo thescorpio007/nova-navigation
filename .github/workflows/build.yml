@@ -31,7 +31,7 @@ jobs:
         run: |
           gh release create "buildlog-${NOVA_BUILD_NUMBER}" build.log \
             --title "Failed build ${NOVA_BUILD_NUMBER} - log" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Late route results can no longer bring the route card, the Avoid chip and a second arrow back over the driving screen. Smooth car movement stays on."
+            --notes "Build ${NOVA_BUILD_NUMBER}: lane row always shown full width under the banner (Mapbox, TomTom, OpenStreetMap lanes, else a marked estimate) with an advice pill and voice once; the satellite badge floats (hold and drag, double tap resets); speed cameras try five Overpass servers."
       - name: Name the APK
         run: |
           mkdir -p out
@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (route options stay hidden while driving)" \
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (lane row always on, floating satellite badge)" \
             --notes "Build ${NOVA_BUILD_NUMBER}: Settings 12.6 All files access (lets Nova replace its own old log and report files in Download); no warning is logged when the file is saved under a dated name; Health check no longer treats a Download copy warning as a storage or permission problem. Untested on a phone."
