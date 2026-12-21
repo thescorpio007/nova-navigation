@@ -46,6 +46,17 @@ class Overview(private val m: MainActivity) {
     private var visible = false
     /** True while a label could not be placed yet (the map was not ready); tried again on the next tick. */
     private var labelsPending = false
+    private lateinit var chipsView: LinearLayout
+    private lateinit var topRowView: LinearLayout
+    /** True after the person moved the map by hand: the automatic fit stops until the next change of routes. */
+    private var userMoved = false
+    private var lastSheetH = -1
+    private var moveHooked = false
+    private val moveListener = object : com.mapbox.maps.plugin.gestures.OnMoveListener {
+        override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) { userMoved = true }
+        override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector) = false
+        override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) {}
+    }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -117,6 +128,7 @@ class Overview(private val m: MainActivity) {
             setOnClickListener { m.swapEnds() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
         topRow.addView(card, LinearLayout.LayoutParams(0, -2, 1f))
+        topRowView = topRow
         container.addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(10), dp(40), dp(10), 0) })
 
         // Avoid chip + simulation tag
@@ -140,6 +152,7 @@ class Overview(private val m: MainActivity) {
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
         chips.addView(simTag, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        chipsView = chips
         container.addView(chips, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(150), 0, 0) })
 
         // bottom card
@@ -150,12 +163,23 @@ class Overview(private val m: MainActivity) {
             elevation = dp(8).toFloat()
         }
         container.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        bottom.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
+            val h = b - t
+            if (visible && h != lastSheetH && h != ob - ot) {
+                lastSheetH = h
+                if (!userMoved && m.routes.isNotEmpty()) doFit()
+                placeLabels()
+            }
+        }
         root.addView(container, FrameLayout.LayoutParams(-1, -1))
     }
 
     fun show() {
         visible = true
         container.visibility = View.VISIBLE
+        try {
+            if (!moveHooked) { m.mapView?.gestures?.addOnMoveListener(moveListener); moveHooked = true }
+        } catch (_: Throwable) {}
         m.menuButtonVisible(false)
         m.scaleBarOn(false)
         refresh()
@@ -166,6 +190,9 @@ class Overview(private val m: MainActivity) {
 
     fun hide() {
         visible = false
+        try {
+            if (moveHooked) { m.mapView?.gestures?.removeOnMoveListener(moveListener); moveHooked = false }
+        } catch (_: Throwable) {}
         handler.removeCallbacks(poll)
         container.visibility = View.GONE
         m.menuButtonVisible(true)
@@ -198,56 +225,117 @@ class Overview(private val m: MainActivity) {
         }
         labelsPending = true
         placeLabels()
+        if (rs.isNotEmpty() && !userMoved) handler.postDelayed({ if (visible && !userMoved) doFit() }, 150)
+    }
+
+    /** Fits every route (with start and end) into the free map area between the top card and the bottom sheet. */
+    fun fitView(force: Boolean) {
+        if (force) userMoved = false
+        handler.postDelayed({ if (visible && !userMoved) doFit() }, 200)
+    }
+
+    private fun doFit() {
+        val mv = m.mapView ?: return
+        val rs = m.routes
+        if (rs.isEmpty() || container.height == 0) return
+        val top = maxOf(chipsView.bottom, topRowView.bottom) + dp(14)
+        val sheet = if (bottom.height > 0) bottom.height else dp(300)
+        val pts = rs.flatMap { it.points }
+        MapFit.fit(mv, pts, top, sheet + dp(14), dp(36))
+        lastCenter = null
+        labelsPending = true
+        placeLabels()
     }
 
     private fun shortDur(s: Double): String {
         val t = Math.round(s / 60.0).toInt().coerceAtLeast(1)
-        return if (t >= 60) "${t / 60}h ${t % 60}m" else "${t}m"
+        return if (t >= 60) "${t / 60} h ${t % 60} min" else "$t min"
     }
 
+    /** Small tag on the map: the time only. The chosen route's tag is filled with the route colour. */
     private fun labelFor(i: Int, r: Routing.RouteInfo): TextView {
         val on = i == m.selected
         return NTextView(m).apply {
-            text = (if (r.tag.isNotEmpty()) r.tag + "\n" else "") + shortDur(r.durationS) + (if (r.delta.isNotEmpty()) " · " + r.delta else "") + (if (r.hasToll) " · Toll" else "")
-            textSize = 15f
+            text = shortDur(r.durationS)
+            textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (on) Color.BLACK else pal.text)
-            background = Ui.round(if (on) pal.accent else pal.card, dp(12).toFloat())
-            elevation = dp(if (on) 6 else 3).toFloat()
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setTextColor(if (on) Color.BLACK else pal.sub)
+            background = Ui.round(if (on) pal.accent else pal.card, dp(10).toFloat())
+            elevation = dp(if (on) 5 else 2).toFloat()
+            setPadding(dp(8), dp(3), dp(8), dp(3))
             tag = i
             visibility = View.INVISIBLE
             setOnClickListener { m.selectRoute(i) }
         }
     }
 
-    private val fractions = listOf(0.5, 0.33, 0.67, 0.2)
+    private val tryFractions = listOf(0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78, 0.14, 0.86)
 
-    /** Puts every time label on its route, following the map when it is moved or zoomed. */
+    /**
+     * Puts every time tag on its route, following the map when it is moved or zoomed.
+     * The chosen route is placed first. A tag is moved along its route when it would touch another tag,
+     * the start or the end marker, or leave the free map area.
+     */
     private fun placeLabels() {
         val mv = m.mapView ?: return
         val rs = m.routes
         var pending = false
+        val views = HashMap<Int, View>()
         for (k in 0 until labelLayer.childCount) {
             val v = labelLayer.getChildAt(k)
             val i = (v.tag as? Int) ?: continue
+            views[i] = v
+        }
+        if (views.isEmpty()) { labelsPending = false; return }
+        val w = labelLayer.width.takeIf { it > 0 } ?: mv.width
+        val topLimit = if (chipsView.bottom > 0) maxOf(chipsView.bottom, topRowView.bottom) + dp(4) else dp(200)
+        val botLimit = (if (bottom.top > 0) bottom.top else container.height - bottom.height) - dp(4)
+        val ends = ArrayList<android.graphics.PointF>()
+        val first = rs.firstOrNull()?.points
+        if (first != null && first.isNotEmpty()) {
+            try {
+                mv.mapboxMap.pixelForCoordinate(first.first()).let { ends.add(android.graphics.PointF(it.x.toFloat(), it.y.toFloat())) }
+                mv.mapboxMap.pixelForCoordinate(first.last()).let { ends.add(android.graphics.PointF(it.x.toFloat(), it.y.toFloat())) }
+            } catch (_: Throwable) {}
+        }
+        val placed = ArrayList<android.graphics.RectF>()
+        val order = views.keys.sortedBy { if (it == m.selected) -1 else it }
+        for (i in order) {
+            val v = views[i] ?: continue
             val r = rs.getOrNull(i)
             if (r == null || r.points.isEmpty()) { v.visibility = View.INVISIBLE; continue }
-            val idx = (r.points.size * fractions[i % fractions.size]).toInt().coerceIn(0, r.points.size - 1)
-            val sc = try { mv.mapboxMap.pixelForCoordinate(r.points[idx]) } catch (_: Throwable) { null }
-            if (sc == null) { v.visibility = View.INVISIBLE; pending = true; continue }
             v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            v.translationX = (sc.x - v.measuredWidth / 2).toFloat()
-            v.translationY = (sc.y - v.measuredHeight).toFloat()
+            val vw = v.measuredWidth.toFloat()
+            val vh = v.measuredHeight.toFloat()
+            val pad = dp(6).toFloat()
+            var best: android.graphics.RectF? = null
+            var fallback: android.graphics.RectF? = null
+            val start = (i * 2) % tryFractions.size
+            for (n in tryFractions.indices) {
+                val f = tryFractions[(start + n) % tryFractions.size]
+                val idx = (r.points.size * f).toInt().coerceIn(0, r.points.size - 1)
+                val sc = try { mv.mapboxMap.pixelForCoordinate(r.points[idx]) } catch (_: Throwable) { null }
+                if (sc == null) { pending = true; break }
+                val rect = android.graphics.RectF((sc.x - vw / 2).toFloat(), (sc.y - vh / 2).toFloat(), (sc.x + vw / 2).toFloat(), (sc.y + vh / 2).toFloat())
+                if (fallback == null) fallback = rect
+                val inside = rect.left >= dp(4) && rect.right <= w - dp(4) && rect.top >= topLimit && rect.bottom <= botLimit
+                if (!inside) continue
+                val box = android.graphics.RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
+                if (placed.any { android.graphics.RectF.intersects(it, box) }) continue
+                if (ends.any { box.contains(it.x, it.y) || Math.hypot((it.x - rect.centerX()).toDouble(), (it.y - rect.centerY()).toDouble()) < dp(34) }) continue
+                best = rect
+                break
+            }
+            val use = best ?: fallback
+            if (use == null) { v.visibility = View.INVISIBLE; continue }
+            placed.add(android.graphics.RectF(use.left - pad, use.top - pad, use.right + pad, use.bottom + pad))
+            v.translationX = use.left
+            v.translationY = use.top
             v.visibility = View.VISIBLE
-            v.bringToFront()
         }
         labelsPending = pending
-        // the chosen route's label on top
-        for (k in 0 until labelLayer.childCount) {
-            val v = labelLayer.getChildAt(k)
-            if ((v.tag as? Int) == m.selected && v.visibility == View.VISIBLE) v.bringToFront()
-        }
+        // the chosen route's tag on top
+        views[m.selected]?.let { if (it.visibility == View.VISIBLE) it.bringToFront() }
     }
 
     /** "Recent simulations": the last 30 drives, one tap puts that start and end back. */
@@ -322,6 +410,18 @@ class Overview(private val m: MainActivity) {
         }
         val sel = rs[m.selected.coerceIn(0, rs.size - 1)]
 
+        // everything except the buttons scrolls inside a capped area, so the map keeps its room
+        val content = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+        val capPx = (m.resources.displayMetrics.heightPixels * 0.5).toInt() - dp(150)
+        val scroll = object : ScrollView(m) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(capPx.coerceAtLeast(dp(160)), View.MeasureSpec.AT_MOST))
+            }
+        }
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(content)
+        bottom.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+
         // vehicle switch
         val seg = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; background = Ui.round(pal.chip, dp(16).toFloat()) }
         val moto = Prefs.vehicle(m) == "motorcycle"
@@ -334,7 +434,7 @@ class Overview(private val m: MainActivity) {
         }
         seg.addView(segment("🚗", !moto, "private"), LinearLayout.LayoutParams(0, dp(52), 1f))
         seg.addView(segment("🏍", moto, "motorcycle"), LinearLayout.LayoutParams(0, dp(52), 1f))
-        bottom.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(14)) })
+        content.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(14)) })
 
         // time, toll, distance
         val head = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -358,10 +458,10 @@ class Overview(private val m: MainActivity) {
             textSize = 17f
             setTextColor(pal.sub)
         })
-        bottom.addView(head)
+        content.addView(head)
 
         val via = sel.via
-        if (via.isNotEmpty()) bottom.addView(NTextView(m).apply {
+        if (via.isNotEmpty()) content.addView(NTextView(m).apply {
             text = "Via $via"
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
@@ -375,19 +475,68 @@ class Overview(private val m: MainActivity) {
         else parts.add("${sel.tag}: ${sel.delta} compared with the fastest")
         val typ = sel.typicalS
         parts.add(if (typ != null && sel.durationS > typ * 1.1) "Heavier traffic than usual" else "Typical traffic")
-        bottom.addView(NTextView(m).apply {
+        content.addView(NTextView(m).apply {
             text = parts.joinToString(", ")
             textSize = 16f
             setTextColor(pal.sub)
             setPadding(0, dp(4), 0, 0)
         })
         m.departAt?.let { d ->
-            bottom.addView(NTextView(m).apply {
+            content.addView(NTextView(m).apply {
                 text = "Estimated for leaving at ${d.substringAfter('T')}"
                 textSize = 15f
                 setTextColor(pal.accent)
                 setPadding(0, dp(4), 0, 0)
             })
+        }
+
+
+        // the short list of all routes; tapping a row chooses that route
+        if (rs.size > 1) {
+            content.addView(View(m).apply { setBackgroundColor(pal.line) }, LinearLayout.LayoutParams(-1, 2).apply { setMargins(0, dp(14), 0, dp(6)) })
+            rs.forEachIndexed { i, r ->
+                val on = i == m.selected
+                val row = LinearLayout(m).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = if (on) Ui.round(pal.chip, dp(12).toFloat(), pal.accent, dp(2)) else null
+                    setOnClickListener { m.selectRoute(i) }
+                }
+                val left = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+                left.addView(NTextView(m).apply {
+                    text = if (r.tag.isNotEmpty()) r.tag else "Route ${i + 1}"
+                    textSize = 16f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(pal.text)
+                })
+                val info = ArrayList<String>()
+                info.add(Units.distance(r.distanceM))
+                if (r.delta.isNotEmpty()) info.add(r.delta)
+                if (r.hasToll) info.add("Toll")
+                left.addView(NTextView(m).apply {
+                    text = info.joinToString(" · ")
+                    textSize = 13f
+                    setTextColor(pal.sub)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                if (r.via.isNotEmpty()) left.addView(NTextView(m).apply {
+                    text = "Via ${r.via}"
+                    textSize = 13f
+                    setTextColor(pal.sub)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(NTextView(m).apply {
+                    text = shortDur(r.durationS)
+                    textSize = 18f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(pal.text)
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+                content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            }
         }
 
         // buttons

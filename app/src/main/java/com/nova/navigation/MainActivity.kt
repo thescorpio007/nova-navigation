@@ -1075,8 +1075,7 @@ class MainActivity : NovaActivity() {
 
     /** Centre and zoom so every route fits between the top card and the bottom card. */
     private fun fitToRoutes() {
-        val mv = mapView ?: return
-        MapFit.fit(mv, routes.flatMap { it.points }, dp(200), dp(380))
+        overview.fitView(true)
     }
 
     // ---------------------------------------------------------------- location
