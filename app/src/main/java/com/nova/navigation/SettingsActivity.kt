@@ -597,9 +597,11 @@ class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "📱", "#26A69A", "6.6", "Keep the screen on", Prefs.keepScreen(ctx)) { Prefs.setKeepScreen(ctx, it) },
                     Ui.switchRow(ctx, p, "⏱", "#FF8A00", "6.7", "Suggest a faster route", Prefs.fasterRoute(ctx)) { Prefs.setFasterRoute(ctx, it) },
                     Ui.row(ctx, p, "🚗", "#1EA7E8", "6.8", "Vehicle details", "Open page 5") { open("vehicle") },
-                    autoRow
+                    autoRow,
+                    Ui.switchRow(ctx, p, "〰", "#8E6CF0", "6.10", "Smooth car movement", Prefs.smoothMove(ctx)) { Prefs.setSmoothMove(ctx, it) }
                 ))
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
+                addNote("Smooth car movement glides the icon and map between GPS fixes. It applies from the next navigation.")
             }
             "simulation" -> {
                 val speeds = listOf(1, 2, 5, 10)

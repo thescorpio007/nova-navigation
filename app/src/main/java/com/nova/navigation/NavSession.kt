@@ -231,6 +231,13 @@ class NavSession(
     private var sensorTurnAtLoss = 0.0
     private var offLimit = 50.0
     private var lostLogged = false
+    private val smoothOn = Prefs.smoothMove(act)
+    private var dispAlong = Double.NaN      // where the car icon is drawn, in metres along the route
+    private var dispAt = 0L
+    private var lastLookAt = 0L
+    private var lastCamAt = 0L
+    private var fixRouteBearing = 0.0
+    private var gapDeviated = false
 
     private val moveListener = object : OnMoveListener {
         override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) {
@@ -252,6 +259,14 @@ class NavSession(
         }
     }
 
+    private val smoothTicker = object : Runnable {
+        override fun run() {
+            if (ended) return
+            try { smoothStep() } catch (e: Throwable) { NovaLog.warn("NAV", "Smooth step failed: ${e.message}") }
+            handler.postDelayed(this, 33)
+        }
+    }
+
     private val simTicker = object : Runnable {
         override fun run() {
             if (ended) return
@@ -261,6 +276,47 @@ class NavSession(
     }
 
     private fun dp(v: Int) = Ui.dp(act, v)
+
+    // ------------------------------------------------------------------ smooth movement
+
+    /** Smooth drawing is used while the position is on the route; off the route the raw position is shown as before. */
+    private fun smoothActive() = smoothOn && !ended && (sim || offM <= offLimit)
+
+    private fun viewAlong(): Double = if (smoothActive() && !dispAlong.isNaN()) dispAlong else engine.along
+
+    private fun viewFix(): NavEngine.Fix = if (smoothActive() && !dispAlong.isNaN()) engine.fixAtAlong(dispAlong) else engine.currentFix()
+
+    /** Speed used to glide between fixes: fades in a long gap and stops when the phone says you turned off the route. */
+    private fun gapFactor(): Double {
+        if (sim || lastFixAt == 0L) return 1.0
+        if (gapDeviated) return 0.0
+        val age = SystemClock.elapsedRealtime() - lastFixAt
+        return if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
+    }
+
+    /** About 30 times a second: the drawn position follows the real one at the driving speed and is pulled gently towards it. */
+    private fun smoothStep() {
+        val now = SystemClock.elapsedRealtime()
+        val dt = if (dispAt == 0L) 0.033 else ((now - dispAt) / 1000.0).coerceIn(0.0, 0.2)
+        dispAt = now
+        if (!smoothActive()) { dispAlong = Double.NaN; return }
+        val a = engine.along
+        val v = if (sim) (if (simPaused || arrivedAt != 0L) 0.0 else speed * simMult) else speed * gapFactor()
+        val old = dispAlong
+        if (old.isNaN() || abs(old - a) > max(40.0, 2.0 * v + 20.0)) dispAlong = a
+        else {
+            val vd = (v + (a - old) / 0.5).coerceIn(0.0, 2.0 * v + 8.0)
+            dispAlong = min(engine.totalM, old + vd * dt)
+        }
+        val fix = engine.fixAtAlong(dispAlong)
+        val first = old.isNaN() || markerPoint == null
+        val dB = ((fix.bearing - markerBearing + 540.0) % 360.0) - 180.0
+        markerBearing = if (first) fix.bearing else (markerBearing + dB * (1.0 - Math.exp(-dt / 0.25)) + 360.0) % 360.0
+        markerPoint = fix.snapped
+        if (!first && abs(dispAlong - old) < 0.02 && abs(dB) < 0.3 && now - lastCamAt < 1000) return   // standing still: nothing to redraw
+        applyCamera()
+        updateMarker()
+    }
 
     private fun say(t: String) {
         if (sim && simMult >= 5) return      // too fast to be useful
@@ -333,6 +389,7 @@ class NavSession(
         NovaLog.info("NAV", "Navigation started: ${Units.distance(engine.totalM)}")
         refresh()
         handler.postDelayed(ticker, 500)
+        if (smoothOn) handler.postDelayed(smoothTicker, 33)
     }
 
     fun end(arrived: Boolean) {
@@ -379,6 +436,8 @@ class NavSession(
         val fix = engine.update(l.longitude, l.latitude, gap || gapFixes < 3)
         offM = fix.offRouteM
         lastRouteBearing = fix.bearing
+        fixRouteBearing = fix.bearing
+        if (gapDeviated) { gapDeviated = false; NovaLog.info("NAV", "GPS is back after an estimated gap") }
         // the limit grows with the reported accuracy and near roundabouts and interchanges, where fixes wander most
         val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else 20.0
         val wide = engine.nearComplexJunction()
@@ -393,6 +452,33 @@ class NavSession(
         refresh()
     }
 
+    /** Without GPS: finds which road at a recent junction matches the heading the phone measured, and writes it to the log. */
+    private fun logGapRoad(dev: Double) {
+        try {
+            val steps = engine.route.steps
+            val idx = engine.stepIndex()
+            val heading = ((fixRouteBearing + SensorAssist.turnedDeg) % 360.0 + 360.0) % 360.0
+            val all = (interList(steps, idx) + interList(steps, idx + 1))
+            val near = all.filter { it.first in (engine.along - 150.0)..(engine.along + 30.0) }.minByOrNull { abs(it.first - engine.along) }
+            var msg = "No GPS: the phone turned ${"%.0f".format(Locale.US, dev)}° away from the route, heading now ${"%.0f".format(Locale.US, heading)}°"
+            if (near != null) {
+                val x = near.second
+                var bestK = -1
+                var bestD = 999.0
+                x.bearings.forEachIndexed { k, b ->
+                    if (k != x.inIdx && x.entry.getOrElse(k) { true }) {
+                        val d = abs(((b - heading) % 360.0 + 540.0) % 360.0 - 180.0)
+                        if (d < bestD) { bestD = d; bestK = k }
+                    }
+                }
+                if (bestK >= 0) msg += "; nearest junction ${"%.0f".format(Locale.US, engine.along - near.first)} m back, best matching road ${x.bearings[bestK]}° (off by ${"%.0f".format(Locale.US, bestD)}°)${if (bestK == x.outIdx) " = the route road" else ""}"
+            }
+            NovaLog.warn("GAP", msg)
+        } catch (e: Throwable) {
+            NovaLog.warn("GAP", "Road check failed: ${e.message}")
+        }
+    }
+
     /** Between fixes, keep moving along the route so the screen does not freeze for a second. */
     private fun tick() {
         val age = SystemClock.elapsedRealtime() - lastFixAt
@@ -401,8 +487,13 @@ class NavSession(
             val f = if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
             var sp = speed * f
             if (age > 4000 && SensorAssist.running) {
-                var d = Math.abs(((SensorAssist.turnedDeg) + 540.0) % 360.0 - 180.0)
-                if (d > 45.0) sp = 0.0      // the phone says we turned away from the route: stop guessing
+                // the turn the phone felt, minus the turn the route itself makes: a bend in the route is not a deviation
+                val expected = ((engine.currentFix().bearing - fixRouteBearing + 540.0) % 360.0 + 360.0) % 360.0 - 180.0
+                val dev = ((SensorAssist.turnedDeg - expected) % 360.0 + 540.0) % 360.0 - 180.0
+                if (Math.abs(dev) > 45.0) {
+                    sp = 0.0      // the phone says we turned away from the route: stop guessing
+                    if (!gapDeviated) { gapDeviated = true; logGapRoad(dev) }
+                }
             }
             if (sp > 0.0) { engine.advance(sp * 0.5); refresh() }
             if (age > 5000 && !lostLogged) { lostLogged = true; NovaLog.warn("NAV", "No position for ${age / 1000} s: holding the place on the route") }
@@ -935,7 +1026,11 @@ class NavSession(
     private fun updateGpsBanner() {
         if (!::gpsBanner.isInitialized) return
         val now = SystemClock.elapsedRealtime()
-        val noGps = !sim && now - max(lastFixAt, startedAt) > 8000
+        val noGps = !sim && now - max(lastFixAt, startedAt) > 5000
+        if (noGps) {
+            val secs = (now - max(lastFixAt, startedAt)) / 1000
+            gpsBanner.text = T.t(if (gapDeviated) "Position estimated: you may have left the route" else "Position estimated, no GPS") + " · $secs s"
+        }
         gpsBanner.visibility = if (noGps) View.VISIBLE else View.GONE
     }
 
@@ -1061,17 +1156,20 @@ class NavSession(
 
     /** Direction of the road a little ahead, smoothed, so the map turns gently with the road. */
     private fun lookBearing(fix: NavEngine.Fix): Double {
-        val ahead = engine.pointAt(engine.along + 35.0)
+        val ahead = engine.pointAt(viewAlong() + 35.0)
         val raw = if (engine.remainingRoute() > 40.0) NavEngine.bearing(fix.snapped, ahead) else fix.bearing
         if (camBearing.isNaN()) { camBearing = raw; return raw }
         var d = ((raw - camBearing + 540.0) % 360.0) - 180.0
-        camBearing = (camBearing + d * 0.35 + 360.0) % 360.0
+        val nowL = SystemClock.elapsedRealtime()
+        val kb = if (smoothActive()) 1.0 - Math.exp(-(if (lastLookAt == 0L) 0.5 else ((nowL - lastLookAt) / 1000.0).coerceIn(0.0, 1.0)) / 0.8) else 0.35
+        lastLookAt = nowL
+        camBearing = (camBearing + d * kb + 360.0) % 360.0
         return camBearing
     }
 
     private fun applyCamera() {
         if (!follow || overviewMode || ended) return
-        val fix = engine.currentFix()
+        val fix = viewFix()
         val centre = if (!sim && offM > offLimit && rawPos != null) rawPos!! else fix.snapped
         val bearing = if (northUp) 0.0 else if (offM > offLimit && rawBearing != null) rawBearing!! else lookBearing(fix)
         try {
@@ -1083,7 +1181,11 @@ class NavSession(
                 updateBackButton()
             }
             val target = userZoom ?: autoZoom()
-            curZoom = if (curZoom < 0 || userZoom != null) target else curZoom + (target - curZoom) * 0.25
+            val nowMs = SystemClock.elapsedRealtime()
+            val dtc = if (lastCamAt == 0L) 0.5 else ((nowMs - lastCamAt) / 1000.0).coerceIn(0.0, 1.0)
+            lastCamAt = nowMs
+            val kz = if (smoothActive()) 1.0 - Math.exp(-dtc / 1.5) else 0.25
+            curZoom = if (curZoom < 0 || userZoom != null) target else curZoom + (target - curZoom) * kz
             lastAppliedZoom = curZoom
             mv.mapboxMap.setCamera(
                 CameraOptions.Builder()
@@ -1143,6 +1245,7 @@ class NavSession(
         engine = e
         sideCache.clear(); bendCache.clear(); ringKey = ""; arrowLogged = ""; supp = emptyList(); suppFrom = 0.0; suppTo = 0.0; rowLogged = ""
         camBearing = Double.NaN
+        dispAlong = Double.NaN
     }
 
     private fun openSearch() {
@@ -1850,8 +1953,10 @@ class NavSession(
         } catch (e: Throwable) {
             NovaLog.warn("NAV", "Marker update failed: ${e.message}")
         }
-        markerPoint = markerAt
-        markerBearing = if (!sim && offM > offLimit && rawBearing != null) rawBearing!! else fix.bearing
+        if (!smoothActive() || markerPoint == null) {
+            markerPoint = markerAt
+            markerBearing = if (!sim && offM > offLimit && rawBearing != null) rawBearing!! else fix.bearing
+        }
         applyCamera()
         updateMarker()
         updateBubbles()

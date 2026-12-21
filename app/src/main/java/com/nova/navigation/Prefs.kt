@@ -293,6 +293,8 @@ object Prefs {
     fun setEarlyWarning(c: Context, v: Boolean) = sp(c).edit().putBoolean("early_warning", v).apply()
     fun tomtomKeyForIncidents(c: Context) = tomtomKey(c)
 
+    fun smoothMove(c: Context) = sp(c).getBoolean("smooth_move", true)
+    fun setSmoothMove(c: Context, v: Boolean) = sp(c).edit().putBoolean("smooth_move", v).apply()
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
     fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()
 

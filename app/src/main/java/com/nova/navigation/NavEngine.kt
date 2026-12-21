@@ -100,6 +100,21 @@ class NavEngine(val route: Routing.RouteInfo) {
         return Fix(p, bearing(a, b), off)
     }
 
+    /** Position and heading on the route at a given distance, without moving the engine (used for smooth drawing). */
+    fun fixAtAlong(a: Double): Fix {
+        if (n < 2) return currentFix()
+        val d = a.coerceIn(0.0, totalM)
+        var i = lastSeg.coerceIn(0, n - 2)
+        while (i > 0 && cum[i] > d) i--
+        while (i < n - 2 && cum[i + 1] < d) i++
+        val segLen = max(cum[i + 1] - cum[i], 0.01)
+        val t = ((d - cum[i]) / segLen).coerceIn(0.0, 1.0)
+        val p0 = route.points[i]
+        val p1 = route.points[i + 1]
+        val p = Point.fromLngLat(p0.longitude() + (p1.longitude() - p0.longitude()) * t, p0.latitude() + (p1.latitude() - p0.latitude()) * t)
+        return Fix(p, bearing(p0, p1), 0.0)
+    }
+
     fun stepIndex(): Int {
         for (i in stepEnd.indices) if (along < stepEnd[i]) return i
         return max(0, stepEnd.size - 1)
