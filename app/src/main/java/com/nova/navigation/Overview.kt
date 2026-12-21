@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.mapbox.geojson.Point
+import com.mapbox.maps.plugin.gestures.gestures
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
