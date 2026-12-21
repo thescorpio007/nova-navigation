@@ -162,6 +162,7 @@ class NavSession(
     private lateinit var lanesRow: LinearLayout
     private lateinit var laneWrap: LinearLayout
     private lateinit var lanePill: TextView
+    private lateinit var laneChip: TextView
     private var laneSecsEng: NavEngine? = null
     private var laneSecsList: List<Triple<Double, Double, List<Routing.Lane>>> = emptyList()
     private var laneLogged = ""
@@ -878,9 +879,15 @@ class NavSession(
             background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
             setPadding(dp(12), dp(5), dp(12), dp(5)); visibility = View.GONE
         }
+        laneChip = TextView(act).apply {
+            textSize = 12f; setTypeface(typeface, Typeface.BOLD); setTextColor(pal.text); gravity = Gravity.CENTER
+            background = Ui.round(pal.chip, dp(14).toFloat())
+            setPadding(dp(10), dp(3), dp(10), dp(3)); visibility = View.GONE
+        }
         laneWrap = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         laneWrap.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
         laneWrap.addView(lanePill, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4) })
+        laneWrap.addView(laneChip, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(3) })
         add(laneWrap, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), dp(8), 0) })
         topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
             if (bt > 0) {
@@ -2005,6 +2012,18 @@ class NavSession(
 
     /** The best lane information for here: Mapbox, TomTom, OpenStreetMap, then a marked estimate. */
     private fun laneInfo(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?): Lanes.Info {
+        val base = laneInfoBase(steps, idx, remain, banner, ov)
+        val nxt = steps.getOrNull(idx + 1)
+        val turnKind = nxt != null && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
+        if (turnKind && ov == null && remain < rowGate()) {
+            val mod = (banner?.modifier ?: nxt?.modifier ?: "").ifEmpty { "straight" }
+            val typ = banner?.type ?: nxt?.type ?: ""
+            Lanes.infer(base, mod, typ)?.let { return it }
+        }
+        return base
+    }
+
+    private fun laneInfoBase(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?): Lanes.Info {
         val nxt = steps.getOrNull(idx + 1)
         val turnKind = nxt != null && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
         val soon = turnKind && ov == null && remain < 900.0
@@ -2039,7 +2058,7 @@ class NavSession(
 
     /** The lane row under the banner: always shown, full width, with the advice pill. */
     private fun renderLanes(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?) {
-        lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE
+        lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
         val info = laneInfo(steps, idx, remain, banner, ov)
         val all = info.lanes
         if (all.isEmpty()) return
@@ -2081,6 +2100,16 @@ class NavSession(
             lanePill.setTextColor(pal.text)
             lanePill.background = Ui.round(pal.chip, dp(16).toFloat())
             lanePill.visibility = View.VISIBLE
+        } else if (info.inferred) {
+            val text = VoiceGuide.laneProbably(lang, info.inferFam, info.inferN)
+            lanePill.text = text
+            lanePill.setTextColor(Color.BLACK)
+            lanePill.background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
+            lanePill.visibility = View.VISIBLE
+            laneChip.text = T.t("Likely lanes")
+            laneChip.setTextColor(pal.text)
+            laneChip.visibility = View.VISIBLE
+            if (remain < 1200.0 && "ln$idx" !in spoken) { spoken.add("ln$idx"); say(text) }
         } else {
             val stay = Lanes.stayIn(all)
             if (stay.isNotEmpty()) {
@@ -2092,10 +2121,10 @@ class NavSession(
                 if (remain < 1200.0 && "ln$idx" !in spoken) { spoken.add("ln$idx"); say(text) }
             }
         }
-        val key = "$idx/${info.source}/${all.size}/${all.count { it.active }}"
+        val key = "$idx/${info.source}/${all.size}/${all.count { it.active }}/${info.inferred}"
         if (key != laneLogged) {
             laneLogged = key
-            NovaLog.info("LANES", "Step $idx: ${all.size} lane(s) from ${info.source}${if (info.estimated) " (estimate)" else ""}, lanes to keep: ${Lanes.stayIn(all).joinToString(",").ifEmpty { "none marked" }}, ${remain.toInt()} m to the turn")
+            NovaLog.info("LANES", "Step $idx: ${all.size} lane(s) from ${info.source}${if (info.estimated) " (estimate)" else if (info.inferred) " (likely lanes inferred: the map gives the count only)" else ""}, lanes to keep: ${Lanes.stayIn(all).joinToString(",").ifEmpty { "none marked" }}, ${remain.toInt()} m to the turn")
         }
     }
 
@@ -2233,7 +2262,7 @@ class NavSession(
             nowOn.visibility = View.GONE
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
             bannerText.textSize = 17f
-            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE
+            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
             thenRow.visibility = View.GONE
         } else {
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -2258,7 +2287,7 @@ class NavSession(
             bannerRef.text = ref
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
             try { renderLanes(steps, idx, remain, banner, ov) } catch (e: Throwable) {
-                lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE
+                lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
                 NovaLog.warn("LANES", "Lane row failed: ${e.message}")
             }
         }

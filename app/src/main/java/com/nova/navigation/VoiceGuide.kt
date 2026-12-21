@@ -89,6 +89,16 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
         }
 
         /** Lane advice. kind: right, left, one (lane a of m), range (a to b), list (a, b, ... with %s). */
+        /** Advice for lanes that are only a guess (the map gives the lane count but not where each lane goes). */
+        fun laneProbably(lang: String, fam: String, n: Int): String = when (lang) {
+            "ar" -> if (fam == "right") (if (n == 1) "على الأرجح ابق في المسار الأيمن" else "على الأرجح ابق في المسارات اليمنى")
+                    else (if (n == 1) "على الأرجح ابق في المسار الأيسر" else "على الأرجح ابق في المسارات اليسرى")
+            "fr" -> if (fam == "right") (if (n == 1) "Probablement, restez sur la voie de droite" else "Probablement, restez sur les voies de droite")
+                    else (if (n == 1) "Probablement, restez sur la voie de gauche" else "Probablement, restez sur les voies de gauche")
+            else -> if (fam == "right") (if (n == 1) "Probably keep to the right lane" else "Probably keep to the right lanes")
+                    else (if (n == 1) "Probably keep to the left lane" else "Probably keep to the left lanes")
+        }
+
         fun laneText(lang: String, kind: String, a: Int, b: Int, m: Int): String = when (lang) {
             "ar" -> when (kind) {
                 "right" -> "ابق في المسار الأيمن"; "left" -> "ابق في المسار الأيسر"

@@ -12,7 +12,7 @@ import kotlin.math.max
  * OpenStreetMap tags (lanes, turn:lanes) read through Overpass, and a marked estimate from the road class or speed limit.
  */
 object Lanes {
-    class Info(val lanes: List<Routing.Lane>, val source: String, val estimated: Boolean)
+    class Info(val lanes: List<Routing.Lane>, val source: String, val estimated: Boolean, val inferred: Boolean = false, val inferFam: String = "", val inferN: Int = 0)
 
     /** TomTom direction names to Nova's direction names. */
     fun dir(s: String): String = when (s.uppercase().replace(' ', '_')) {
@@ -152,6 +152,27 @@ object Lanes {
             limitKmh >= 60 -> 2
             else -> 1
         }
+    }
+
+    /**
+     * The lane count is known but no lane says where it goes: the lanes on the side of the manoeuvre are the likely ones
+     * (right lane for a right turn, left for a left turn; two lanes for an exit or fork on a road with 4 or more lanes).
+     * Returns null when the manoeuvre goes straight or when the data already marks lanes.
+     */
+    fun infer(info: Info, modifier: String, type: String): Info? {
+        val lanes = info.lanes
+        if (info.estimated || lanes.size < 2 || lanes.any { it.active }) return null
+        if (lanes.any { l -> l.directions.any { family(it) != "straight" } }) return null   // real arrows exist: not a guess
+        val fam = family(modifier)
+        if (fam == "straight" || type == "continue" || type == "new name" || type == "depart" || type == "arrive") return null
+        val exitLike = type == "off ramp" || type == "fork" || type == "ramp"
+        val take = if (exitLike && lanes.size >= 4) 2 else 1
+        val n = lanes.size
+        val out = lanes.mapIndexed { i, l ->
+            val on = if (fam == "right") i >= n - take else i < take
+            if (on) Routing.Lane(l.directions, true, modifier) else l
+        }
+        return Info(out, info.source, false, true, fam, take)
     }
 
     // ------------------------------------------------------------------ advice
