@@ -1,0 +1,25 @@
+Permissions	الأذونات	Autorisations
+Display over other apps	العرض فوق التطبيقات الأخرى	Affichage par-dessus les autres applications
+Location: Allow all the time	الموقع: السماح طوال الوقت	Position : toujours autoriser
+Notifications	الإشعارات	Notifications
+Battery: Unrestricted	البطارية: بدون قيود	Batterie : sans restriction
+Microphone	الميكروفون	Microphone
+Share	مشاركة	Partager
+↗ Share this place	↗ مشاركة هذا المكان	↗ Partager ce lieu
+↗ Share the destination	↗ مشاركة الوجهة	↗ Partager la destination
+Share place	مشاركة المكان	Partager le lieu
+Could not share the place.	تعذرت مشاركة المكان.	Impossible de partager le lieu.
+Open Permissions, then Location, then choose Allow all the time.	افتح الأذونات ثم الموقع ثم اختر السماح طوال الوقت.	Ouvrez Autorisations, puis Position, puis choisissez Toujours autoriser.
+Go there	اذهب إلى هناك	Y aller
+Change	تغيير	Modifier
+✓ Allowed\nFor a small floating window above other apps	✓ مسموح\nلنافذة عائمة صغيرة فوق التطبيقات الأخرى	✓ Autorisé\nPour une petite fenêtre flottante au-dessus des autres applications
+✗ Not allowed (tap to allow)\nFor a small floating window above other apps	✗ غير مسموح (اضغط للسماح)\nلنافذة عائمة صغيرة فوق التطبيقات الأخرى	✗ Non autorisé (touchez pour autoriser)\nPour une petite fenêtre flottante au-dessus des autres applications
+✓ Allowed\nSo navigation can keep working with the screen off	✓ مسموح\nليستمر الملاحة بالعمل والشاشة مطفأة	✓ Autorisé\nPour que la navigation continue écran éteint
+✗ Not allowed (tap to allow)\nSo navigation can keep working with the screen off	✗ غير مسموح (اضغط للسماح)\nليستمر الملاحة بالعمل والشاشة مطفأة	✗ Non autorisé (touchez pour autoriser)\nPour que la navigation continue écran éteint
+✓ Allowed\nFor the navigation notice and alerts	✓ مسموح\nلإشعار الملاحة والتنبيهات	✓ Autorisé\nPour la notification de navigation et les alertes
+✗ Not allowed (tap to allow)\nFor the navigation notice and alerts	✗ غير مسموح (اضغط للسماح)\nلإشعار الملاحة والتنبيهات	✗ Non autorisé (touchez pour autoriser)\nPour la notification de navigation et les alertes
+✓ Allowed\nStops Android from putting Nova to sleep	✓ مسموح\nيمنع أندرويد من إيقاف نوفا	✓ Autorisé\nEmpêche Android de mettre Nova en veille
+✗ Not allowed (tap to allow)\nStops Android from putting Nova to sleep	✗ غير مسموح (اضغط للسماح)\nيمنع أندرويد من إيقاف نوفا	✗ Non autorisé (touchez pour autoriser)\nEmpêche Android de mettre Nova en veille
+✓ Allowed\nFor voice search	✓ مسموح\nللبحث الصوتي	✓ Autorisé\nPour la recherche vocale
+✗ Not allowed (tap to allow)\nFor voice search	✗ غير مسموح (اضغط للسماح)\nللبحث الصوتي	✗ Non autorisé (touchez pour autoriser)\nPour la recherche vocale
+Android never lets an app give itself these permissions: you switch each one on, and the status here updates when you come back. Allowing them changes nothing yet: the floating window and navigation with the screen off are not built, so nothing in Nova uses 17.1 to 17.4 today. Voice search uses Android's own voice screen and works with or without 17.5. On the Ulefone the Android screens may look different from the description.	لا يسمح أندرويد لأي تطبيق بمنح نفسه هذه الأذونات: أنت تفعّل كل واحد منها، وتتحدث الحالة هنا عند عودتك. السماح بها لا يغيّر شيئًا حاليًا: النافذة العائمة والملاحة مع إطفاء الشاشة لم تُبنَ بعد، لذلك لا شيء في نوفا يستخدم 17.1 إلى 17.4 اليوم. البحث الصوتي يستخدم شاشة الصوت الخاصة بأندرويد ويعمل مع 17.5 أو بدونه. قد تبدو شاشات أندرويد على جهاز Ulefone مختلفة عن الوصف.	Android ne permet jamais à une application de s'accorder ces autorisations : vous activez chacune, et l'état ici se met à jour à votre retour. Les autoriser ne change rien pour l'instant : la fenêtre flottante et la navigation écran éteint ne sont pas encore créées, donc rien dans Nova n'utilise 17.1 à 17.4 aujourd'hui. La recherche vocale utilise l'écran vocal d'Android et fonctionne avec ou sans 17.5. Sur l'Ulefone, les écrans Android peuvent différer de la description.

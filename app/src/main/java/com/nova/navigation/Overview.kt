@@ -540,6 +540,17 @@ class Overview(private val m: MainActivity) {
             }
         }
 
+        // share the destination (only here, before a trip starts)
+        m.destination?.let { d ->
+            content.addView(NTextView(m).apply {
+                text = "↗ Share the destination"
+                textSize = 16f
+                setTextColor(pal.accent)
+                setPadding(dp(10), dp(12), dp(10), dp(6))
+                setOnClickListener { Share.place(m, d) }
+            })
+        }
+
         // buttons
         val btns = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL }
         if (!m.simMode) btns.addView(NTextView(m).apply {

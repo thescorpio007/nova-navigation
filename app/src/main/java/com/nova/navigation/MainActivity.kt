@@ -534,7 +534,8 @@ class MainActivity : NovaActivity() {
         val pinned = Recents.isPinned(this, p)
         TBuilder(this)
             .setTitle(p.name)
-            .setItems(T.arr(arrayOf(if (pinned) "Unpin" else "Pin (keep it always)", "Remove from history"))) { _, w ->
+            .setItems(T.arr(arrayOf(if (pinned) "Unpin" else "Pin (keep it always)", "Remove from history", "Share"))) { _, w ->
+                if (w == 2) { Share.place(this, p); return@setItems }
                 if (w == 0) Recents.togglePin(this, p) else Recents.remove(this, p)
                 showRecents()
             }
@@ -574,7 +575,7 @@ class MainActivity : NovaActivity() {
         val usual = Recents.usual(this)
         if (usual.isNotEmpty()) {
             resultsBox.addView(Ui.header(this, pal, "Usual for this time"))
-            usual.forEach { resultsBox.addView(placeRow(it, "🔁")) }
+            usual.forEach { u -> resultsBox.addView(placeRow(u, "🔁").apply { setOnLongClickListener { Share.place(this@MainActivity, u); true } }) }
         }
         if (r.isNotEmpty()) {
             resultsBox.addView(Ui.header(this, pal, "Recent (last ${Recents.MAX}; hold to pin or remove)"))
@@ -609,8 +610,9 @@ class MainActivity : NovaActivity() {
         if (old == null) { pick(); return }
         TBuilder(this)
             .setTitle("$label: ${old.name}")
-            .setPositiveButton("Change") { _, _ -> pick() }
-            .setNeutralButton("Go there") { _, _ -> chooseDestination(old.place()) }
+            .setItems(T.arr(arrayOf("Go there", "Change", "Share"))) { _, i ->
+                when (i) { 0 -> chooseDestination(old.place()); 1 -> pick(); else -> Share.place(this, old.place()) }
+            }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -647,7 +649,7 @@ class MainActivity : NovaActivity() {
     }
 
     private fun favouriteMenu(f: Saved.Item) {
-        val items = arrayOf("Rename", "Set as Home", "Set as Work", "Delete")
+        val items = arrayOf("Rename", "Set as Home", "Set as Work", "Share", "Delete")
         TBuilder(this)
             .setTitle(f.name)
             .setItems(T.arr(items)) { _, i ->
@@ -661,6 +663,7 @@ class MainActivity : NovaActivity() {
                     }
                     1 -> { Saved.promote(this, f.id, "home"); showRecents() }
                     2 -> { Saved.promote(this, f.id, "work"); showRecents() }
+                    3 -> Share.place(this, Routing.Place(f.name, f.detail, Point.fromLngLat(f.lon, f.lat)))
                     else -> TBuilder(this)
                         .setTitle("Delete ${f.name}?")
                         .setNegativeButton("Cancel", null)

@@ -60,7 +60,8 @@ class SettingsActivity : NovaActivity() {
         Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals"),
         Group("14", "ai", "Ask AI", "🤖", "#7E57C2", "ai ask gemini groq mistral key keys model assistant rotation speak"),
         Group("15", "offline", "Offline maps", "🗺", "#1EA7E8", "offline maps download area region storage delete"),
-        Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock")
+        Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock"),
+        Group("17", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,7 +171,7 @@ class SettingsActivity : NovaActivity() {
         block(null, listOf("general", "map", "voice"))
         block("Driving preferences", listOf("navigation", "vehicle", "alerts", "providers"))
         block("Nova", listOf("gps", "connector", "issues", "about", "simulation"))
-        block("Data and tools", listOf("trips", "ai", "offline", "backup"))
+        block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -294,6 +295,76 @@ class SettingsActivity : NovaActivity() {
                 ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
             l?.let { com.mapbox.geojson.Point.fromLngLat(it.longitude, it.latitude) }
         } catch (_: Throwable) { null }
+    }
+
+    private var resumedOnce = false
+    override fun onResume() {
+        super.onResume()
+        if (resumedOnce && page == "permissions") recreate()
+        resumedOnce = true
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (page == "permissions") recreate()
+    }
+
+    private fun appSettings() = try {
+        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    } catch (_: Throwable) {}
+
+    /** Settings 17: the strong permissions, each with its status and a button to the matching Android screen. */
+    private fun buildPermissions() {
+        val ctx = this
+        fun granted(perm: String) = checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        fun st(ok: Boolean) = if (ok) "✓ Allowed" else "✗ Not allowed (tap to allow)"
+        val sdk = android.os.Build.VERSION.SDK_INT
+
+        val overlay = android.provider.Settings.canDrawOverlays(ctx)
+        val r1 = Ui.row(ctx, p, "🪟", "#4C7DF0", "17.1", "Display over other apps", st(overlay) + "\nFor a small floating window above other apps") {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Throwable) { appSettings() }
+        }
+
+        val fine = granted(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val bg = if (sdk < 29) fine else granted(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        val r2 = Ui.row(ctx, p, "📍", "#26A69A", "17.2", "Location: Allow all the time", st(bg) + "\nSo navigation can keep working with the screen off") {
+            when {
+                !fine -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 17)
+                sdk == 29 -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 17)
+                else -> {
+                    T.toast(ctx, "Open Permissions, then Location, then choose Allow all the time.", Toast.LENGTH_LONG).show()
+                    appSettings()
+                }
+            }
+        }
+
+        val notif = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        val r3 = Ui.row(ctx, p, "🔔", "#FF8A00", "17.3", "Notifications", st(notif) + "\nFor the navigation notice and alerts") {
+            if (sdk >= 33 && !granted(android.Manifest.permission.POST_NOTIFICATIONS)) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 17)
+            } else try {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (_: Throwable) { appSettings() }
+        }
+
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        val free = pm.isIgnoringBatteryOptimizations(packageName)
+        val r4 = Ui.row(ctx, p, "🔋", "#3DBE6E", "17.4", "Battery: Unrestricted", st(free) + "\nStops Android from putting Nova to sleep") {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            } catch (_: Throwable) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Throwable) { appSettings() }
+            }
+        }
+
+        val mic = granted(android.Manifest.permission.RECORD_AUDIO)
+        val r5 = Ui.row(ctx, p, "🎤", "#8E44AD", "17.5", "Microphone", st(mic) + "\nFor voice search") {
+            if (!mic) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 17) else appSettings()
+        }
+        addCard(listOf(r1, r2, r3, r4, r5))
+        addNote("Android never lets an app give itself these permissions: you switch each one on, and the status here updates when you come back. Allowing them changes nothing yet: the floating window and navigation with the screen off are not built, so nothing in Nova uses 17.1 to 17.4 today. Voice search uses Android's own voice screen and works with or without 17.5. On the Ulefone the Android screens may look different from the description.")
     }
 
     private fun buildPage(id: String) {
@@ -561,6 +632,7 @@ class SettingsActivity : NovaActivity() {
                 addCard(listOf(here, home, mine, country, managed, widthRow, space))
                 addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 15.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 15.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (15.6).")
             }
+            "permissions" -> buildPermissions()
             "backup" -> {
                 val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
                 make.setOnClickListener { askPassword(true) { pw -> createBackup(pw) } }

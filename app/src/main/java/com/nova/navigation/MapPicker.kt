@@ -108,6 +108,11 @@ class MapPicker(
         saves.addView(saveBtn("💼 Work") { saveKind("work", "Work") }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
         saves.addView(saveBtn("⭐ Save") { saveFav() }, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(saves, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(NTextView(act).apply {
+            text = "↗ Share this place"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.text)
+            background = Ui.round(pal.chip, dp(20).toFloat()); setPadding(dp(8), dp(11), dp(8), dp(11))
+            setOnClickListener { current()?.let { p -> Share.place(act, p) } }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         l.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         root.addView(l, FrameLayout.LayoutParams(-1, -1))
 
