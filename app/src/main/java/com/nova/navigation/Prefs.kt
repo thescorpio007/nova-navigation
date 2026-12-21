@@ -153,7 +153,13 @@ object Prefs {
     fun setMyCams(c: Context, v: String) = sp(c).edit().putString("my_cams", v).apply()
     fun carLinkOn(c: Context) = sp(c).getBoolean("carlink_on", false)
     fun setCarLinkOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("carlink_on", v).apply()
-    fun carLinkRole(c: Context) = sp(c).getString("carlink_role", "host") ?: "host"
+    /** "auto" (both search; default since build 55), "host" (waits) or "join" (connects to the chosen phone). Older choices move to auto once. */
+    fun carLinkRole(c: Context): String {
+        if (!sp(c).getBoolean("carlink_v55", false)) sp(c).edit().putBoolean("carlink_v55", true).putString("carlink_role", "auto").apply()
+        return sp(c).getString("carlink_role", "auto") ?: "auto"
+    }
+    fun carLinkLast(c: Context) = sp(c).getString("carlink_last", "") ?: ""
+    fun setCarLinkLast(c: Context, addr: String) = sp(c).edit().putString("carlink_last", addr).apply()
     fun setCarLinkRole(c: Context, v: String) = sp(c).edit().putString("carlink_role", v).apply()
     fun carLinkAddr(c: Context) = sp(c).getString("carlink_addr", "") ?: ""
     fun carLinkName(c: Context) = sp(c).getString("carlink_name", "") ?: ""

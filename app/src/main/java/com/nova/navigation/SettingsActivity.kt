@@ -324,7 +324,6 @@ class SettingsActivity : NovaActivity() {
     private fun buildCarLink() {
         val ctx = this
         val on = Prefs.carLinkOn(ctx)
-        val host = Prefs.carLinkRole(ctx) == "host"
         val r1 = Ui.row(ctx, p, "🚘", "#FF6F00", "11.1", "Car link", if (on) "On" else "Off (tap to switch on)") {
             if (!on) {
                 if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
@@ -337,15 +336,18 @@ class SettingsActivity : NovaActivity() {
                 Prefs.setCarLinkOn(ctx, false); CarLink.stop(); recreate()
             }
         }
-        val r2 = Ui.row(ctx, p, "🔁", "#FF6F00", "11.2", "This phone is", if (host) "Host: waits for the other phone" else "Joiner: connects to the host") {
-            choose("This phone is", listOf("Host: waits for the other phone", "Joiner: connects to the host"), if (host) 0 else 1) { i ->
-                Prefs.setCarLinkRole(ctx, if (i == 0) "host" else "join")
+        val role = Prefs.carLinkRole(ctx)
+        val roleLabels = listOf("Automatic: the phones find each other", "Host: waits for the other phone", "Joiner: connects to the chosen phone")
+        val roleIdx = when (role) { "host" -> 1; "join" -> 2; else -> 0 }
+        val r2 = Ui.row(ctx, p, "🔁", "#FF6F00", "11.2", "This phone is", roleLabels[roleIdx]) {
+            choose("This phone is", roleLabels, roleIdx) { i ->
+                Prefs.setCarLinkRole(ctx, when (i) { 1 -> "host"; 2 -> "join"; else -> "auto" })
                 if (Prefs.carLinkOn(ctx)) CarLink.start(ctx)
                 recreate()
             }
         }
         val rows = arrayListOf<View>(r1, r2)
-        if (!host) {
+        if (role == "join") {
             val nm = Prefs.carLinkName(ctx)
             rows.add(Ui.row(ctx, p, "📱", "#FF6F00", "11.3", "Phone to join", if (nm.isEmpty()) "Not chosen (tap to choose a paired phone)" else nm) {
                 if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
@@ -359,9 +361,38 @@ class SettingsActivity : NovaActivity() {
             })
         }
         val names = CarLink.connectedNames()
-        rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "11.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + "\n(tap to refresh)") { recreate() })
+        val r = CarLink.remote
+        val extra = if (names.isNotEmpty() && r.delayMs >= 0) "\n" + T.t("Delay between the phones") + ": " + r.delayMs + " ms" else ""
+        rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "11.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + extra + "\n(tap to refresh)") { CarLink.wake(); recreate() })
+        rows.add(Ui.row(ctx, p, "🔍", "#FF6F00", "11.5", "Search for the other phone", "Looks at the paired phones now, then scans for phones not paired yet") {
+            if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+            TBuilder(ctx).setTitle("Search for the other phone?")
+                .setMessage("Nova tries the paired phones at once and scans for nearby phones that are not paired yet. Scanning takes about 12 seconds.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Search") { _, _ ->
+                    CarLink.wake()
+                    T.toast(ctx, "Searching…", Toast.LENGTH_SHORT).show()
+                    CarLink.scan(ctx) { list ->
+                        if (list.isEmpty()) {
+                            T.toast(ctx, "No new phone found. Paired phones are tried automatically.", Toast.LENGTH_LONG).show()
+                            recreate()
+                        } else {
+                            choose("Phones found (tap to pair)", list.map { it.first }, -1) { i ->
+                                TBuilder(ctx).setTitle("Pair with ${list[i].first}?")
+                                    .setMessage("Both phones will ask you to confirm the pairing. After that Car link connects by itself.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Pair") { _, _ ->
+                                        val ok = CarLink.pair(ctx, list[i].second)
+                                        T.toast(ctx, if (ok) "Confirm the pairing on both phones." else "Pairing could not start.", Toast.LENGTH_LONG).show()
+                                    }.show()
+                            }
+                        }
+                    }
+                }.show()
+        })
         addCard(rows)
-        addNote("Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. One phone is the Host, the other joins it. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
+        addNote("Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
     }
 
     private fun buildMapBase() {

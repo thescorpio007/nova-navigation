@@ -1,0 +1,22 @@
+This phone	هذا الهاتف	Ce téléphone
+Automatic: the phones find each other	تلقائي: الهاتفان يجدان بعضهما	Automatique : les téléphones se trouvent
+Host: waits for the other phone	المضيف: ينتظر الهاتف الآخر	Hôte : attend l'autre téléphone
+Joiner: connects to the chosen phone	المنضم: يتصل بالهاتف المختار	Participant : se connecte au téléphone choisi
+Search for the other phone	البحث عن الهاتف الآخر	Chercher l'autre téléphone
+Looks at the paired phones now, then scans for phones not paired yet	يجرب الهواتف المقترنة الآن ثم يبحث عن هواتف غير مقترنة	Essaie les téléphones associés puis cherche ceux qui ne le sont pas encore
+Search for the other phone?	البحث عن الهاتف الآخر؟	Chercher l'autre téléphone ?
+Nova tries the paired phones at once and scans for nearby phones that are not paired yet. Scanning takes about 12 seconds.	يجرب نوفا الهواتف المقترنة فوراً ويبحث عن هواتف قريبة غير مقترنة. يستغرق البحث نحو 12 ثانية.	Nova essaie aussitôt les téléphones associés et cherche les téléphones proches non associés. La recherche dure environ 12 secondes.
+Search	بحث	Chercher
+Searching…	جارٍ البحث…	Recherche…
+No new phone found. Paired phones are tried automatically.	لم يُعثر على هاتف جديد. تُجرَّب الهواتف المقترنة تلقائياً.	Aucun nouveau téléphone trouvé. Les téléphones associés sont essayés automatiquement.
+Phones found (tap to pair)	هواتف وُجدت (اضغط للاقتران)	Téléphones trouvés (touchez pour associer)
+Pair	اقتران	Associer
+Both phones will ask you to confirm the pairing. After that Car link connects by itself.	سيطلب الهاتفان تأكيد الاقتران. بعدها يتصل ربط السيارة تلقائياً.	Les deux téléphones demanderont de confirmer l'association. Ensuite le lien voiture se connecte seul.
+Confirm the pairing on both phones.	أكد الاقتران على الهاتفين.	Confirmez l'association sur les deux téléphones.
+Pairing could not start.	تعذر بدء الاقتران.	L'association n'a pas pu démarrer.
+Switch Car link on first (11.1).	شغّل ربط السيارة أولاً (11.1).	Activez d'abord le lien voiture (11.1).
+Delay between the phones	التأخير بين الهاتفين	Délai entre les téléphones
+Car link delay	تأخير ربط السيارة	Délai du lien voiture
+Searching for the other phone…	جارٍ البحث عن الهاتف الآخر…	Recherche de l'autre téléphone…
+Nova Car link is running	ربط السيارة في نوفا يعمل	Le lien voiture Nova est actif
+Sharing the position with the other phone in the car	مشاركة الموقع مع الهاتف الآخر في السيارة	Partage de la position avec l'autre téléphone dans la voiture
