@@ -70,6 +70,7 @@ class Overview(private val m: MainActivity) {
     private val poll = object : Runnable {
         override fun run() {
             if (!visible) return
+            if (m.navigating) { visible = false; container.visibility = View.GONE; carView?.visibility = View.GONE; return }
             try {
                 val cs = m.mapView?.mapboxMap?.cameraState
                 if (cs != null && (lastCenter == null || cs.zoom != lastZoom ||
@@ -117,7 +118,7 @@ class Overview(private val m: MainActivity) {
      * and look for new routes again after about 300 m of driving.
      */
     private fun followCar() {
-        if (userMoved || m.simMode || m.fromPlace != null) return
+        if (m.navigating || userMoved || m.simMode || m.fromPlace != null) return
         val pt = carPoint() ?: return
         val now = android.os.SystemClock.elapsedRealtime()
         val rs = m.routes
@@ -275,6 +276,7 @@ class Overview(private val m: MainActivity) {
     }
 
     fun show() {
+        if (m.navigating) { NovaLog.info("ROUTE", "Route screen kept hidden: a trip is running"); return }
         visible = true
         container.visibility = View.VISIBLE
         try {

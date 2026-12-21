@@ -89,6 +89,8 @@ class MainActivity : NovaActivity() {
     private var expanded = false
     private var searchRunnable: Runnable? = null
     private var nav: NavSession? = null
+    /** True while a trip is running: the route screen must stay hidden (build 51). */
+    internal val navigating: Boolean get() = nav != null
 
     /** A language change redraws this screen only when no trip is running. */
     override fun canRedraw(): Boolean = nav == null
@@ -1017,6 +1019,7 @@ class MainActivity : NovaActivity() {
     /** Gets the routes between the start (your location unless chosen) and the end, then shows the overview. */
     internal fun fetchRoutes(startAfter: Boolean) {
         val to = destination ?: return
+        if (nav != null) { NovaLog.info("ROUTE", "Route search skipped: a trip is running"); return }
         val from = fromPlace?.point ?: lastPoint ?: lastKnown()
         showSheet(false)
         follow = false
@@ -1040,6 +1043,11 @@ class MainActivity : NovaActivity() {
             runOnUiThread {
                 Providers.takeNote()?.let { T.toast(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || destination !== to) return@runOnUiThread
+                if (nav != null) {
+                    overviewLoading = false
+                    NovaLog.info("ROUTE", "Late route result ignored: a trip is running")
+                    return@runOnUiThread
+                }
                 overviewLoading = false
                 if (fail != null || list.isNullOrEmpty()) {
                     overviewMessage = fail?.message ?: "No route found."
