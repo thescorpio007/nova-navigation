@@ -158,6 +158,9 @@ object Prefs {
         if (!sp(c).getBoolean("carlink_v55", false)) sp(c).edit().putBoolean("carlink_v55", true).putString("carlink_role", "auto").apply()
         return sp(c).getString("carlink_role", "auto") ?: "auto"
     }
+    /** Phones linked with a code (address, name, secret), kept encrypted. */
+    fun carLinkQr(c: Context): String = secretGet(c, "carlink_qr").ifEmpty { "[]" }
+    fun setCarLinkQr(c: Context, v: String) = secretSet(c, "carlink_qr", v)
     fun carLinkLast(c: Context) = sp(c).getString("carlink_last", "") ?: ""
     fun setCarLinkLast(c: Context, addr: String) = sp(c).edit().putString("carlink_last", addr).apply()
     fun setCarLinkRole(c: Context, v: String) = sp(c).edit().putString("carlink_role", v).apply()

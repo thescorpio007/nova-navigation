@@ -15,6 +15,9 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -391,8 +394,73 @@ class SettingsActivity : NovaActivity() {
                     }
                 }.show()
         })
+        rows.add(Ui.row(ctx, p, "🔳", "#FF6F00", "11.6", "Show code (this phone is the master)", "A code the other phone scans to connect at once, without pairing") {
+            if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return@row
+            }
+            TBuilder(ctx).setTitle("Show the code?")
+                .setMessage("Nova shows a code for 5 minutes and starts a Bluetooth signal. Only the phone that scans this code can connect.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Show code") { _, _ -> showCodeDialog() }
+                .show()
+        })
+        rows.add(Ui.row(ctx, p, "📷", "#FF6F00", "11.7", "Scan code (this phone is the slave)", "Scan the code shown on the other phone") {
+            if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+            TBuilder(ctx).setTitle("Scan the code?")
+                .setMessage("The camera opens to scan the code on the other phone, then Nova connects to it without pairing.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Scan") { _, _ -> scanCodeNow() }
+                .show()
+        })
+        val knownN = CarLink.known(ctx).size
+        rows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "11.8", "Phones linked by code", if (knownN == 0) "None" else "$knownN (tap to forget them all)") {
+            if (knownN == 0) return@row
+            TBuilder(ctx).setTitle("Forget the phones linked by code?")
+                .setMessage("The next link needs a new code. Pairing in Android is not changed.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Forget") { _, _ -> CarLink.forgetKnown(ctx); recreate() }
+                .show()
+        })
         addCard(rows)
-        addNote("Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
+        addNote("A code (11.6 and 11.7) is the fastest way to link two phones: the master shows it, the other phone scans it, and they connect at once without Android pairing; the position lines are then encrypted and the phones remember each other, so the code is needed only the first time. Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
+    }
+
+
+    private fun showCodeDialog() {
+        val ctx = this
+        CarLink.startCode(ctx, { payload ->
+            val size = 640
+            val m = com.google.zxing.qrcode.QRCodeWriter().encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, size, size, mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
+            val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            for (x in 0 until size) for (y in 0 until size) bmp.setPixel(x, y, if (m.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 8), Ui.dp(ctx, 16), 0) }
+            box.addView(android.widget.ImageView(ctx).apply { setImageBitmap(bmp); setBackgroundColor(android.graphics.Color.WHITE) }, LinearLayout.LayoutParams(Ui.dp(ctx, 260), Ui.dp(ctx, 260)))
+            box.addView(NTextView(ctx).apply { text = "On the other phone: Settings 11.7 Scan code. Valid for 5 minutes."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 8), 0, 0) })
+            val dlg = TBuilder(ctx).setTitle("Code for the other phone").setView(box).setNegativeButton("Close", null).create()
+            dlg.setOnDismissListener { CarLink.stopCode() }
+            dlg.show()
+            Handler(Looper.getMainLooper()).postDelayed({ try { if (dlg.isShowing) dlg.dismiss() } catch (_: Throwable) {} }, 5 * 60_000L)
+        }, { msg -> T.toast(ctx, msg, Toast.LENGTH_LONG).show() })
+    }
+
+    private fun scanCodeNow() {
+        val ctx = this
+        try {
+            val opts = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder().setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx, opts).startScan()
+                .addOnSuccessListener { b ->
+                    T.toast(ctx, "Connecting…", Toast.LENGTH_SHORT).show()
+                    CarLink.joinWithCode(ctx, b.rawValue ?: "") { ok, msg -> T.toast(ctx, msg, Toast.LENGTH_LONG).show(); if (ok) recreate() }
+                }
+                .addOnFailureListener { e ->
+                    NovaLog.warn("CARLINK", "Code scanner failed: ${e.message}")
+                    T.toast(ctx, "The scanner could not open: ${e.message}. It needs Google Play services and internet the first time.", Toast.LENGTH_LONG).show()
+                }
+        } catch (e: Throwable) {
+            T.toast(ctx, "The scanner could not open: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun buildMapBase() {

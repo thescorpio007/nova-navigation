@@ -7,6 +7,19 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
+import android.bluetooth.le.AdvertiseCallback
+import android.bluetooth.le.AdvertiseData
+import android.bluetooth.le.AdvertiseSettings
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.os.ParcelUuid
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -37,9 +50,11 @@ import kotlin.concurrent.thread
  */
 object CarLink {
     private val ID: UUID = UUID.fromString("7b0c2f64-5d1e-4c6a-9a43-4f0a6e1d2b90")
+    /** Service of the code link: no pairing, the first line is a challenge answered with the secret from the code. */
+    private val ID_Q: UUID = UUID.fromString("3d9a41c7-6b2e-4f58-8e1d-52c0a7b94e13")
     private val myId: Long = java.util.Random().nextLong() or 1L
 
-    class Peer(val sock: BluetoothSocket, val name: String, val addr: String, val outbound: Boolean) {
+    class Peer(val sock: BluetoothSocket, val name: String, val addr: String, val outbound: Boolean, val key: ByteArray? = null) {
         @Volatile var lastRx = SystemClock.elapsedRealtime()
         @Volatile var v2 = false
         @Volatile var rid = 0L
@@ -141,7 +156,7 @@ object CarLink {
         val role = Prefs.carLinkRole(cx)
         val g = ++gen
         remote = Remote()
-        if (role == "host" || role == "auto") thread { hostLoop(ad, g) }
+        if (role == "host" || role == "auto") { thread { hostLoop(ad, g) }; thread { qrHostLoop(ad, g) } }
         if (role == "join" || role == "auto") thread { connectLoop(ad, g) }
         thread { watchdog(g) }
         refreshStatus()
@@ -201,6 +216,7 @@ object CarLink {
         val c = ctx ?: return emptyList()
         val out = LinkedHashMap<String, BluetoothDevice>()
         try {
+            known(c).forEach { k -> out[k.addr] = ad.getRemoteDevice(k.addr) }
             if (role == "join") {
                 val a = Prefs.carLinkAddr(c)
                 if (a.isNotEmpty()) out[a] = ad.getRemoteDevice(a)
@@ -233,6 +249,13 @@ object CarLink {
                     var s: BluetoothSocket? = null
                     try {
                         try { ad.cancelDiscovery() } catch (_: Throwable) {}
+                        val kn = known(c).firstOrNull { it.addr == d.address }
+                        if (kn != null) {
+                            val err = connectQr(ad, d, kn.secret, g)
+                            if (err == null) { Prefs.setCarLinkLast(c, d.address); step = 0; break }
+                            lastError = err
+                            if (d.bondState != BluetoothDevice.BOND_BONDED) throw Exception(err)
+                        }
                         s = d.createRfcommSocketToServiceRecord(ID)
                         s.connect()
                         adopt(s, true, g)
@@ -255,20 +278,24 @@ object CarLink {
 
     /** Takes a connected socket: starts reading it in its own thread. */
     @SuppressLint("MissingPermission")
-    private fun adopt(s: BluetoothSocket, outbound: Boolean, g: Int) {
+    private fun adopt(s: BluetoothSocket, outbound: Boolean, g: Int, key: ByteArray? = null, reader: BufferedReader? = null) {
         val name = try { s.remoteDevice.name ?: s.remoteDevice.address } catch (_: Throwable) { "phone" }
         val addr = try { s.remoteDevice.address } catch (_: Throwable) { "" }
-        val p = Peer(s, name, addr, outbound)
+        val p = Peer(s, name, addr, outbound, key)
         peers.add(p)
         lastError = ""
         refreshStatus()
-        NovaLog.info("CARLINK", "Connected to $name (${if (outbound) "this phone connected" else "the other phone connected"})")
+        NovaLog.info("CARLINK", "Connected to $name (${if (outbound) "this phone connected" else "the other phone connected"}${if (key != null) ", encrypted code link" else ""})")
         thread {
             try {
                 broadcast(buildLine(null, false))
-                val rd = BufferedReader(InputStreamReader(s.inputStream))
+                val rd = reader ?: BufferedReader(InputStreamReader(s.inputStream))
                 while (g == gen) {
-                    val line = rd.readLine() ?: break
+                    var line = rd.readLine() ?: break
+                    if (key != null) {
+                        if (!line.startsWith("E:")) continue          // a code link accepts only encrypted lines
+                        line = decrypt(key, line) ?: run { NovaLog.warn("CARLINK", "An encrypted line could not be read"); null } ?: continue
+                    }
                     receive(line, p)
                 }
             } catch (e: Throwable) {
@@ -383,10 +410,12 @@ object CarLink {
     private fun broadcast(j: JSONObject) {
         if (peers.isEmpty()) return
         lastSentAt = SystemClock.elapsedRealtime()
-        val data = (j.toString() + "\n").toByteArray()
+        val plain = j.toString()
         sender.execute {
             for (p in peers) {
-                try { p.sock.outputStream.write(data); p.sock.outputStream.flush() }
+                try {
+                    val data = ((if (p.key != null) encrypt(p.key, plain) else plain) + "\n").toByteArray()
+                    p.sock.outputStream.write(data); p.sock.outputStream.flush() }
                 catch (e: Throwable) { peers.remove(p); try { p.sock.close() } catch (_: Throwable) {} }
             }
         }
@@ -437,4 +466,198 @@ object CarLink {
     /** Starts Android's pairing with a phone found by [scan]; both phones show a confirmation. */
     @SuppressLint("MissingPermission")
     fun pair(c: Context, addr: String): Boolean = try { adapter(c)?.getRemoteDevice(addr)?.createBond() ?: false } catch (_: Throwable) { false }
+
+    // ---- link with a code (QR): no pairing, secret from the code, encrypted lines
+
+    private fun sha(vararg parts: ByteArray): ByteArray { val m = MessageDigest.getInstance("SHA-256"); parts.forEach { m.update(it) }; return m.digest() }
+    private fun hmac(key: ByteArray, msg: ByteArray): ByteArray { val m = Mac.getInstance("HmacSHA256"); m.init(SecretKeySpec(key, "HmacSHA256")); return m.doFinal(msg) }
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    private fun unhex(h: String) = ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    private fun advUuid(secret: ByteArray): UUID {
+        val d = sha("adv".toByteArray(), secret)
+        var msb = 0L; var lsb = 0L
+        for (i in 0 until 8) { msb = (msb shl 8) or (d[i].toLong() and 0xff); lsb = (lsb shl 8) or (d[8 + i].toLong() and 0xff) }
+        return UUID(msb, lsb)
+    }
+    private fun sessionKey(secret: ByteArray, ch: String) = sha("key".toByteArray(), secret, ch.toByteArray())
+
+    private fun encrypt(key: ByteArray, plain: String): String {
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        return "E:" + android.util.Base64.encodeToString(iv + c.doFinal(plain.toByteArray()), android.util.Base64.NO_WRAP)
+    }
+    private fun decrypt(key: ByteArray, line: String): String? = try {
+        val raw = android.util.Base64.decode(line.substring(2), android.util.Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+        String(c.doFinal(raw, 12, raw.size - 12))
+    } catch (_: Throwable) { null }
+
+    class Known(val addr: String, val name: String, val secret: ByteArray)
+
+    fun known(c: Context): List<Known> = try {
+        val a = JSONArray(Prefs.carLinkQr(c))
+        (0 until a.length()).map { val o = a.getJSONObject(it); Known(o.getString("a"), o.optString("n", o.getString("a")), unhex(o.getString("s"))) }
+    } catch (_: Throwable) { emptyList() }
+
+    private fun remember(c: Context, addr: String, name: String, secret: ByteArray) {
+        val list = known(c).filter { it.addr != addr } + Known(addr, name, secret)
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("a", it.addr).put("n", it.name).put("s", hex(it.secret))) }
+        Prefs.setCarLinkQr(c, a.toString())
+    }
+
+    fun forgetKnown(c: Context) { Prefs.setCarLinkQr(c, "[]") }
+
+    @Volatile private var pendingSecret: ByteArray? = null
+    @Volatile private var pendingUntil = 0L
+    private var advCb: AdvertiseCallback? = null
+    private var scanCb: ScanCallback? = null
+
+    /** Master: the text of the QR code, once the Bluetooth signal runs. [onReady] or [onFail] run on the main thread. */
+    @SuppressLint("MissingPermission")
+    fun startCode(c: Context, onReady: (String) -> Unit, onFail: (String) -> Unit) {
+        val ad = adapter(c)
+        if (ad == null || !ad.isEnabled) { onFail("Bluetooth is off. Switch it on."); return }
+        if (Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onFail("Nearby devices permission is needed."); return }
+        val adv = ad.bluetoothLeAdvertiser
+        if (adv == null || !ad.isMultipleAdvertisementSupported) { onFail("This phone cannot send the Bluetooth signal for the code. Use Search (11.5) and pair the phones instead."); return }
+        stopCode()
+        val secret = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).setConnectable(false).setTimeout(0).build()
+        val data = AdvertiseData.Builder().setIncludeDeviceName(false).addServiceUuid(ParcelUuid(advUuid(secret))).build()
+        val cb = object : AdvertiseCallback() {
+            override fun onStartSuccess(s: AdvertiseSettings?) {
+                pendingSecret = secret; pendingUntil = SystemClock.elapsedRealtime() + 5 * 60_000L
+                NovaLog.info("CARLINK", "Code shown: Bluetooth signal started")
+                handler.post { onReady("NOVA1:" + hex(secret)) }
+            }
+            override fun onStartFailure(code: Int) {
+                NovaLog.warn("CARLINK", "Code signal failed: error $code")
+                handler.post { onFail("The Bluetooth signal could not start (error $code). Use Search (11.5) and pair the phones instead.") }
+            }
+        }
+        advCb = cb
+        try { adv.startAdvertising(settings, data, cb) } catch (e: Throwable) { onFail("The Bluetooth signal could not start: ${e.message}") }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopCode() {
+        pendingSecret = null; pendingUntil = 0L
+        val c = ctx ?: return
+        try { advCb?.let { adapter(c)?.bluetoothLeAdvertiser?.stopAdvertising(it) } } catch (_: Throwable) {}
+        advCb = null
+    }
+
+    /** Slave: looks for the master's signal (20 s), then connects without pairing. [done] gets a plain message on the main thread. */
+    @SuppressLint("MissingPermission")
+    fun joinWithCode(c: Context, payload: String, done: (Boolean, String) -> Unit) {
+        val cx = c.applicationContext
+        val ad = adapter(cx)
+        val secret = try { if (!payload.startsWith("NOVA1:")) null else unhex(payload.substring(6)).takeIf { it.size == 16 } } catch (_: Throwable) { null }
+        if (secret == null) { done(false, "This is not a Nova code."); return }
+        if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
+        if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
+        val scanner = ad.bluetoothLeScanner
+        if (scanner == null) { done(false, "This phone cannot scan for the signal. Use Search (11.5) and pair the phones instead."); return }
+        if (ctx == null || status == "Off") start(cx)
+        val g = gen
+        var finished = false
+        val cb = object : ScanCallback() {
+            override fun onScanResult(type: Int, r: ScanResult) {
+                if (finished) return
+                finished = true
+                try { scanner.stopScan(this) } catch (_: Throwable) {}
+                val dev = r.device
+                NovaLog.info("CARLINK", "Code signal found, connecting")
+                thread {
+                    val err = connectQr(ad, dev, secret, g)
+                    handler.post {
+                        if (err == null) { remember(cx, dev.address, dev.name ?: dev.address, secret); Prefs.setCarLinkLast(cx, dev.address); done(true, "Connected to ${dev.name ?: dev.address}") }
+                        else done(false, "Could not connect: $err")
+                    }
+                }
+            }
+            override fun onScanFailed(code: Int) { if (!finished) { finished = true; handler.post { done(false, "The scan could not start (error $code).") } } }
+        }
+        scanCb = cb
+        try {
+            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(advUuid(secret))).build()
+            scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+        } catch (e: Throwable) { done(false, "The scan could not start: ${e.message}"); return }
+        handler.postDelayed({
+            if (!finished) { finished = true; try { scanner.stopScan(cb) } catch (_: Throwable) {}; done(false, "The other phone was not found in 20 seconds. Keep its code on the screen, Bluetooth on, and try again.") }
+        }, 20_000L)
+    }
+
+    /** Connects to a phone with a secret: answers its challenge. Returns null when linked, else a short reason. */
+    @SuppressLint("MissingPermission")
+    private fun connectQr(ad: BluetoothAdapter, dev: BluetoothDevice, secret: ByteArray, g: Int): String? {
+        var s: BluetoothSocket? = null
+        try {
+            try { ad.cancelDiscovery() } catch (_: Throwable) {}
+            s = dev.createInsecureRfcommSocketToServiceRecord(ID_Q)
+            s.connect()
+            val sock = s
+            val killer = Runnable { try { sock.close() } catch (_: Throwable) {} }
+            handler.postDelayed(killer, 7000)
+            val rd = BufferedReader(InputStreamReader(sock.inputStream))
+            val ch = JSONObject(rd.readLine() ?: return "no answer").getString("ch")
+            sock.outputStream.write((JSONObject().put("rs", hex(hmac(secret, ch.toByteArray()))).toString() + "\n").toByteArray()); sock.outputStream.flush()
+            val ok = JSONObject(rd.readLine() ?: return "refused")
+            handler.removeCallbacks(killer)
+            if (!ok.has("ok")) { try { sock.close() } catch (_: Throwable) {}; return "refused" }
+            adopt(sock, true, g, sessionKey(secret, ch), rd)
+            return null
+        } catch (e: Throwable) {
+            try { s?.close() } catch (_: Throwable) {}
+            return e.message ?: "no answer"
+        }
+    }
+
+    /** Waits for phones using the code link (no pairing needed); a phone must answer the challenge with a known secret. */
+    @SuppressLint("MissingPermission")
+    private fun qrHostLoop(ad: BluetoothAdapter, g: Int) {
+        while (g == gen) {
+            try {
+                val srv = ad.listenUsingInsecureRfcommWithServiceRecord("NovaCarLinkQR", ID_Q)
+                while (g == gen) {
+                    val s = srv.accept()
+                    thread { acceptQr(s, g) }
+                }
+            } catch (e: Throwable) {
+                if (g != gen) return
+                try { Thread.sleep(2000) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun acceptQr(s: BluetoothSocket, g: Int) {
+        val c = ctx ?: return
+        val killer = Runnable { try { s.close() } catch (_: Throwable) {} }
+        handler.postDelayed(killer, 7000)
+        try {
+            val ch = hex(ByteArray(16).also { java.security.SecureRandom().nextBytes(it) })
+            s.outputStream.write((JSONObject().put("ch", ch).toString() + "\n").toByteArray()); s.outputStream.flush()
+            val rd = BufferedReader(InputStreamReader(s.inputStream))
+            val rs = JSONObject(rd.readLine() ?: throw Exception("closed")).getString("rs")
+            val addr = s.remoteDevice.address
+            val cands = ArrayList<Pair<ByteArray, Boolean>>()
+            val pend = pendingSecret
+            if (pend != null && SystemClock.elapsedRealtime() < pendingUntil) cands.add(pend to true)
+            known(c).sortedByDescending { it.addr == addr }.forEach { cands.add(it.secret to false) }
+            val hit = cands.firstOrNull { MessageDigest.isEqual(hmac(it.first, ch.toByteArray()), unhex(rs)) }
+            if (hit == null) { NovaLog.warn("CARLINK", "A phone answered the code challenge wrongly: refused"); s.close(); return }
+            s.outputStream.write((JSONObject().put("ok", 1).toString() + "\n").toByteArray()); s.outputStream.flush()
+            handler.removeCallbacks(killer)
+            if (hit.second) {
+                remember(c, addr, s.remoteDevice.name ?: addr, hit.first)
+                pendingSecret = null
+                handler.post { stopCode() }
+            }
+            adopt(s, false, g, sessionKey(hit.first, ch), rd)
+        } catch (e: Throwable) {
+            try { s.close() } catch (_: Throwable) {}
+        }
+    }
 }
