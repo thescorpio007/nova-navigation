@@ -213,6 +213,9 @@ object Prefs {
     /** Ask before using another assistant when the chosen one has no working key left. */
     fun aiAskSwitch(c: Context) = sp(c).getBoolean("ai_ask_switch", true)
     fun setAiAskSwitch(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_ask_switch", v).apply()
+    /** Short card on the driving screen when Nova detects a real problem (nothing is spoken). */
+    fun aiCard(c: Context) = sp(c).getBoolean("ai_card", true)
+    fun setAiCard(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_card", v).apply()
     fun aiSpeak(c: Context) = sp(c).getBoolean("ai_speak", false)
     fun setAiSpeak(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_speak", v).apply()
 

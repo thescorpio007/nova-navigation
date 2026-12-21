@@ -663,6 +663,11 @@ class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "↔", "#7E57C2", "14.3.1", "Ask before using another assistant", Prefs.aiAskSwitch(ctx)) { Prefs.setAiAskSwitch(ctx, it) },
                     Ui.switchRow(ctx, p, "🔊", "#7E57C2", "14.3.2", "Speak the answers", Prefs.aiSpeak(ctx)) { Prefs.setAiSpeak(ctx, it) }
                 ))
+                content.addView(Ui.header(ctx, p, "14.4  Navigation support"))
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "💬", "#7E57C2", "14.4.1", "Short card when Nova finds a problem", Prefs.aiCard(ctx)) { Prefs.setAiCard(ctx, it) }
+                ))
+                addNote("In Ask AI there are four ready questions: Route second opinion (Mapbox, TomTom and Google compared), What is ahead?, Health check (keys, GPS and Nova's own log) and Drive debrief (your last real drive). They send only position, route and provider numbers, never keys, backups or saved places. The card on the driving screen appears when another provider estimates 10 min or more less for the rest of the trip, or when a map key tested red. It is never spoken. Ask AI on the card first asks you to confirm. Advice only: the AI never changes your route.")
                 addNote("Open Ask AI from the menu or the 🤖 button on the driving screen. It uses the active assistant above, with the keys of that assistant in the order of its page. When a key reaches its limit, Nova uses the next key. If no key of the active assistant works, Nova asks you (Switch or Keep) before using another assistant that has a key. It knows your position and your trip (arrival time, next turn, speed). It cannot see live traffic, cameras or opening hours, and answers can be wrong. Your questions, with your position and trip details, are sent to the company whose assistant you use. On free plans that company may use them to improve its products.")
             }
             "offline" -> {

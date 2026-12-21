@@ -108,6 +108,14 @@ class NavSession(
     /** Problems already announced: signature to the time saved when we offered (-1 = told there is no better road). */
     private val earlyMap = HashMap<String, Double>()
     private var offerHideAt = 0L
+    private lateinit var aiBox: LinearLayout
+    private lateinit var aiText: NTextView
+    private var aiHideAt = 0L
+    private var aiTask = AiSupport.SECOND
+    private var lastAiCheck = SystemClock.elapsedRealtime()
+    @Volatile private var aiBusy = false
+    private var healthChecked = false
+    private val aiSeen = HashSet<String>()
     private var offerRoute: Routing.RouteInfo? = null
 
     private var northUp = Prefs.northUp(act)
@@ -272,6 +280,8 @@ class NavSession(
         }
         buildUi()
         drawRoute()
+        Ai.Context.dest = { dest to destName }
+        Ai.Context.aheadFacts = { aheadText() }
         Ai.Context.trip = {
             val secs = engine.remainingSeconds()
             val eta = SimpleDateFormat("HH:mm", Locale.US).format(Date(System.currentTimeMillis() + (secs * 1000).toLong()))
@@ -326,7 +336,7 @@ class NavSession(
             mv.gestures.removeOnMoveListener(moveListener)
             mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
         } catch (_: Throwable) {}
-        Ai.Context.trip = null
+        Ai.Context.trip = null; Ai.Context.dest = null; Ai.Context.aheadFacts = null
         closeSearch()
         saveTrip(arrived || arrivedAt != 0L)
         voice.shutdown()
@@ -392,6 +402,11 @@ class NavSession(
         if (arrivedAt != 0L && SystemClock.elapsedRealtime() - arrivedAt > 5000) end(true)
         val now = SystemClock.elapsedRealtime()
         if (offerHideAt != 0L && now > offerHideAt) hideOffer()
+        if (aiHideAt != 0L && now > aiHideAt) { aiBox.visibility = View.GONE; aiHideAt = 0L }
+        if (!sim && Prefs.aiCard(act) && arrivedAt == 0L && !rerouting && !aiBusy) {
+            if (!healthChecked && now - startedAt > 20000) { healthChecked = true; checkHealthCard() }
+            else if (now - lastAiCheck > 300000 && engine.remainingRoute() > 5000) { lastAiCheck = now; checkProviderCard() }
+        }
         if (!sim && Prefs.fasterRoute(act) && !rerouting && arrivedAt == 0L && offerHideAt == 0L && now - lastFasterCheck > 180000 && engine.remainingRoute() > 3000) {
             lastFasterCheck = now
             checkFaster()
@@ -574,15 +589,15 @@ class NavSession(
         col.addView(nowOn)
         bannerBox.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         topBox.addView(bannerBox)
-        lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(14), dp(2), dp(14), dp(6)) }
-        topBox.addView(lanesRow, LinearLayout.LayoutParams(-1, -2))
+        lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
         junctionBox = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(2), dp(14), dp(6)); visibility = View.GONE }
+        junctionBox.addView(lanesRow)
         junctionView = JunctionView(act).apply { mineColor = pal.accent; otherColor = pal.sub; cellColor = pal.chip }
         junctionBox.addView(junctionView)
         skipPill = NTextView(act).apply {
-            textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK)
+            textSize = 13f; maxLines = 2; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK)
             background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
-            setPadding(dp(12), dp(6), dp(12), dp(6)); visibility = View.GONE
+            setPadding(dp(10), dp(5), dp(10), dp(5)); visibility = View.GONE
         }
         junctionBox.addView(skipPill, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
         topBox.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
@@ -780,6 +795,27 @@ class NavSession(
         offerBox.addView(offerText)
         offerBox.addView(btns)
         add(offerBox, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(lift + 70)) })
+
+        aiBox = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.round(pal.card, dp(18).toFloat())
+            elevation = dp(8).toFloat()
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            visibility = View.GONE
+        }
+        aiText = NTextView(act).apply { textSize = 17f; setTextColor(pal.text) }
+        val aiBtns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        aiBtns.addView(NTextView(act).apply {
+            text = "Keep"; textSize = 18f; setTextColor(pal.sub); setPadding(dp(18), dp(10), dp(18), dp(10))
+            setOnClickListener { aiBox.visibility = View.GONE; aiHideAt = 0L }
+        })
+        aiBtns.addView(NTextView(act).apply {
+            text = "Ask AI"; textSize = 18f; setTextColor(Color.BLACK)
+            background = Ui.round(pal.accent, dp(20).toFloat()); setPadding(dp(22), dp(10), dp(22), dp(10))
+            setOnClickListener { confirmAskAi() }
+        })
+        aiBox.addView(aiText); aiBox.addView(aiBtns)
+        add(aiBox, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(lift + 70)) })
 
         if (sim) buildSimBar()
     }
@@ -1360,13 +1396,23 @@ class NavSession(
 
     private fun rel(b: Int, heading: Int): Float = (((b - heading) % 360 + 540) % 360 - 180).toFloat()
 
-    /** Junction picture and the "skip the first side road" hint, about 15 s before the manoeuvre. */
+    /** One row for lanes or junction roads: from 1 km (town) or 2 km (fast roads) before the manoeuvre. */
+    private fun rowGate(): Double = if (speed * 3.6 >= 60.0) 2000.0 else 1000.0
+
+    private fun syncRow() {
+        val any = lanesRow.visibility == View.VISIBLE || junctionView.visibility == View.VISIBLE || skipPill.visibility == View.VISIBLE
+        junctionBox.visibility = if (any) View.VISIBLE else View.GONE
+    }
+
+    private fun hideJunction() { junctionView.visibility = View.GONE; skipPill.visibility = View.GONE; syncRow() }
+
+    /** Junction picture (when the road has no lane data) and the "skip the first side road" hint. */
     private fun updateJunction(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, offRoute: Boolean) {
         val nxt = steps.getOrNull(idx + 1)
         val inter = nxt?.intersections?.firstOrNull()
         val typeOk = nxt != null && !offRoute && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
-        val trigger = (speed * 15.0).coerceIn(120.0, 400.0)
-        if (!typeOk || inter == null || remain > trigger || inter.bearings.isEmpty()) { junctionBox.visibility = View.GONE; return }
+        val trigger = rowGate()
+        if (!typeOk || inter == null || remain > trigger || inter.bearings.isEmpty()) { hideJunction(); return }
         val heading = nxt!!.bearingBefore
         val roads = ArrayList<JunctionView.Road>()
         val modNominal = when (banner?.modifier ?: nxt.modifier) {
@@ -1383,7 +1429,7 @@ class NavSession(
             if (isOut) mineAng = a else if (kotlin.math.abs(a) > 160f) return@forEachIndexed
             roads.add(JunctionView.Road(a, isOut))
         }
-        if (mineAng.isNaN() || roads.size < 2) { junctionBox.visibility = View.GONE; return }
+        if (mineAng.isNaN() || roads.size < 2) { hideJunction(); return }
         // the blue icon must point where the big arrow points
         var diff = kotlin.math.abs(mineAng - modNominal)
         var fixed = false
@@ -1426,7 +1472,8 @@ class NavSession(
             skipPill.visibility = View.VISIBLE
             if ("sk$idx" !in spoken) { spoken.add("sk$idx"); say(T.t(t)) }
         } else skipPill.visibility = View.GONE
-        junctionBox.visibility = View.VISIBLE
+        junctionView.visibility = if (lanesRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        syncRow()
     }
 
     private fun refresh() {
@@ -1463,7 +1510,7 @@ class NavSession(
             nowOn.visibility = View.GONE
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
             bannerText.textSize = 24f
-            lanesRow.removeAllViews()
+            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE
             thenRow.visibility = View.GONE
         } else {
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -1486,10 +1533,10 @@ class NavSession(
             bannerText.text = nameText
             bannerRef.text = ref
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
-            lanesRow.removeAllViews()
+            lanesRow.removeAllViews(); lanesRow.visibility = View.GONE
             run {
                 val all = banner?.lanes.orEmpty()
-                if (all.isEmpty()) return@run
+                if (all.isEmpty() || remain > rowGate()) return@run
                 // many lanes: show the highlighted ones plus one grey lane on each side
                 var list = all
                 if (all.size > 6) {
@@ -1500,7 +1547,7 @@ class NavSession(
                 // the highlighted lanes draw the manoeuvre direction, so they always agree with the big arrow
                 val mod = (banner?.modifier ?: "").ifEmpty { "straight" }
                 val screenW = if (root.width > 0) root.width else act.resources.displayMetrics.widthPixels
-                val availPx = screenW - dp(28) - dp(82)          // keeps clear of the round buttons on the right
+                val availPx = ((screenW - dp(28) - dp(82)) * 0.72f).toInt()          // keeps clear of the round buttons on the right
                 val maxArrows = list.maxOf { if (it.active) 1 else it.directions.size.coerceAtLeast(1) }
                 val per = availPx / list.size - dp(6) - dp(12)
                 val sz = (per / maxArrows).coerceIn(dp(18), dp(34))
@@ -1521,10 +1568,11 @@ class NavSession(
                     }
                     lanesRow.addView(box, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(6), 0) })
                 }
+                lanesRow.visibility = View.VISIBLE
             }
         }
 
-        try { updateJunction(steps, idx, remain, banner, offRoute) } catch (e: Throwable) { junctionBox.visibility = View.GONE; NovaLog.error("JUNCTION", "Junction picture failed", e) }
+        try { updateJunction(steps, idx, remain, banner, offRoute) } catch (e: Throwable) { hideJunction(); NovaLog.error("JUNCTION", "Junction picture failed", e) }
 
         // Roundabout view
         val next = steps.getOrNull(idx + 1)
@@ -1663,6 +1711,87 @@ class NavSession(
                 }
             }
         }
+    }
+
+    private fun showAiCard(text: String, task: String) {
+        act.runOnUiThread {
+            if (ended || arrivedAt != 0L || offerBox.visibility == View.VISIBLE) return@runOnUiThread
+            aiTask = task
+            aiText.text = T.t(text)
+            aiBox.visibility = View.VISIBLE
+            aiHideAt = SystemClock.elapsedRealtime() + 25000
+        }
+    }
+
+    /** The only action here: ask first, because the question sends position and route numbers to the assistant company. */
+    private fun confirmAskAi() {
+        TBuilder(act).setTitle("Ask AI?")
+            .setMessage("Nova will send your position, route and provider numbers to your assistant company to answer. No keys or saved places are sent.")
+            .setPositiveButton("Ask AI") { _, _ ->
+                aiBox.visibility = View.GONE; aiHideAt = 0L
+                act.startActivity(android.content.Intent(act, AskActivity::class.java).putExtra("task", aiTask))
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** About 20 s after the start: a short card if a map key tested red. Nothing is spoken. */
+    private fun checkHealthCard() {
+        val bad = listOf("mapbox", "tomtom", "google").filter { id ->
+            val has = when (id) { "mapbox" -> Prefs.mapboxToken(act).isNotEmpty(); "tomtom" -> Prefs.tomtomKey(act).isNotEmpty(); else -> Prefs.googleKey(act).isNotEmpty() }
+            has && Prefs.keyStatus(act, id)?.first == false
+        }
+        if (bad.isNotEmpty()) {
+            NovaLog.info("AI", "Health card: failing keys ${bad.joinToString()}")
+            showAiCard("A map key is failing: ${bad.joinToString { it.replaceFirstChar { c -> c.uppercase() } }}. Ask AI for a health check?", AiSupport.HEALTH)
+        }
+    }
+
+    /** Every 5 minutes: another provider's estimate for the rest of the trip; a card if it is 10 min or more faster. */
+    private fun checkProviderCard() {
+        val first = Prefs.provider(act)
+        val others = Providers.available(act).filter { it != first && it != Prefs.OSM }
+        if (others.isEmpty()) return
+        aiBusy = true
+        val eng = engine
+        val from = eng.currentFix().snapped
+        val destP = dest
+        thread {
+            try {
+                val mine = eng.remainingSeconds()
+                for (p in others) {
+                    val best = Providers.routesBy(act, p, from, destP, lang)?.minByOrNull { it.durationS } ?: continue
+                    val gain = mine - best.durationS
+                    NovaLog.info("AI", "Second opinion ${Providers.name(p)}: ${Math.round(best.durationS / 60)} min against Nova ${Math.round(mine / 60)} min")
+                    if (gain >= 600.0 && aiSeen.add(p + (gain / 600).toInt())) {
+                        showAiCard("${Providers.name(p)} estimates ${Math.round(gain / 60)} min less for the rest of the trip. Ask AI for a second opinion?", AiSupport.SECOND)
+                        break
+                    }
+                }
+            } catch (e: Throwable) {
+                NovaLog.warn("AI", "Provider check failed: ${e.javaClass.simpleName} ${e.message}")
+            } finally { aiBusy = false }
+        }
+    }
+
+    /** Facts for the assistant about the road ahead (numbers only). */
+    private fun aheadText(): String {
+        val e = engine
+        val along = e.along
+        var heavy = 0.0; var severe = 0.0; var mod = 0.0
+        val cg = e.route.congestion
+        for (i in cg.indices) {
+            val a = maxOf(e.alongOfIndex(i), along); val b = e.alongOfIndex(i + 1)
+            if (b <= a) continue
+            when (cg[i]) { "heavy" -> heavy += b - a; "severe" -> severe += b - a; "moderate" -> mod += b - a }
+        }
+        val inc = e.route.incidents.map { it to e.alongOfIndex(it.startIdx) }.filter { it.second >= along }.sortedBy { it.second }.take(4)
+            .joinToString("; ") { "${it.first.type} ${it.first.description.take(60)} in ${"%.1f".format(java.util.Locale.US, (it.second - along) / 1000.0)} km" }
+        val pb = try { EarlyWarning.scan(e, speed, Prefs.tomtomKey(act)) } catch (_: Throwable) { null }
+        fun k(m: Double) = "%.1f km".format(java.util.Locale.US, m / 1000.0)
+        return "Remaining ${k(e.remainingRoute())}, ${Math.round(e.remainingSeconds() / 60)} min. Traffic on the remaining route: moderate ${k(mod)}, heavy ${k(heavy)}, stopped ${k(severe)}. " +
+            "Incidents on the route: ${if (inc.isEmpty()) "none reported" else inc}. " +
+            (pb?.let { "Early-warning scan: ${it.type} in ${k(it.startAlongM - along)}, about ${Math.round(it.delayS / 60)} min lost (${it.source})." } ?: "Early-warning scan: nothing found in the next 30 minutes.")
     }
 
     /** Early warning: every 2 minutes look about 30 minutes ahead for stopped or heavy traffic, accidents and closures. */

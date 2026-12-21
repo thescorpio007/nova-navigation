@@ -64,6 +64,16 @@ class AskActivity : NovaActivity() {
             }
         col.addView(android.widget.HorizontalScrollView(this).apply { addView(chips) })
 
+        val tasks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(2), dp(8), dp(4)) }
+        listOf("Route second opinion" to AiSupport.SECOND, "What is ahead?" to AiSupport.AHEAD, "Health check" to AiSupport.HEALTH, "Drive debrief" to AiSupport.DEBRIEF)
+            .forEach { (l, t) ->
+                tasks.addView(NTextView(this).apply {
+                    text = l; textSize = 14f; setTextColor(Color.BLACK); background = Ui.round(p.accent, dp(16).toFloat())
+                    setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { go(T.t(l), t) }
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+            }
+        col.addView(android.widget.HorizontalScrollView(this).apply { addView(tasks) })
+
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(10)) }
         input = NEditText(this).apply {
             hint = "Ask a question"; textSize = 17f; setTextColor(p.text); setHintTextColor(p.sub)
@@ -86,6 +96,10 @@ class AskActivity : NovaActivity() {
         setContentView(col)
         if (Prefs.aiSpeak(this)) voice = VoiceGuide(this, Prefs.guideLang(this))
         bubble("Ask about your trip or the road. Keep it short while driving.", false)
+        intent.getStringExtra("task")?.let { t ->
+            val l = when (t) { AiSupport.SECOND -> "Route second opinion"; AiSupport.AHEAD -> "What is ahead?"; AiSupport.HEALTH -> "Health check"; else -> "Drive debrief" }
+            go(T.t(l), t)
+        }
     }
 
     private fun bubble(t: String, mine: Boolean) {
@@ -115,14 +129,26 @@ class AskActivity : NovaActivity() {
     private fun send() {
         val q = input.text.toString().trim()
         if (q.isEmpty() || busy) return
-        busy = true
         input.setText("")
-        bubble(q, true)
+        go(q, null)
+    }
+
+    /** A typed or spoken question, or one of the four ready tasks (facts are collected first). */
+    private fun go(shown: String, task: String?) {
+        if (busy) return
+        busy = true
+        bubble(shown, true)
         bubble("…", false)
         val waiting = chat.getChildAt(chat.childCount - 1)
         val prov = Prefs.aiProvider(this)
         thread {
-            val out = Ai.ask(this, q, prov)
+            var q = shown
+            var out: Ai.Outcome
+            if (task != null) {
+                val pr = AiSupport.prepare(this, task)
+                if (pr.question == null) out = Ai.Outcome(pr.problem, null)
+                else { q = pr.question; out = Ai.ask(this, q, prov) }
+            } else out = Ai.ask(this, q, prov)
             runOnUiThread {
                 busy = false
                 chat.removeView(waiting)

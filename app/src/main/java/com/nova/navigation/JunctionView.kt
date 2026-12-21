@@ -22,7 +22,7 @@ class JunctionView(c: Context) : View(c) {
     var cellColor = 0x22888888
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val cell get() = Ui.dp(context, 58)
+    private val cell get() = Ui.dp(context, 46)
     private val gap get() = Ui.dp(context, 8)
 
     override fun onMeasure(w: Int, h: Int) {

@@ -156,6 +156,21 @@ object Providers {
         return null to (fail ?: Routing.Failure("Routing is not available now."))
     }
 
+    /** Routes from one named provider only (second opinion). Null when that provider has no key or fails. */
+    fun routesBy(c: Context, p: String, from: Point, to: Point, lang: String): List<Routing.RouteInfo>? {
+        if (p !in order(c)) return null
+        return try {
+            when (p) {
+                Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), null)
+                Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c))
+                Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c))
+                else -> OsmApi.routes(from, to, lang, avoid(c))
+            }.first
+        } catch (e: Throwable) { NovaLog.error("ROUTE", "${name(p)} second opinion failed", e); null }
+    }
+
+    fun available(c: Context): List<String> = order(c)
+
     /** Fastest plus useful variants (no toll, shortest, less highway), named and compared with the fastest. Max 4. */
     fun smartRoutes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val base = routes(c, from, to, lang, departAt)

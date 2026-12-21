@@ -1,5 +1,6 @@
 package com.nova.navigation
 
+import com.mapbox.geojson.Point
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -38,6 +39,10 @@ object Ai {
     object Context {
         var where: (() -> String)? = null
         var trip: (() -> String)? = null
+        /** Destination of the trip in progress (null when not navigating). */
+        var dest: (() -> Pair<Point, String>?)? = null
+        /** Facts about the road ahead while navigating (jams, incidents, remaining time). */
+        var aheadFacts: (() -> String)? = null
         fun text(): String = listOfNotNull(
             try { where?.invoke() } catch (_: Throwable) { null },
             try { trip?.invoke() } catch (_: Throwable) { null }
@@ -47,12 +52,12 @@ object Ai {
     /** answer or error; allFailed is true when this assistant has no working key left (limit reached, refused or none). */
     data class Outcome(val answer: String?, val error: String?, val allFailed: Boolean = false)
 
-    private fun system(lang: String): String {
+    private fun system(lang: String, extra: String? = null): String {
         val l = when (lang) { "ar" -> "Arabic"; "fr" -> "French"; else -> "English" }
         return "You are the assistant inside Nova Navigation, a driving navigation app. The user may be driving: answer in $l, " +
             "in at most three short sentences, without lists, and never ask them to read or tap anything while driving. " +
             "Use the trip facts below when they help. You cannot see live traffic, speed cameras or business hours; say so rather than guess. " +
-            "Distances are in km and speeds in km/h.\n" + Context.text()
+            "Distances are in km and speeds in km/h.\n" + (extra?.let { "$it\n" } ?: "") + Context.text()
     }
 
     // ------------------------------------------------------------------ models
@@ -271,10 +276,10 @@ object Ai {
     fun timeText(ms: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(ms))
 
     /** Returns the answer or an error; allFailed means no key of this assistant could answer. */
-    fun ask(c: Ctx, question: String, provider: String = Prefs.aiProvider(c)): Outcome {
+    fun ask(c: Ctx, question: String, provider: String = Prefs.aiProvider(c), extra: String? = null): Outcome {
         val keys = Prefs.aiKeys(c, provider)
         if (keys.isEmpty()) return Outcome(null, "No ${label(provider)} key yet. Add it in Settings › Ask AI.", true)
-        val sys = system(Prefs.guideLang(c))
+        val sys = system(Prefs.guideLang(c), extra)
         val now = System.currentTimeMillis()
         var tried = 0
         var lastMsg: String? = null
