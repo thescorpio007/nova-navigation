@@ -315,6 +315,14 @@ object Prefs {
     fun badgePos(c: Context): String = sp(c).getString("badge_pos", "") ?: ""
     fun setBadgePos(c: Context, v: String) = sp(c).edit().putString("badge_pos", v).apply()
 
+    fun routeMax(c: Context) = sp(c).getInt("route_max", 6)
+    fun setRouteMax(c: Context, v: Int) = sp(c).edit().putInt("route_max", v).apply()
+    fun routeSrc(c: Context, p: String) = sp(c).getBoolean("route_src_$p", true)
+    fun setRouteSrc(c: Context, p: String, v: Boolean) = sp(c).edit().putBoolean("route_src_$p", v).apply()
+    fun routeVariants(c: Context) = sp(c).getBoolean("route_variants", true)
+    fun setRouteVariants(c: Context, v: Boolean) = sp(c).edit().putBoolean("route_variants", v).apply()
+    fun routeCorridors(c: Context) = sp(c).getBoolean("route_corridors", true)
+    fun setRouteCorridors(c: Context, v: Boolean) = sp(c).edit().putBoolean("route_corridors", v).apply()
     fun smoothMove(c: Context) = sp(c).getBoolean("smooth_move", true)
     fun setSmoothMove(c: Context, v: Boolean) = sp(c).edit().putBoolean("smooth_move", v).apply()
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)

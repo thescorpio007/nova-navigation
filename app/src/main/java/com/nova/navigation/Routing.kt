@@ -62,6 +62,35 @@ object Routing {
     ) {
         val hasToll: Boolean get() = steps.any { it.toll }
 
+        /** Average speed over the whole route in m/s. */
+        val avgMps: Double get() = if (durationS > 0) distanceM / durationS else 0.0
+
+        /** Share of the road length with a speed limit of 100 km/h or more; -1 when the limits are mostly unknown. */
+        val highwayShare: Double by lazy {
+            val n = minOf(maxSpeed.size, points.size - 1)
+            var known = 0.0; var hw = 0.0
+            for (i in 0 until n) {
+                if (maxSpeed[i] <= 0) continue
+                val len = approxM(points[i], points[i + 1])
+                known += len
+                if (maxSpeed[i] >= 100) hw += len
+            }
+            if (known < distanceM * 0.5 || known <= 0) -1.0 else hw / known
+        }
+
+        /** Rough seconds lost to slow traffic, estimated from the congestion colours; -1 when the provider gives none. */
+        val trafficLossS: Double by lazy {
+            val n = minOf(congestion.size, points.size - 1)
+            var known = 0.0; var f = 0.0
+            for (i in 0 until n) {
+                val w = when (congestion[i]) { "low" -> 0.0; "moderate" -> 0.25; "heavy" -> 0.6; "severe" -> 0.8; else -> -1.0 }
+                if (w < 0) continue
+                val len = approxM(points[i], points[i + 1])
+                known += len; f += len * w
+            }
+            if (known < distanceM * 0.5 || known <= 0) -1.0 else durationS * (f / known)
+        }
+
         /** Name shown on the map and the card ("Fastest", "No toll", ...) and the change against the fastest route. */
         var tag: String = ""
         var delta: String = ""

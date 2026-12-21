@@ -1,0 +1,15 @@
+Average %s	المتوسط %s	Moyenne %s
+%d%% highway	%d%% طريق سريع	%d%% autoroute
+≈%d min lost in traffic	≈%d د ضائعة في الازدحام	≈%d min perdues dans le trafic
+Other road	طريق آخر	Autre route
+Other road 2	طريق آخر 2	Autre route 2
+Other road 3	طريق آخر 3	Autre route 3
+Other road 4	طريق آخر 4	Autre route 4
+Route options	خيارات المسارات	Options d'itinéraire
+Maximum routes	أقصى عدد للمسارات	Nombre maximum d'itinéraires
+Routes from Mapbox	مسارات من Mapbox	Itinéraires de Mapbox
+Routes from TomTom	مسارات من TomTom	Itinéraires de TomTom
+Routes from Google	مسارات من Google	Itinéraires de Google
+Routes from OpenStreetMap	مسارات من OpenStreetMap	Itinéraires d'OpenStreetMap
+Mapbox variants (no toll, shortest, less highway)	بدائل Mapbox (بدون رسوم، الأقصر، طرق سريعة أقل)	Variantes Mapbox (sans péage, plus court, moins d'autoroute)
+Other roads (forced corridors)	طرق أخرى (ممرات إجبارية)	Autres routes (couloirs forcés)

@@ -699,6 +699,25 @@ class SettingsActivity : NovaActivity() {
                     autoRow,
                     Ui.switchRow(ctx, p, "〰", "#8E6CF0", "6.10", "Smooth car movement", Prefs.smoothMove(ctx)) { Prefs.setSmoothMove(ctx, it) }
                 ))
+                val maxVals = listOf(1, 2, 3, 4, 6, 8)
+                val maxRow = Ui.row(ctx, p, "🧭", "#1EA7E8", "6.11", "Maximum routes", "${Prefs.routeMax(ctx)}")
+                maxRow.setOnClickListener {
+                    choose("Maximum routes", maxVals.map { "$it" }, maxVals.indexOf(Prefs.routeMax(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setRouteMax(ctx, maxVals[i])
+                        Ui.setSub(maxRow, "${maxVals[i]}")
+                    }
+                }
+                content.addView(Ui.header(ctx, p, "Route options"))
+                addCard(listOf(
+                    maxRow,
+                    Ui.switchRow(ctx, p, "🗺", "#1E9BFF", "6.12", "Routes from Mapbox", Prefs.routeSrc(ctx, Prefs.MAPBOX)) { Prefs.setRouteSrc(ctx, Prefs.MAPBOX, it) },
+                    Ui.switchRow(ctx, p, "🚦", "#F25C5C", "6.13", "Routes from TomTom", Prefs.routeSrc(ctx, Prefs.TOMTOM)) { Prefs.setRouteSrc(ctx, Prefs.TOMTOM, it) },
+                    Ui.switchRow(ctx, p, "📍", "#3DBE6E", "6.14", "Routes from Google", Prefs.routeSrc(ctx, Prefs.GOOGLE)) { Prefs.setRouteSrc(ctx, Prefs.GOOGLE, it) },
+                    Ui.switchRow(ctx, p, "🌍", "#8E6CF0", "6.15", "Routes from OpenStreetMap", Prefs.routeSrc(ctx, Prefs.OSM)) { Prefs.setRouteSrc(ctx, Prefs.OSM, it) },
+                    Ui.switchRow(ctx, p, "🔀", "#FF8A00", "6.16", "Mapbox variants (no toll, shortest, less highway)", Prefs.routeVariants(ctx)) { Prefs.setRouteVariants(ctx, it) },
+                    Ui.switchRow(ctx, p, "↔", "#26A69A", "6.17", "Other roads (forced corridors)", Prefs.routeCorridors(ctx)) { Prefs.setRouteCorridors(ctx, it) }
+                ))
+                addNote("6.11 is the most routes shown (the fastest is always first). 6.12 to 6.15: Nova asks every provider that is on and has a key, and keeps the different routes. 6.16 works when Mapbox is your first provider. 6.17 asks for routes through hidden points on parallel roads and drops those over 25% slower or 35% longer. More sources mean a slower search. Not used with Leave later or with stops.")
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
                 addNote("Smooth car movement glides the icon and map between GPS fixes. It applies from the next navigation.")
             }

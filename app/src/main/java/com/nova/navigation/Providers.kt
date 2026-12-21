@@ -136,10 +136,10 @@ object Providers {
         return null to (fail ?: Routing.Failure("Search is not available now."))
     }
 
-    fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null, only: List<String>? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val via = via0 ?: activeVia
         var fail: Routing.Failure? = null
-        val ord = order(c)
+        val ord = only ?: order(c)
         for ((i, p) in ord.withIndex()) {
             val r = try {
                 when (p) {
@@ -177,29 +177,91 @@ object Providers {
 
     fun available(c: Context): List<String> = order(c)
 
-    /** Fastest plus useful variants (no toll, shortest, less highway), named and compared with the fastest. Max 4. */
+    /** Removes the "arrived" and "head" steps a provider adds at a hidden via point, so the trip does not announce a stop. */
+    private fun silenceVia(r: Routing.RouteInfo): Routing.RouteInfo {
+        val last = r.steps.size - 1
+        val st = ArrayList<Routing.Step>()
+        r.steps.forEachIndexed { i, s ->
+            when {
+                i in 1 until last && s.type == "arrive" -> {}
+                i in 1 until last && s.type == "depart" ->
+                    st.add(Routing.Step(s.distance, s.name, "continue", "straight", 0, s.bearingBefore, s.bearingAfter, s.drivingSide, emptyList(), emptyList(), s.intersections, s.ref, s.toll, s.duration))
+                else -> st.add(s)
+            }
+        }
+        return Routing.RouteInfo(r.points, r.distanceM, r.durationS, r.typicalS, st, r.maxSpeed, r.congestion, r.incidents, r.laneSecs)
+    }
+
+    /** Four hidden points beside the middle of the route (two distances, both sides) that force other roads. */
+    private fun corridorVias(r: Routing.RouteInfo): List<Point> {
+        val pts = r.points
+        if (pts.size < 10) return emptyList()
+        val cum = DoubleArray(pts.size)
+        var tot = 0.0
+        for (i in 1 until pts.size) { tot += Routing.distM(pts[i - 1], pts[i]); cum[i] = tot }
+        if (tot < 4000) return emptyList()
+        val k = cum.indexOfFirst { it >= tot / 2 }.coerceIn(1, pts.size - 2)
+        val a = pts[k - 1]; val b = pts[k + 1]; val m = pts[k]
+        val brg = Math.atan2((b.longitude() - a.longitude()) * Math.cos(Math.toRadians(a.latitude())), b.latitude() - a.latitude())
+        val base = (tot * 0.12).coerceIn(1500.0, 7000.0)
+        val ang = brg + Math.PI / 2
+        val out = ArrayList<Point>()
+        for (mult in listOf(1.0, 2.0)) for (side in listOf(-1.0, 1.0)) {
+            val d = base * mult * side
+            out.add(Point.fromLngLat(m.longitude() + d * Math.sin(ang) / (111320.0 * Math.cos(Math.toRadians(m.latitude()))), m.latitude() + d * Math.cos(ang) / 111320.0))
+        }
+        return out
+    }
+
+    /**
+     * Fastest plus more routes: variants (no toll, shortest, less highway), routes from every other provider that is
+     * switched on, and routes forced through other roads. Settings 6.11 to 6.17 choose the number and the sources.
+     */
     fun smartRoutes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via: List<Point> = emptyList()): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
-        val base = routes(c, from, to, lang, departAt, via)
-        if (via.isNotEmpty()) return base
+        val max = Prefs.routeMax(c).coerceIn(1, 8)
+        val on = order(c).filter { Prefs.routeSrc(c, it) }.ifEmpty { order(c) }
+        val base = routes(c, from, to, lang, departAt, via, on)
+        if (via.isNotEmpty()) return base.first?.let { it.take(max) to null } ?: base
         val list = base.first
         if (list.isNullOrEmpty()) return base
         val token = Prefs.mapboxToken(c)
-        val viaMapbox = token.isNotBlank() && order(c).firstOrNull() == Prefs.MAPBOX && note == null
+        val viaMapbox = Prefs.routeVariants(c) && token.isNotBlank() && on.firstOrNull() == Prefs.MAPBOX && note == null
         val all = ArrayList<Routing.RouteInfo>(list)
         var fastest = all.minByOrNull { it.durationS }!!
         var noToll: Routing.RouteInfo? = null
         var lessHw: Routing.RouteInfo? = null
-        if (viaMapbox) {
-            val a = avoid(c)
-            var tollRes: List<Routing.RouteInfo>? = null
-            var hwRes: List<Routing.RouteInfo>? = null
-            var shortRes: List<Routing.RouteInfo>? = null
-            val ts = ArrayList<Thread>()
+        val pooled = java.util.Collections.synchronizedList(ArrayList<Pair<String, Routing.RouteInfo>>())
+        val corr = java.util.Collections.synchronizedList(ArrayList<Routing.RouteInfo>())
+        var tollRes: List<Routing.RouteInfo>? = null
+        var hwRes: List<Routing.RouteInfo>? = null
+        var shortRes: List<Routing.RouteInfo>? = null
+        val a = avoid(c)
+        val ts = ArrayList<Thread>()
+        if (max > 1 && viaMapbox) {
             if (!a.toll) ts.add(Thread { tollRes = try { Routing.routes(token, from, to, lang, Avoid(true, a.ferry, a.motorway, a.unpaved), departAt).first } catch (_: Throwable) { null } })
             if (!a.motorway) ts.add(Thread { hwRes = try { Routing.routes(token, from, to, lang, Avoid(a.toll, a.ferry, true, a.unpaved), departAt).first } catch (_: Throwable) { null } })
             ts.add(Thread { shortRes = try { Routing.routes(token, from, to, lang, a, null, "driving").first } catch (_: Throwable) { null } })
-            ts.forEach { it.start() }
-            ts.forEach { try { it.join(20000) } catch (_: Throwable) {} }
+        }
+        if (max > 1 && departAt == null) {
+            for (p in on.drop(1)) ts.add(Thread {
+                val r = routesBy(c, p, from, to, lang, emptyList())
+                r?.forEach { pooled.add(p to it) }
+            })
+            if (Prefs.routeCorridors(c)) {
+                val useMapbox = token.isNotBlank() && Prefs.MAPBOX in on
+                val cp = if (useMapbox) Prefs.MAPBOX else on.first()
+                for (v in corridorVias(fastest)) ts.add(Thread {
+                    try {
+                        val r = if (useMapbox) Routing.routes(token, from, to, lang, a, null, "driving-traffic", listOf(v)).first
+                                else routesBy(c, cp, from, to, lang, listOf(v))
+                        r?.firstOrNull()?.let { corr.add(silenceVia(it)) }
+                    } catch (_: Throwable) {}
+                })
+            }
+        }
+        ts.forEach { it.start() }
+        ts.forEach { try { it.join(20000) } catch (_: Throwable) {} }
+        if (viaMapbox) {
             tollRes?.firstOrNull { !it.hasToll }?.let { noToll = it }
             hwRes?.firstOrNull()?.let { lessHw = it }
             shortRes?.let { all.addAll(it) }
@@ -210,17 +272,26 @@ object Providers {
         }
         val kept = ArrayList<Routing.RouteInfo>()
         fun add(r: Routing.RouteInfo?, tag: String) {
-            if (r == null || kept.size >= 4) return
+            if (r == null || kept.size >= max) return
             if (kept.any { it === r || Routing.similar(it, r) }) return
             r.tag = tag
             kept.add(r)
         }
         add(fastest, "Fastest")
-        if (fastest.hasToll) add(noToll, "No toll")
-        val shortest = all.minByOrNull { it.distanceM }
-        if (shortest != null && shortest.distanceM < fastest.distanceM - 1000) add(shortest, "Shortest")
-        add(lessHw, "Less highway")
+        if (viaMapbox) {
+            if (fastest.hasToll) add(noToll, "No toll")
+            val shortest = all.minByOrNull { it.distanceM }
+            if (shortest != null && shortest.distanceM < fastest.distanceM - 1000) add(shortest, "Shortest")
+            add(lessHw, "Less highway")
+        }
         list.forEach { add(it, "Alternative") }
+        synchronized(pooled) { pooled.sortedBy { it.second.durationS } }.forEach { (p, r) -> add(r, "${name(p)} route") }
+        var n = 0
+        synchronized(corr) { corr.filter { it.durationS <= fastest.durationS * 1.25 && it.distanceM <= fastest.distanceM * 1.35 }.sortedBy { it.durationS } }
+            .forEach { r -> val before = kept.size; add(r, if (n == 0) "Other road" else "Other road ${n + 1}"); if (kept.size > before) n++ }
+        // fastest first, then by time
+        val first = kept.firstOrNull()
+        if (first != null) { kept.remove(first); kept.sortBy { it.durationS }; kept.add(0, first) }
         kept.forEach { r ->
             val dm = Math.round((r.durationS - fastest.durationS) / 60.0).toInt()
             val dk = (r.distanceM - fastest.distanceM) / 1000.0
@@ -231,7 +302,7 @@ object Providers {
             }
             r.delta = parts.joinToString(", ")
         }
-        NovaLog.info("ROUTE", "Smart routes: " + kept.joinToString { it.tag })
+        NovaLog.info("ROUTE", "Smart routes (max $max, sources ${on.joinToString { name(it) }}): " + kept.joinToString { it.tag } + "; pooled ${pooled.size}, corridors ${corr.size}")
         return kept to null
     }
 }

@@ -624,6 +624,17 @@ class Overview(private val m: MainActivity) {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
+            val stats = ArrayList<String>()
+            stats.add(String.format(java.util.Locale.US, T.t("Average %s"), Units.speed(r.avgMps)))
+            if (r.highwayShare >= 0) stats.add(String.format(java.util.Locale.US, T.t("%d%% highway"), Math.round(r.highwayShare * 100).toInt()))
+            if (r.trafficLossS >= 60) stats.add(String.format(java.util.Locale.US, T.t("≈%d min lost in traffic"), Math.round(r.trafficLossS / 60).toInt()))
+            left.addView(NTextView(m).apply {
+                text = stats.joinToString(" · ")
+                textSize = 12f
+                setTextColor(pal.sub)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(NTextView(m).apply {
                 text = shortDur(r.durationS)
