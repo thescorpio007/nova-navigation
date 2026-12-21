@@ -137,6 +137,10 @@ object T {
                 break
             }
         }
+        if (out == null && s.contains('\n')) {
+            // text made of several lines: translate line by line
+            out = s.split('\n').joinToString("\n") { tr(it, lang) }
+        }
         val r = out ?: s
         synchronized(cache) { cache[s] = r }
         return r

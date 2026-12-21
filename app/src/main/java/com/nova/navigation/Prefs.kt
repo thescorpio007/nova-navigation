@@ -98,6 +98,12 @@ object Prefs {
     fun setOverspeed(c: Context, v: Boolean) = sp(c).edit().putBoolean("overspeed", v).apply()
     fun tolerance(c: Context) = sp(c).getInt("tolerance", 5)
     fun setTolerance(c: Context, v: Int) = sp(c).edit().putInt("tolerance", v).apply()
+    fun motionAssist(c: Context) = sp(c).getBoolean("motion_assist", true)
+    fun setMotionAssist(c: Context, v: Boolean) = sp(c).edit().putBoolean("motion_assist", v).apply()
+    fun poiOn(c: Context, key: String, def: Boolean) = sp(c).getBoolean("poi_$key", def)
+    fun setPoiOn(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean("poi_$key", v).apply()
+    fun myCams(c: Context): String = sp(c).getString("my_cams", "[]") ?: "[]"
+    fun setMyCams(c: Context, v: String) = sp(c).edit().putString("my_cams", v).apply()
     fun cameras(c: Context) = sp(c).getBoolean("cameras", true)
     fun setCameras(c: Context, v: Boolean) = sp(c).edit().putBoolean("cameras", v).apply()
     fun northUp(c: Context) = sp(c).getBoolean("north_up", false)

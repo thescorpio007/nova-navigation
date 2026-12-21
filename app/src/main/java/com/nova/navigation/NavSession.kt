@@ -150,6 +150,7 @@ class NavSession(
     private lateinit var backBtn: TextView
     private lateinit var bannerDist: TextView
     private lateinit var bannerText: TextView
+    private lateinit var nowOn: TextView
     private lateinit var lanesRow: LinearLayout
     private lateinit var turnsPanel: LinearLayout
     private lateinit var turnsList: LinearLayout
@@ -158,6 +159,7 @@ class NavSession(
     private lateinit var roundabout: RoundaboutView
     private lateinit var bottom: LinearLayout
     private lateinit var rightColView: LinearLayout
+    private var satBadge: SatBadge? = null
     private lateinit var thenRow: LinearLayout
     private lateinit var thenArrow: ArrowView
     private lateinit var thenText: TextView
@@ -183,7 +185,13 @@ class NavSession(
     private val simChips = ArrayList<Pair<Int, TextView>>()
     private val views = ArrayList<View>()
 
-    private val listener = LocationListener { l -> onFix(l) }
+    private val hubL: (Location, String) -> Unit = { l, src -> onFix(l, src) }
+    private var gapFixes = 0          // fixes since the position came back after a gap
+    private var holdSpeed = 0.0
+    private var lastRouteBearing = 0.0
+    private var sensorTurnAtLoss = 0.0
+    private var offLimit = 50.0
+    private var lostLogged = false
 
     private val moveListener = object : OnMoveListener {
         override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) {
@@ -259,12 +267,15 @@ class NavSession(
             mv.gestures.addOnMoveListener(moveListener)
             mv.gestures.updateSettings { rotateEnabled = false; pitchEnabled = false }   // the map always follows your direction
         } catch (_: Throwable) {}
+        try { LocationHub.start(act); satBadge?.attach() } catch (_: Throwable) {}
         if (sim) {
             NovaLog.info("SIM", "Simulation started: ${Units.distance(engine.totalM)}, x$simMult")
             handler.postDelayed(simTicker, 250)
         } else if (act.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener)
+                LocationHub.addListener(hubL)
+                LocationHub.tracking = true
+                if (Prefs.motionAssist(act)) SensorAssist.start(act)
             } catch (e: Throwable) {
                 NovaLog.error("NAV", "Could not start GPS updates", e)
             }
@@ -279,7 +290,7 @@ class NavSession(
         if (ended) return
         ended = true
         handler.removeCallbacksAndMessages(null)
-        try { lm.removeUpdates(listener) } catch (_: Throwable) {}
+        try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
         try {
             mv.gestures.removeOnMoveListener(moveListener)
             mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
@@ -303,17 +314,32 @@ class NavSession(
 
     // ------------------------------------------------------------------ location
 
-    private fun onFix(l: Location) {
+    private fun onFix(l: Location, src: String = "GPS") {
         if (ended) return
         if (l.hasAccuracy() && l.accuracy > 60f) return
-        lastFixAt = SystemClock.elapsedRealtime()
+        val now0 = SystemClock.elapsedRealtime()
+        val gap = lastFixAt != 0L && now0 - lastFixAt > 4000
+        if (gap) gapFixes = 0 else gapFixes++
+        lastFixAt = now0
+        lostLogged = false
+        holdSpeed = 0.0
+        SensorAssist.reset()
         rawPos = Point.fromLngLat(l.longitude, l.latitude)
         rawBearing = if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) l.bearing.toDouble() else null
         if (l.hasSpeed()) speed = speed * 0.5 + l.speed.toDouble() * 0.5   // smoothed
-        val fix = engine.update(l.longitude, l.latitude)
+        val fix = engine.update(l.longitude, l.latitude, gap || gapFixes < 3)
         offM = fix.offRouteM
-        if (offM > 40.0) offCount++ else offCount = 0
-        if (offCount >= 3) tryReroute(Point.fromLngLat(l.longitude, l.latitude))
+        lastRouteBearing = fix.bearing
+        // the limit grows with the reported accuracy and near roundabouts and interchanges, where fixes wander most
+        val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else 20.0
+        val wide = engine.nearComplexJunction()
+        offLimit = max(50.0, 2.5 * acc) * (if (wide) 1.6 else 1.0)
+        if (wide) offLimit = max(offLimit, 80.0)
+        val need = if (wide) 6 else 4
+        if (gapFixes < 2 || acc > 40.0) {
+            // ignore: first fixes after a gap and weak fixes do not count towards leaving the route
+        } else if (offM > offLimit) offCount++ else offCount = 0
+        if (offCount >= need) tryReroute(Point.fromLngLat(l.longitude, l.latitude))
         activeS += 1.0
         refresh()
     }
@@ -321,9 +347,16 @@ class NavSession(
     /** Between fixes, keep moving along the route so the screen does not freeze for a second. */
     private fun tick() {
         val age = SystemClock.elapsedRealtime() - lastFixAt
-        if (!sim && lastFixAt != 0L && age in 1500..15000 && speed > 1.5) {
-            engine.advance(speed * 0.5)
-            refresh()
+        if (!sim && lastFixAt != 0L && age in 1500..60000 && speed > 1.5) {
+            // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead
+            val f = if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
+            var sp = speed * f
+            if (age > 4000 && SensorAssist.running) {
+                var d = Math.abs(((SensorAssist.turnedDeg) + 540.0) % 360.0 - 180.0)
+                if (d > 45.0) sp = 0.0      // the phone says we turned away from the route: stop guessing
+            }
+            if (sp > 0.0) { engine.advance(sp * 0.5); refresh() }
+            if (age > 5000 && !lostLogged) { lostLogged = true; NovaLog.warn("NAV", "No position for ${age / 1000} s: holding the place on the route") }
         }
         if (arrivedAt != 0L && SystemClock.elapsedRealtime() - arrivedAt > 5000) end(true)
         val now = SystemClock.elapsedRealtime()
@@ -499,13 +532,15 @@ class NavSession(
         }
         bannerText = NTextView(act).apply {
             textSize = 24f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
-            maxLines = 1
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 13, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            maxLines = 2
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 14, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
+        nowOn = NTextView(act).apply { textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
         streetRow.addView(bannerRef, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         streetRow.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(bannerDist)
         col.addView(streetRow)
+        col.addView(nowOn)
         bannerBox.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         topBox.addView(bannerBox)
         lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(14), dp(2), dp(14), dp(6)) }
@@ -600,6 +635,9 @@ class NavSession(
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         rightColView = rightCol
+        satBadge = SatBadge(act, pal).also { b ->
+            rightCol.addView(b.view, LinearLayout.LayoutParams(dp(50), dp(62)).apply { bottomMargin = dp(10) })
+        }
         rightCol.addView(circleText("🤖", pal.card).apply { setOnClickListener { act.startActivity(android.content.Intent(act, AskActivity::class.java)) } },
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("🔍", pal.card).apply { setOnClickListener { openSearch() } },
@@ -628,18 +666,18 @@ class NavSession(
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         val lift = if (sim) 176 else 116
         backBtn = NTextView(act).apply {
-            text = "↩  Back to navigation"
-            textSize = 20f
+            text = "↩ Back to navigation"
+            textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
             background = Ui.round(pal.accent, dp(30).toFloat())
-            setPadding(dp(26), dp(14), dp(26), dp(14))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             elevation = dp(10).toFloat()
             visibility = View.GONE
             setOnClickListener { recenter() }
         }
-        add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(lift + 76)) })
+        add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(lift + 76)) })
         add(rightCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(12), dp(lift)) })
 
         // ---- speed limit sign and current speed
@@ -934,8 +972,8 @@ class NavSession(
     private fun applyCamera() {
         if (!follow || overviewMode || ended) return
         val fix = engine.currentFix()
-        val centre = if (!sim && offM > 40.0 && rawPos != null) rawPos!! else fix.snapped
-        val bearing = if (northUp) 0.0 else if (offM > 40.0 && rawBearing != null) rawBearing!! else lookBearing(fix)
+        val centre = if (!sim && offM > offLimit && rawPos != null) rawPos!! else fix.snapped
+        val bearing = if (northUp) 0.0 else if (offM > offLimit && rawBearing != null) rawBearing!! else lookBearing(fix)
         try {
             // A pinch changes only the scale: the map stays locked to the driving direction.
             val now = mv.mapboxMap.cameraState.zoom
@@ -1036,6 +1074,15 @@ class NavSession(
         mapPicker?.close(); mapPicker = null
         searchView?.let { (it.parent as? FrameLayout)?.removeView(it) }
         searchView = null
+    }
+
+    /** From a map item while driving: ask before the trip in progress is replaced (Cancel is the default). */
+    fun poiGo(p: Routing.Place) {
+        TBuilder(act).setTitle("Replace the trip?")
+            .setMessage("Go to ${p.name} instead of the current destination?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Yes, go there") { _, _ -> changeDestination(p) }
+            .show()
     }
 
     /** A place found while driving replaces the destination and the route is calculated again. */
@@ -1282,22 +1329,26 @@ class NavSession(
         // Banner: the closest one that is due.
         val banners = cur?.banners.orEmpty()
         val banner = banners.filter { it.distanceAlong >= remain }.minByOrNull { it.distanceAlong } ?: banners.firstOrNull()
-        val offRoute = !sim && offM > 40.0 && arrivedAt == 0L
+        val offRoute = !sim && offM > offLimit && arrivedAt == 0L
         if (offRoute) {
             arrowView.visibility = View.GONE
             bannerDist.visibility = View.GONE
             bannerRef.visibility = View.GONE
             TextViewCompat.setAutoSizeTextTypeWithDefaults(bannerText, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
             bannerText.maxLines = 2
+            nowOn.visibility = View.GONE
             bannerText.text = VoiceGuide.phrase(lang, "proceed")
             bannerText.textSize = 24f
             lanesRow.removeAllViews()
             thenRow.visibility = View.GONE
         } else {
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 13, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
-            bannerText.maxLines = 1
+            bannerText.maxLines = 2
+            val here = cur?.name.orEmpty()
+            nowOn.text = if (here.isNotEmpty()) T.t("Now on") + " " + here else ""
+            nowOn.visibility = if (here.isNotEmpty()) View.VISIBLE else View.GONE
             arrowView.exitAngle = if (steps.getOrNull(idx + 1)?.isRoundabout == true) roundExitAngle(idx) else null
             arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
@@ -1371,14 +1422,14 @@ class NavSession(
 
         // Map: marker and camera
         val fix = engine.currentFix()
-        val markerAt = if (!sim && offM > 40.0 && rawPos != null) rawPos!! else fix.snapped
+        val markerAt = if (!sim && offM > offLimit && rawPos != null) rawPos!! else fix.snapped
         try {
             mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(POS_SRC)?.geometry(markerAt)
         } catch (e: Throwable) {
             NovaLog.warn("NAV", "Marker update failed: ${e.message}")
         }
         markerPoint = markerAt
-        markerBearing = if (!sim && offM > 40.0 && rawBearing != null) rawBearing!! else fix.bearing
+        markerBearing = if (!sim && offM > offLimit && rawBearing != null) rawBearing!! else fix.bearing
         applyCamera()
         updateMarker()
         updateBubbles()
@@ -1454,7 +1505,7 @@ class NavSession(
         camAlerted.clear()
         cams = emptyList()
         thread {
-            val pts = Cameras.fetch(eng.route.points)
+            val pts = Cameras.fetch(eng.route.points) + PoiMap.userCams(act).map { Point.fromLngLat(it.lon, it.lat) }
             act.runOnUiThread {
                 if (ended || eng !== engine) return@runOnUiThread
                 val on = pts.mapNotNull { p -> eng.alongOf(p)?.let { p to it } }

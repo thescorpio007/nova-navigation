@@ -1,0 +1,66 @@
+GPS status	حالة GPS	État du GPS
+Satellite system	نظام الأقمار	Système de satellites
+Seen / used	مرئي / مستخدم	Vus / utilisés
+Total	المجموع	Total
+GPS (USA)	GPS (أمريكا)	GPS (États-Unis)
+GLONASS (Russia)	غلوناس (روسيا)	GLONASS (Russie)
+Galileo (Europe)	غاليليو (أوروبا)	Galileo (Europe)
+BeiDou (China)	بيدو (الصين)	BeiDou (Chine)
+QZSS (Japan)	QZSS (اليابان)	QZSS (Japon)
+NavIC (India)	NavIC (الهند)	NavIC (Inde)
+SBAS (corrections)	SBAS (تصحيحات)	SBAS (corrections)
+Other	أخرى	Autre
+Accuracy	الدقة	Précision
+Speed	السرعة	Vitesse
+Position source	مصدر الموقع	Source de la position
+Last position	آخر موقع	Dernière position
+Average signal strength	متوسط قوة الإشارة	Force moyenne du signal
+No position yet.	لا يوجد موقع بعد.	Pas encore de position.
+GPS	GPS	GPS
+Network	الشبكة	Réseau
+Fused	مدمج	Combinée
+⚠ No position yet.	⚠ لا يوجد موقع بعد.	⚠ Pas encore de position.
+⚠ Position lost. Move away from buildings.	⚠ فُقد الموقع. ابتعد عن المباني.	⚠ Position perdue. Éloignez-vous des bâtiments.
+⚠ Weak signal: fewer than 4 satellites used.	⚠ إشارة ضعيفة: أقل من 4 أقمار مستخدمة.	⚠ Signal faible : moins de 4 satellites utilisés.
+⚠ Low accuracy. Move away from buildings.	⚠ دقة منخفضة. ابتعد عن المباني.	⚠ Précision faible. Éloignez-vous des bâtiments.
+✓ Good signal.	✓ إشارة جيدة.	✓ Bon signal.
+Nova listens to GPS, GLONASS, Galileo and BeiDou together through your phone's chip, and also to the network and Android's combined position when the chip is quiet. It cannot add systems the chip does not have.	يستمع Nova إلى GPS وGLONASS وGalileo وBeiDou معًا عبر شريحة هاتفك، وإلى الشبكة وموقع Android المدمج عندما تصمت الشريحة. لا يمكنه إضافة أنظمة ليست في الشريحة.	Nova écoute ensemble GPS, GLONASS, Galileo et BeiDou via la puce de votre téléphone, ainsi que le réseau et la position combinée d'Android quand la puce se tait. Il ne peut pas ajouter des systèmes absents de la puce.
+Searching for satellites…	جارٍ البحث عن الأقمار…	Recherche de satellites…
+Go outside or near a window.	اخرج أو اقترب من نافذة.	Sortez ou approchez-vous d'une fenêtre.
+Location permission is off.\nOpen the map screen once and allow Location.	إذن الموقع متوقف.\nافتح شاشة الخريطة مرة واحدة واسمح بالموقع.	L'autorisation de localisation est désactivée.\nOuvrez l'écran de la carte une fois et autorisez la localisation.
+Satellites (used / seen)	الأقمار (مستخدم / مرئي)	Satellites (utilisés / vus)
+Close	إغلاق	Fermer
+Now on	الآن على	Actuellement sur
+↩ Back to navigation	↩ العودة إلى الملاحة	↩ Retour à la navigation
+Use phone motion sensors when the position is lost	استخدم حساسات حركة الهاتف عند فقدان الموقع	Utiliser les capteurs de mouvement quand la position est perdue
+8.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.	8.3  عند فقدان الأقمار (أنفاق، تقاطعات، مبانٍ عالية) يحافظ Nova على مكانك على الطريق حتى دقيقة. مع تشغيل هذا المفتاح يستخدم أيضًا حساس الدوران في الهاتف ويتوقف عن التخمين إذا أشار الهاتف إلى أنك ابتعدت عن الطريق. يعمل في أي وضعية تثبيت.	8.3  Quand les satellites sont perdus (tunnels, échangeurs, grands immeubles), Nova garde votre place sur l'itinéraire jusqu'à une minute. Avec ce bouton activé, il utilise aussi le capteur de rotation du téléphone et cesse de deviner si le téléphone indique que vous avez quitté l'itinéraire. Cela fonctionne dans toutes les positions de fixation.
+Map items	عناصر الخريطة	Éléments de carte
+Speed cameras	كاميرات السرعة	Radars de vitesse
+Petrol stations	محطات الوقود	Stations-service
+Mosques and prayer places	المساجد والمصليات	Mosquées et lieux de prière
+EV charging	شحن السيارات الكهربائية	Recharge véhicules électriques
+Parking	مواقف السيارات	Parkings
+Hospitals and clinics	المستشفيات والعيادات	Hôpitaux et cliniques
+Pharmacies	الصيدليات	Pharmacies
+Restaurants and cafes	المطاعم والمقاهي	Restaurants et cafés
+Supermarkets	المتاجر الكبرى	Supermarchés
+ATMs and banks	أجهزة الصراف والبنوك	Distributeurs et banques
+Car wash	غسيل السيارات	Lavage auto
+Garages and car repair	الكراجات وإصلاح السيارات	Garages et réparation auto
+Public toilets	دورات المياه العامة	Toilettes publiques
+Report a camera at my position	الإبلاغ عن كاميرا في موقعي	Signaler un radar à ma position
+Saved on this phone ({} so far), included in the backup	محفوظة على هذا الهاتف ({} حتى الآن)، وتدخل في النسخة الاحتياطية	Enregistrés sur ce téléphone ({} pour l'instant), inclus dans la sauvegarde
+Remove my cameras	حذف كاميراتي	Supprimer mes radars
+Deletes the cameras I added	يحذف الكاميرات التي أضفتها	Supprime les radars que j'ai ajoutés
+Report a camera here?	الإبلاغ عن كاميرا هنا؟	Signaler un radar ici ?
+A camera marker is saved at your current position and Nova will warn you near it.	يتم حفظ علامة كاميرا في موقعك الحالي وسيحذرك Nova عند الاقتراب منها.	Un repère de radar est enregistré à votre position actuelle et Nova vous avertira à proximité.
+Yes, add it	نعم، أضفها	Oui, l'ajouter
+Remove my cameras?	حذف كاميراتي؟	Supprimer mes radars ?
+Map items come from OpenStreetMap through the Overpass service. Internet is needed the first time an area is looked at; after that it is kept on the phone for 24 hours. Icons show when the map is zoomed in (busy kinds such as parking and restaurants only when zoomed in closer), also during a trip. Tap an icon for its name, distance, opening hours if known, Go there and Share. The data is made by volunteers: some items are missing, old or in the wrong place. Never rely on it alone.	عناصر الخريطة من OpenStreetMap عبر خدمة Overpass. يلزم الإنترنت أول مرة تُعرض فيها منطقة؛ بعدها تُحفظ على الهاتف 24 ساعة. تظهر الأيقونات عند تقريب الخريطة (الأنواع الكثيرة مثل المواقف والمطاعم عند تقريب أكبر)، وأيضًا أثناء الرحلة. اضغط على أيقونة لترى الاسم والمسافة وساعات العمل إن عُرفت، وانتقل إليه أو شاركه. البيانات من متطوعين: بعض العناصر ناقصة أو قديمة أو في مكان خاطئ. لا تعتمد عليها وحدها.	Les éléments de carte viennent d'OpenStreetMap via le service Overpass. Internet est nécessaire la première fois qu'une zone est consultée ; ensuite elle reste 24 heures sur le téléphone. Les icônes s'affichent quand la carte est zoomée (les types nombreux comme parkings et restaurants seulement plus près), aussi pendant un trajet. Touchez une icône pour voir son nom, la distance, les horaires si connus, Y aller et Partager. Les données sont faites par des bénévoles : certains éléments manquent, sont anciens ou mal placés. Ne vous y fiez jamais seul.
+Camera added by me	كاميرا أضفتها	Radar ajouté par moi
+Opening hours	ساعات العمل	Horaires d'ouverture
+Go there	اذهب إلى هناك	Y aller
+Share	مشاركة	Partager
+Replace the trip?	استبدال الرحلة؟	Remplacer le trajet ?
+Go to {} instead of the current destination?	الذهاب إلى {} بدلًا من الوجهة الحالية؟	Aller à {} au lieu de la destination actuelle ?
+Yes, go there	نعم، اذهب إلى هناك	Oui, y aller

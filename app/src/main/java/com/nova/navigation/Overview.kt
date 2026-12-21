@@ -11,12 +11,14 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.mapbox.geojson.Point
 import com.mapbox.maps.plugin.gestures.gestures
+import com.mapbox.maps.plugin.locationcomponent.location
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -52,6 +54,9 @@ class Overview(private val m: MainActivity) {
     /** True after the person moved the map by hand: the automatic fit stops until the next change of routes. */
     private var userMoved = false
     private var lastSheetH = -1
+    private var carView: ImageView? = null
+    private var lastCarFit: Point? = null
+    private var lastRecalc = 0L
     private var moveHooked = false
     private val moveListener = object : com.mapbox.maps.plugin.gestures.OnMoveListener {
         override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) { userMoved = true }
@@ -70,9 +75,75 @@ class Overview(private val m: MainActivity) {
                     lastCenter = cs.center
                     placeLabels()
                 } else if (labelsPending) placeLabels()
+                placeCar()
+                followCar()
             } catch (_: Throwable) {}
             handler.postDelayed(this, 150)
         }
+    }
+
+    // ------------------------------------------------------------------ car
+
+    private fun carPoint(): Point? {
+        val l = LocationHub.lastLoc
+        if (l != null && LocationHub.ageS() < 15.0) {
+            val p = Point.fromLngLat(l.longitude, l.latitude)
+            m.lastPoint = p      // the map's own position dot is off while the overview is open
+            return p
+        }
+        return m.lastPoint
+    }
+
+    /** The vehicle icon (Settings 2.3) on the map while the overview is open, turned to the driving direction. */
+    private fun placeCar() {
+        val mv = m.mapView ?: return
+        val pt = carPoint()
+        val v = carView
+        if (pt == null || v == null) { v?.visibility = View.GONE; return }
+        val sc = try { mv.mapboxMap.pixelForCoordinate(pt) } catch (_: Throwable) { return }
+        val half = v.layoutParams.width / 2f
+        v.translationX = (sc.x - half).toFloat()
+        v.translationY = (sc.y - half).toFloat()
+        val l = LocationHub.lastLoc
+        if (l != null && l.hasBearing() && l.hasSpeed() && l.speed > 1.5f) v.rotation = l.bearing
+        v.visibility = View.VISIBLE
+    }
+
+    /**
+     * While the start is "Your location": keep the car in the middle of the free map area, also while routes are being found,
+     * and look for new routes again after about 300 m of driving.
+     */
+    private fun followCar() {
+        if (userMoved || m.simMode || m.fromPlace != null) return
+        val pt = carPoint() ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val rs = m.routes
+        if (rs.isEmpty()) {
+            val last = lastCarFit
+            if (last == null || NavEngine.dist(last, pt) > 4.0) {
+                lastCarFit = pt
+                centreOnCar(pt)
+            }
+        } else if (m.destination != null && !m.overviewLoading && now - lastRecalc > 60_000) {
+            val from = rs[0].points.firstOrNull() ?: return
+            if (NavEngine.dist(from, pt) > 300.0) {
+                lastRecalc = now
+                NovaLog.info("ROUTE", "Moved more than 300 m: looking for routes again")
+                m.fetchRoutes(false)
+            }
+        }
+    }
+
+    private fun centreOnCar(pt: Point) {
+        val mv = m.mapView ?: return
+        if (container.height == 0) return
+        val top = maxOf(chipsView.bottom, topRowView.bottom) + dp(14)
+        val sheet = if (bottom.height > 0) bottom.height else dp(160)
+        try {
+            val z = mv.mapboxMap.cameraState.zoom.coerceIn(13.0, 16.0)
+            mv.mapboxMap.setCamera(com.mapbox.maps.CameraOptions.Builder().center(pt).zoom(if (z < 14.0) 15.0 else z).bearing(0.0).pitch(0.0)
+                .padding(com.mapbox.maps.EdgeInsets(top.toDouble(), 0.0, (sheet + dp(14)).toDouble(), 0.0)).build())
+        } catch (_: Throwable) {}
     }
 
     // ------------------------------------------------------------------ build
@@ -81,6 +152,14 @@ class Overview(private val m: MainActivity) {
         container = FrameLayout(m).apply { visibility = View.GONE }
         labelLayer = FrameLayout(m).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         container.addView(labelLayer, FrameLayout.LayoutParams(-1, -1))
+        val csz = dp(when (Prefs.iconSize(m)) { "small" -> 40; "large" -> 68; else -> 52 })
+        carView = ImageView(m).apply {
+            setImageBitmap(VehicleIcon.bitmap(Prefs.vehicleIcon(m), csz * 2, pal.accent))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+            elevation = dp(3).toFloat()
+        }
+        container.addView(carView, FrameLayout.LayoutParams(csz, csz, Gravity.LEFT or Gravity.TOP))
 
         // top card: back, from / to, swap
         val topRow = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -183,6 +262,8 @@ class Overview(private val m: MainActivity) {
         } catch (_: Throwable) {}
         m.menuButtonVisible(false)
         m.scaleBarOn(false)
+        lastCarFit = null
+        try { m.mapView?.location?.updateSettings { enabled = false } } catch (_: Throwable) {}
         refresh()
         lastCenter = null
         handler.removeCallbacks(poll)
@@ -198,6 +279,8 @@ class Overview(private val m: MainActivity) {
         container.visibility = View.GONE
         m.menuButtonVisible(true)
         m.scaleBarOn(true)
+        carView?.visibility = View.GONE
+        try { m.mapView?.location?.updateSettings { enabled = true } } catch (_: Throwable) {}
         labelLayer.removeAllViews()
         closePicker()
     }
@@ -241,8 +324,15 @@ class Overview(private val m: MainActivity) {
         if (rs.isEmpty() || container.height == 0) return
         val top = maxOf(chipsView.bottom, topRowView.bottom) + dp(14)
         val sheet = if (bottom.height > 0) bottom.height else dp(300)
-        val pts = rs.flatMap { it.points }
+        var pts = rs.flatMap { it.points }
+        val car = if (m.fromPlace == null && !m.simMode) carPoint() else null
+        if (car != null) {
+            // mirror the points around the car: the car ends up in the middle of the free area with every route in view
+            val mirrored = pts.filterIndexed { i, _ -> i % 4 == 0 }.map { Point.fromLngLat(2 * car.longitude() - it.longitude(), 2 * car.latitude() - it.latitude()) }
+            pts = pts + mirrored
+        }
         MapFit.fit(mv, pts, top, sheet + dp(14), dp(36))
+        NovaLog.info("ROUTE", "Overview fit: ${pts.size} points, free area ${container.height - top - sheet} px, density ${"%.2f".format(m.resources.displayMetrics.density)}")
         lastCenter = null
         labelsPending = true
         placeLabels()
@@ -413,7 +503,7 @@ class Overview(private val m: MainActivity) {
 
         // everything except the buttons scrolls inside a capped area, so the map keeps its room
         val content = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
-        val capPx = (m.resources.displayMetrics.heightPixels * 0.5).toInt() - dp(150)
+        val capPx = (m.resources.displayMetrics.heightPixels * 0.55).toInt() - dp(140)
         val scroll = object : ScrollView(m) {
             override fun onMeasure(w: Int, h: Int) {
                 super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(capPx.coerceAtLeast(dp(160)), View.MeasureSpec.AT_MOST))
@@ -433,15 +523,16 @@ class Overview(private val m: MainActivity) {
             background = if (on) Ui.round(pal.bg, dp(16).toFloat(), pal.accent, dp(2)) else null
             setOnClickListener { Prefs.setVehicle(m, v); refresh() }
         }
-        seg.addView(segment("🚗", !moto, "private"), LinearLayout.LayoutParams(0, dp(52), 1f))
-        seg.addView(segment("🏍", moto, "motorcycle"), LinearLayout.LayoutParams(0, dp(52), 1f))
-        content.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(14)) })
+        val compact = rs.size > 1
+        seg.addView(segment("🚗", !moto, "private"), LinearLayout.LayoutParams(0, dp(if (compact) 38 else 52), 1f))
+        seg.addView(segment("🏍", moto, "motorcycle"), LinearLayout.LayoutParams(0, dp(if (compact) 38 else 52), 1f))
+        content.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(if (compact) 6 else 14)) })
 
         // time, toll, distance
         val head = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(NTextView(m).apply {
             text = shortDur(sel.durationS)
-            textSize = 36f
+            textSize = if (compact) 28f else 36f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.text)
         })
@@ -462,7 +553,7 @@ class Overview(private val m: MainActivity) {
         content.addView(head)
 
         val via = sel.via
-        if (via.isNotEmpty()) content.addView(NTextView(m).apply {
+        if (via.isNotEmpty() && !compact) content.addView(NTextView(m).apply {
             text = "Via $via"
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
@@ -476,7 +567,7 @@ class Overview(private val m: MainActivity) {
         else parts.add("${sel.tag}: ${sel.delta} compared with the fastest")
         val typ = sel.typicalS
         parts.add(if (typ != null && sel.durationS > typ * 1.1) "Heavier traffic than usual" else "Typical traffic")
-        content.addView(NTextView(m).apply {
+        if (!compact) content.addView(NTextView(m).apply {
             text = parts.joinToString(", ")
             textSize = 16f
             setTextColor(pal.sub)
@@ -494,7 +585,7 @@ class Overview(private val m: MainActivity) {
 
         // the short list of all routes; tapping a row chooses that route
         if (rs.size > 1) {
-            content.addView(View(m).apply { setBackgroundColor(pal.line) }, LinearLayout.LayoutParams(-1, 2).apply { setMargins(0, dp(14), 0, dp(6)) })
+            content.addView(View(m).apply { setBackgroundColor(pal.line) }, LinearLayout.LayoutParams(-1, 2).apply { setMargins(0, dp(8), 0, dp(4)) })
             rs.forEachIndexed { i, r ->
                 val on = i == m.selected
                 val row = LinearLayout(m).apply {

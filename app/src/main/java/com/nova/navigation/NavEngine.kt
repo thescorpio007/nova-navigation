@@ -32,7 +32,7 @@ class NavEngine(val route: Routing.RouteInfo) {
     }
 
     /** Snaps a GPS fix to the route. Progress never goes backwards by more than a few metres. */
-    fun update(lon: Double, lat: Double): Fix {
+    fun update(lon: Double, lat: Double, allowBack: Boolean = false): Fix {
         var best = Double.MAX_VALUE
         var bestSeg = lastSeg
         var bestT = 0.0
@@ -43,13 +43,13 @@ class NavEngine(val route: Routing.RouteInfo) {
             }
         }
         if (n >= 2) {
-            scan(max(0, lastSeg - 3), min(n - 2, lastSeg + 300))
+            scan(max(0, lastSeg - (if (allowBack) 80 else 3)), min(n - 2, lastSeg + 300))
             if (best > 80.0) scan(0, n - 2)   // jumped or rejoined: look everywhere once
         }
         val segLen = if (n >= 2) cum[bestSeg + 1] - cum[bestSeg] else 0.0
         val proj = if (n >= 2) cum[bestSeg] + bestT * segLen else 0.0
-        if (best < 60.0 && proj >= along - 15.0) {
-            if (proj > along) along = proj
+        if (best < 60.0 && (allowBack || proj >= along - 15.0)) {
+            if (allowBack || proj > along) along = proj
             lastSeg = bestSeg
         }
         return fixAt(best)
@@ -78,6 +78,22 @@ class NavEngine(val route: Routing.RouteInfo) {
     fun stepIndex(): Int {
         for (i in stepEnd.indices) if (along < stepEnd[i]) return i
         return max(0, stepEnd.size - 1)
+    }
+
+    /** True near a roundabout, ramp, fork or merge (before, inside or just after): fixes wander most there. */
+    fun nearComplexJunction(): Boolean {
+        val st = route.steps
+        if (st.isEmpty()) return false
+        val i = stepIndex()
+        fun complex(k: Int): Boolean {
+            val x = st.getOrNull(k) ?: return false
+            return x.isRoundabout || x.type == "fork" || x.type == "off ramp" || x.type == "on ramp" || x.type == "merge" ||
+                x.type == "exit roundabout" || x.type == "exit rotary" || x.modifier.contains("slight")
+        }
+        if (complex(i)) return true
+        if (complex(i + 1) && remainingInStep() < 300.0) return true
+        if (i > 0 && complex(i - 1)) return true
+        return false
     }
 
     fun remainingInStep(): Double {

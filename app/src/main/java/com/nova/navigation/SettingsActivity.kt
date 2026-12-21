@@ -61,7 +61,8 @@ class SettingsActivity : NovaActivity() {
         Group("14", "ai", "Ask AI", "🤖", "#7E57C2", "ai ask gemini groq mistral key keys model assistant rotation speak"),
         Group("15", "offline", "Offline maps", "🗺", "#1EA7E8", "offline maps download area region storage delete"),
         Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock"),
-        Group("17", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone")
+        Group("17", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
+        Group("18", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -169,7 +170,7 @@ class SettingsActivity : NovaActivity() {
             content.addView(card)
         }
         block(null, listOf("general", "map", "voice"))
-        block("Driving preferences", listOf("navigation", "vehicle", "alerts", "providers"))
+        block("Driving preferences", listOf("navigation", "vehicle", "alerts", "mapitems", "providers"))
         block("Nova", listOf("gps", "connector", "issues", "about", "simulation"))
         block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions"))
 
@@ -314,6 +315,33 @@ class SettingsActivity : NovaActivity() {
     } catch (_: Throwable) {}
 
     /** Settings 17: the strong permissions, each with its status and a button to the matching Android screen. */
+    private fun buildMapItems() {
+        val ctx = this
+        val rows = ArrayList<View>()
+        PoiMap.cats.forEachIndexed { i, c ->
+            rows.add(Ui.switchRow(ctx, p, c.emoji, "#26A69A", "18.${i + 1}", c.title, PoiMap.on(ctx, c.key)) { Prefs.setPoiOn(ctx, c.key, it); PoiMap.changed() })
+        }
+        addCard(rows)
+        val n = PoiMap.userCams(ctx).size
+        addCard(listOf(
+            Ui.row(ctx, p, "➕", "#8E44AD", "18.${PoiMap.cats.size + 1}", "Report a camera at my position", "Saved on this phone ($n so far), included in the backup") {
+                val l = LocationHub.lastLoc
+                if (l == null) { T.toast(ctx, "Waiting for your GPS position…", android.widget.Toast.LENGTH_SHORT).show(); return@row }
+                TBuilder(ctx).setTitle("Report a camera here?")
+                    .setMessage("A camera marker is saved at your current position and Nova will warn you near it.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Yes, add it") { _, _ ->
+                        PoiMap.addUserCam(ctx, com.mapbox.geojson.Point.fromLngLat(l.longitude, l.latitude))
+                        recreate()
+                    }.show()
+            },
+            Ui.row(ctx, p, "🗑", "#D9534F", "18.${PoiMap.cats.size + 2}", "Remove my cameras", "Deletes the cameras I added") {
+                confirmClear("Remove my cameras?") { Prefs.setMyCams(ctx, "[]"); PoiMap.changed(); recreate() }
+            }
+        ))
+        addNote("Map items come from OpenStreetMap through the Overpass service. Internet is needed the first time an area is looked at; after that it is kept on the phone for 24 hours. Icons show when the map is zoomed in (busy kinds such as parking and restaurants only when zoomed in closer), also during a trip. Tap an icon for its name, distance, opening hours if known, Go there and Share. The data is made by volunteers: some items are missing, old or in the wrong place. Never rely on it alone.")
+    }
+
     private fun buildPermissions() {
         val ctx = this
         fun granted(perm: String) = checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -633,6 +661,7 @@ class SettingsActivity : NovaActivity() {
                 addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 15.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 15.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (15.6).")
             }
             "permissions" -> buildPermissions()
+            "mapitems" -> buildMapItems()
             "backup" -> {
                 val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
                 make.setOnClickListener { askPassword(true) { pw -> createBackup(pw) } }
@@ -671,8 +700,10 @@ class SettingsActivity : NovaActivity() {
                     },
                     Ui.row(ctx, p, "📍", "#4C7DF0", "8.2", "Location permission", if (fine) "✓ Allowed" else "✗ Not allowed (tap to open Android settings)") {
                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                    }
+                    },
+                    Ui.switchRow(ctx, p, "🧭", "#26A69A", "8.3", "Use phone motion sensors when the position is lost", Prefs.motionAssist(ctx)) { Prefs.setMotionAssist(ctx, it) }
                 ))
+                addNote("8.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
             }
             "connector" -> {
                 Prefs.connectorCheckExpiry(ctx)

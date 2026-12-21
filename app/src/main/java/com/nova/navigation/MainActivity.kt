@@ -89,6 +89,8 @@ class MainActivity : NovaActivity() {
     /** A language change redraws this screen only when no trip is running. */
     override fun canRedraw(): Boolean = nav == null
     private val chrome = ArrayList<View>()
+    private var satBadge: SatBadge? = null
+    private var hubOn = false
     private var lastLocSave = 0L
     /** When the last position arrived from the phone; the locate button is green only while it is fresh (15 s). */
     private var lastFixAt = 0L
@@ -145,6 +147,8 @@ class MainActivity : NovaActivity() {
         Theme.apply(this)
         pal = Theme.pal(this)
         root.setBackgroundColor(pal.bg)
+        LocationHub.start(this)
+        hubOn = true
         buildScreen()
     }
 
@@ -197,6 +201,9 @@ class MainActivity : NovaActivity() {
 
     override fun onStop() {
         super.onStop()
+        satBadge?.detach()
+        PoiMap.stop()
+        if (hubOn) { hubOn = false; LocationHub.stop() }
         thread { DownloadStore.exportAll(applicationContext) }
     }
 
@@ -243,6 +250,7 @@ class MainActivity : NovaActivity() {
                 NovaLog.info("MAP", "Style loaded (${if (pal.night) "night" else "day"})")
                 styleReady = true
                 if (routes.isNotEmpty()) drawRoutes()
+                try { PoiMap.start(this, mv); PoiMap.onGo = { p -> poiGo(p) } } catch (e: Throwable) { NovaLog.warn("POI", "Not started: ${e.message}") }
             }
             try {
                 mv.mapboxMap.addOnMapClickListener { p -> onMapTap(p) }
@@ -303,6 +311,14 @@ class MainActivity : NovaActivity() {
         root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(40), 0, 0) })
         chrome.add(b)
         menuBtn = b
+        try {
+            satBadge?.detach()
+            val sb = SatBadge(this, pal)
+            root.addView(sb.view, FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(36), dp(16), 0) })
+            chrome.add(sb.view)
+            satBadge = sb
+            sb.attach()
+        } catch (e: Throwable) { NovaLog.warn("MAP", "Satellite badge failed: ${e.message}") }
     }
 
     /** Recentre button and the vehicle chip, just above the bottom sheet. */
@@ -751,6 +767,13 @@ class MainActivity : NovaActivity() {
         text = t; textSize = 14f; setTextColor(pal.sub); setPadding(dp(8), dp(16), dp(8), dp(16))
     }
 
+    /** Go there from a map item (only on the main map; during a trip the trip screen asks first). */
+    private fun poiGo(p: Routing.Place) {
+        val n = nav
+        if (n != null) { n.poiGo(p); return }
+        chooseDestination(p)
+    }
+
     private fun chooseDestination(p: Routing.Place) {
         addRecent(p)
         resultsBox.removeAllViews()
@@ -1099,7 +1122,7 @@ class MainActivity : NovaActivity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        if (code == 1 && results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) showPosition()
+        if (code == 1 && results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) { LocationHub.register(this); showPosition() }
     }
 
     private fun showPosition() {

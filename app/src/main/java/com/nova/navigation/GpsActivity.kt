@@ -1,135 +1,149 @@
 package com.nova.navigation
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
 import android.content.pm.PackageManager
-import android.location.GnssStatus
+import android.graphics.Typeface
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
+import java.util.Locale
 
-/** GPS status: satellites per system (GPS, GLONASS, Galileo, BeiDou...), accuracy and speed. */
+/** GPS status: every satellite system, signal strength, accuracy, speed and which source gives the position. */
 class GpsActivity : NovaActivity() {
-    private lateinit var tv: TextView
-    private lateinit var lm: LocationManager
-    private var status: GnssStatus? = null
-    private var loc: Location? = null
+    private lateinit var p: Theme.Pal
+    private lateinit var content: LinearLayout
+    private val statusL: () -> Unit = { render() }
+    private val locL: (Location, String) -> Unit = { _, _ -> render() }
+    private var on = false
 
-    private val cb = object : GnssStatus.Callback() {
-        override fun onSatelliteStatusChanged(s: GnssStatus) { status = s; render() }
-    }
-    private val listener = LocationListener { l -> loc = l; render() }
+    private fun dp(v: Int) = Ui.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "GPS status"
-        lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(40, 96, 40, 32)
+        Theme.apply(this)
+        p = Theme.pal(this)
+        val rootCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(p.bg) }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(p.card)
+            setPadding(dp(8), dp(14), dp(8), dp(14))
         }
-        tv = NTextView(this).apply { textSize = 16f; typeface = android.graphics.Typeface.MONOSPACE }
-        val sv = ScrollView(this)
-        sv.addView(tv)
-        col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
-        col.addView(NTextView(this).apply {
-            text = BuildInfo.footer(context)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 0)
+        bar.addView(NTextView(this).apply {
+            text = "←"; textSize = 24f; setTextColor(p.text); gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), 0); setOnClickListener { finish() }
         })
-        setContentView(col)
+        bar.addView(NTextView(this).apply { text = "GPS status"; textSize = 22f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        rootCol.addView(bar)
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(16)) }
+        val sv = ScrollView(this)
+        sv.addView(content)
+        rootCol.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
+        rootCol.addView(NTextView(this).apply {
+            text = BuildInfo.footer(context); textSize = 12f; gravity = Gravity.CENTER; setTextColor(p.sub)
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        setContentView(rootCol)
         render()
     }
 
-    @SuppressLint("MissingPermission")
     override fun onStart() {
         super.onStart()
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            render(); return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { render(); return }
+        if (!on) {
+            on = true
+            LocationHub.start(this)
+            LocationHub.addStatusListener(statusL)
+            LocationHub.addListener(locL)
         }
-        try {
-            lm.registerGnssStatusCallback(cb, android.os.Handler(android.os.Looper.getMainLooper()))
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener)
-        } catch (e: Throwable) {
-            NovaLog.error("GPS", "Could not start GPS status", e)
-        }
+        render()
     }
 
     override fun onStop() {
         super.onStop()
-        try {
-            lm.unregisterGnssStatusCallback(cb)
-            lm.removeUpdates(listener)
-        } catch (_: Throwable) {}
+        if (on) {
+            on = false
+            LocationHub.removeStatusListener(statusL)
+            LocationHub.removeListener(locL)
+            LocationHub.stop()
+        }
     }
 
-    private fun name(t: Int) = when (t) {
-        GnssStatus.CONSTELLATION_GPS -> "GPS (USA)"
-        GnssStatus.CONSTELLATION_GLONASS -> "GLONASS (Russia)"
-        GnssStatus.CONSTELLATION_GALILEO -> "Galileo (Europe)"
-        GnssStatus.CONSTELLATION_BEIDOU -> "BeiDou (China)"
-        GnssStatus.CONSTELLATION_QZSS -> "QZSS (Japan)"
-        GnssStatus.CONSTELLATION_IRNSS -> "NavIC (India)"
-        GnssStatus.CONSTELLATION_SBAS -> "SBAS (corrections)"
-        else -> "Other"
+    private fun line(left: String, right: String, bold: Boolean = false, color: Int = p.text): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(5), 0, dp(5))
+            addView(NTextView(context).apply { text = left; textSize = 15f; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(NTextView(context).apply { text = right; textSize = 15f; setTextColor(color); gravity = Gravity.END; if (bold) setTypeface(typeface, Typeface.BOLD) },
+                LinearLayout.LayoutParams(-2, -2))
+        }
+
+    private fun card(): LinearLayout = Ui.card(this, p).apply {
+        (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, dp(6), 0, dp(6))
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+    }
+
+    private fun add(c: LinearLayout) {
+        content.addView(c, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) })
     }
 
     private fun render() {
-        val sb = StringBuilder()
+        content.removeAllViews()
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            tv.text = "Location permission is off.\nOpen the map screen once and allow Location."
+            content.addView(NTextView(this).apply {
+                text = "Location permission is off.\nOpen the map screen once and allow Location."; textSize = 16f; setTextColor(p.text)
+            })
             return
         }
-        val s = status
+        val s = LocationHub.status
+        val l = LocationHub.lastLoc
+        val c1 = card()
         if (s == null) {
-            sb.appendLine("Searching for satellites…")
-            sb.appendLine("Go outside or near a window.")
+            c1.addView(NTextView(this).apply { text = "Searching for satellites…"; textSize = 16f; setTextColor(p.text) })
+            c1.addView(NTextView(this).apply { text = "Go outside or near a window."; textSize = 14f; setTextColor(p.sub) })
         } else {
-            val seen = HashMap<Int, Int>()
-            val used = HashMap<Int, Int>()
-            for (i in 0 until s.satelliteCount) {
-                val t = s.getConstellationType(i)
-                seen[t] = (seen[t] ?: 0) + 1
-                if (s.usedInFix(i)) used[t] = (used[t] ?: 0) + 1
+            c1.addView(line("Satellite system", "Seen / used", true, p.sub))
+            for (sys in s.systems) {
+                val sig = if (sys.cn0Used > 0) String.format(Locale.US, "  ·  %.0f dB-Hz", sys.avgCn0) else ""
+                c1.addView(line(LocationHub.sysName(sys.type), String.format(Locale.US, "%d / %d%s", sys.seen, sys.used, sig)))
             }
-            sb.appendLine("Satellites   seen / used")
-            sb.appendLine("-------------------------")
-            for ((t, n) in seen.toSortedMap()) sb.appendLine(String.format("%-18s %2d / %2d", name(t), n, used[t] ?: 0))
-            sb.appendLine("-------------------------")
-            sb.appendLine(String.format("%-18s %2d / %2d", "Total", s.satelliteCount, used.values.sum()))
-            sb.appendLine()
+            c1.addView(line("Total", String.format(Locale.US, "%d / %d", s.seen, s.used), true))
         }
-        val l = loc
-        if (l != null) {
-            sb.appendLine("Accuracy : ±${"%.0f".format(l.accuracy)} m")
-            sb.appendLine("Speed    : ${Units.speed(l.speed.toDouble())}")
-            sb.appendLine()
-            val total = used(s)
-            sb.appendLine(
-                when {
-                    total < 4 -> "⚠ Weak signal: fewer than 4 satellites used."
-                    l.accuracy > 20 -> "⚠ Low accuracy. Move away from buildings."
-                    else -> "✓ Good signal."
-                }
-            )
-        }
-        sb.appendLine()
-        sb.appendLine("Android uses every satellite system your phone's chip supports. Nova cannot add systems the chip does not have.")
-        tv.text = sb.toString()
-    }
+        add(c1)
 
-    private fun used(s: GnssStatus?): Int {
-        if (s == null) return 0
-        var n = 0
-        for (i in 0 until s.satelliteCount) if (s.usedInFix(i)) n++
-        return n
+        val c2 = card()
+        if (l != null) {
+            val age = LocationHub.ageS()
+            c2.addView(line("Accuracy", if (l.hasAccuracy()) String.format(Locale.US, "±%.0f m", l.accuracy) else "–"))
+            c2.addView(line("Speed", Units.speed(if (l.hasSpeed()) l.speed.toDouble() else 0.0)))
+            c2.addView(line("Position source", T.t(LocationHub.lastSource)))
+            c2.addView(line("Last position", String.format(Locale.US, "%.0f s", age)))
+            if (s != null) {
+                val avg = s.systems.filter { it.cn0Used > 0 }.let { l2 -> if (l2.isEmpty()) 0f else l2.map { it.avgCn0 }.average().toFloat() }
+                if (avg > 0f) c2.addView(line("Average signal strength", String.format(Locale.US, "%.0f dB-Hz", avg)))
+            }
+        } else {
+            c2.addView(NTextView(this).apply { text = "No position yet."; textSize = 16f; setTextColor(p.text) })
+        }
+        add(c2)
+
+        val q = LocationHub.quality()
+        val used = s?.used ?: 0
+        val (msg, col) = when {
+            l == null -> "⚠ No position yet." to 0xFFE53935.toInt()
+            q == 0 -> "⚠ Position lost. Move away from buildings." to 0xFFE53935.toInt()
+            used < 4 -> "⚠ Weak signal: fewer than 4 satellites used." to 0xFFFFA000.toInt()
+            l.hasAccuracy() && l.accuracy > 20f -> "⚠ Low accuracy. Move away from buildings." to 0xFFFFA000.toInt()
+            else -> "✓ Good signal." to 0xFF2E9E4F.toInt()
+        }
+        content.addView(NTextView(this).apply { text = msg; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(col); setPadding(dp(4), dp(6), dp(4), dp(6)) })
+        content.addView(NTextView(this).apply {
+            text = "Nova listens to GPS, GLONASS, Galileo and BeiDou together through your phone's chip, and also to the network and Android's combined position when the chip is quiet. It cannot add systems the chip does not have."
+            textSize = 13f; setTextColor(p.sub)
+        })
     }
 }

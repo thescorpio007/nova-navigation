@@ -21,8 +21,10 @@ object MapFit {
             minLon = min(minLon, p.longitude()); maxLon = max(maxLon, p.longitude())
             minLat = min(minLat, p.latitude()); maxLat = max(maxLat, p.latitude())
         }
-        val w = max(mv.width - 2 * sidePx, 200).toDouble()
-        val h = max(mv.height - topPx - bottomPx, 200).toDouble()
+        val dens = mv.resources.displayMetrics.density.toDouble().coerceAtLeast(1.0)
+        // Mapbox zoom works in density-independent pixels (512 per world tile), the sizes here are real pixels
+        val w = max(mv.width - 2 * sidePx, 200).toDouble() / dens
+        val h = max(mv.height - topPx - bottomPx, 200).toDouble() / dens
         val lonSpan = max(Math.toRadians(maxLon - minLon), 1e-6)
         val latSpan = max(mercY(maxLat) - mercY(minLat), 1e-6)
         val zLon = ln(w / 512.0 * 2 * PI / lonSpan) / ln(2.0)

@@ -1,0 +1,277 @@
+package com.nova.navigation
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.GnssStatus
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.mapbox.geojson.Point
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * One place for the position. It listens to the GPS chip, Android's fused provider and the network provider at the same
+ * time and passes on the best fix: the GPS chip when it is fresh, another source only when GPS has gone quiet.
+ * Jumps that no vehicle could make are ignored (and recorded). Also keeps the satellite status for the badge and the GPS page,
+ * and records every loss of position in Issues & history.
+ */
+object LocationHub {
+    class Sys(val type: Int, var seen: Int = 0, var used: Int = 0, var cn0Sum: Float = 0f, var cn0Used: Int = 0) {
+        val avgCn0: Float get() = if (cn0Used > 0) cn0Sum / cn0Used else 0f
+    }
+
+    class Status(val systems: List<Sys>, val seen: Int, val used: Int)
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var refs = 0
+    private var lm: LocationManager? = null
+    private val listeners = CopyOnWriteArrayList<(Location, String) -> Unit>()
+    private val statusListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    var status: Status? = null
+        private set
+    var lastLoc: Location? = null
+        private set
+    var lastSource: String = ""
+        private set
+    var lastAcceptedAt = 0L
+        private set
+    /** True while a trip is running: then every gap in the position is recorded. */
+    var tracking = false
+
+    private var lastGpsAt = 0L
+    private var rejects = 0
+    private var lossStart = 0L
+    private var lossFrom: Location? = null
+    private var lossUsed = 0
+
+    private val gpsL = LocationListener { l -> onLoc(l, "GPS") }
+    private val netL = LocationListener { l -> onLoc(l, "Network") }
+    private val fusedL = LocationListener { l -> onLoc(l, "Fused") }
+    private val gnss = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(s: GnssStatus) { readStatus(s) }
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (refs <= 0) return
+            val now = SystemClock.elapsedRealtime()
+            if (tracking && lossStart == 0L && lastAcceptedAt != 0L && now - lastAcceptedAt > 5000) {
+                lossStart = lastAcceptedAt
+                lossFrom = lastLoc
+                lossUsed = status?.used ?: 0
+            }
+            statusListeners.forEach { try { it() } catch (_: Throwable) {} }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    fun addListener(l: (Location, String) -> Unit) { listeners.add(l) }
+    fun removeListener(l: (Location, String) -> Unit) { listeners.remove(l) }
+    fun addStatusListener(l: () -> Unit) { statusListeners.add(l) }
+    fun removeStatusListener(l: () -> Unit) { statusListeners.remove(l) }
+
+    fun sysName(t: Int) = when (t) {
+        GnssStatus.CONSTELLATION_GPS -> "GPS (USA)"
+        GnssStatus.CONSTELLATION_GLONASS -> "GLONASS (Russia)"
+        GnssStatus.CONSTELLATION_GALILEO -> "Galileo (Europe)"
+        GnssStatus.CONSTELLATION_BEIDOU -> "BeiDou (China)"
+        GnssStatus.CONSTELLATION_QZSS -> "QZSS (Japan)"
+        GnssStatus.CONSTELLATION_IRNSS -> "NavIC (India)"
+        GnssStatus.CONSTELLATION_SBAS -> "SBAS (corrections)"
+        else -> "Other"
+    }
+
+    /** Age in seconds of the last accepted fix, or a large number when there is none. */
+    fun ageS(): Double = if (lastAcceptedAt == 0L) 9999.0 else (SystemClock.elapsedRealtime() - lastAcceptedAt) / 1000.0
+
+    /** 2 = good (green), 1 = weak (amber), 0 = none (red). */
+    fun quality(): Int {
+        val l = lastLoc ?: return 0
+        val age = ageS()
+        val used = status?.used ?: 0
+        if (age > 10) return 0
+        if (used >= 4 && l.hasAccuracy() && l.accuracy <= 20f && age < 5) return 2
+        if (used < 4 && lastSource == "GPS" && age < 5 && used > 0) return 1
+        if (age < 10 && (!l.hasAccuracy() || l.accuracy > 20f || used < 4)) return 1
+        return if (age < 5) 2 else 1
+    }
+
+    @SuppressLint("MissingPermission")
+    fun start(c: Context) {
+        refs++
+        register(c)
+    }
+
+    /** Call again after the location permission was granted. */
+    @SuppressLint("MissingPermission")
+    fun register(c: Context) {
+        if (refs <= 0 || lm != null) return
+        if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
+        val m = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        lm = m
+        try { m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsL, Looper.getMainLooper()) }
+        catch (e: Throwable) { NovaLog.warn("GPS", "GPS provider not started: ${e.message}") }
+        try {
+            if (m.allProviders.contains(LocationManager.NETWORK_PROVIDER))
+                m.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000L, 0f, netL, Looper.getMainLooper())
+        } catch (e: Throwable) { NovaLog.warn("GPS", "Network provider not started: ${e.message}") }
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && m.allProviders.contains(LocationManager.FUSED_PROVIDER))
+                m.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 1000L, 0f, fusedL, Looper.getMainLooper())
+        } catch (e: Throwable) { NovaLog.warn("GPS", "Fused provider not started: ${e.message}") }
+        try { m.registerGnssStatusCallback(gnss, handler) }
+        catch (e: Throwable) { NovaLog.warn("GPS", "Satellite status not started: ${e.message}") }
+        handler.postDelayed(tick, 1000)
+    }
+
+    fun stop() {
+        if (refs <= 0) return
+        refs--
+        if (refs > 0) return
+        handler.removeCallbacks(tick)
+        val m = lm ?: return
+        try { m.removeUpdates(gpsL) } catch (_: Throwable) {}
+        try { m.removeUpdates(netL) } catch (_: Throwable) {}
+        try { m.removeUpdates(fusedL) } catch (_: Throwable) {}
+        try { m.unregisterGnssStatusCallback(gnss) } catch (_: Throwable) {}
+        handler.removeCallbacks(tick)
+        lm = null
+    }
+
+    private fun readStatus(s: GnssStatus) {
+        val map = LinkedHashMap<Int, Sys>()
+        var used = 0
+        for (i in 0 until s.satelliteCount) {
+            val t = s.getConstellationType(i)
+            val sys = map.getOrPut(t) { Sys(t) }
+            sys.seen++
+            if (s.usedInFix(i)) {
+                sys.used++
+                used++
+                val c = s.getCn0DbHz(i)
+                if (c > 0f) { sys.cn0Sum += c; sys.cn0Used++ }
+            }
+        }
+        status = Status(map.toSortedMap().values.toList(), s.satelliteCount, used)
+    }
+
+    private fun dist(a: Location, b: Location): Double =
+        NavEngine.dist(Point.fromLngLat(a.longitude, a.latitude), Point.fromLngLat(b.longitude, b.latitude))
+
+    private fun onLoc(l: Location, src: String) {
+        val now = SystemClock.elapsedRealtime()
+        val acc = if (l.hasAccuracy()) l.accuracy else 50f
+        if (src == "GPS") lastGpsAt = now
+        if (acc > 60f) return
+        if (src != "GPS") {
+            if (now - lastGpsAt < 3000) return      // the GPS chip is fresh: it wins
+            if (acc > 40f) return
+        }
+        val prev = lastLoc
+        if (prev != null) {
+            val dt = (l.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1e9
+            if (dt < -0.5) return                   // older than what we already have
+            val d = dist(prev, l)
+            val sp = max(if (prev.hasSpeed()) prev.speed.toDouble() else 0.0, 8.0)
+            val limit = max(80.0, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
+            if (dt < 10.0 && d > limit && rejects < 3) {
+                rejects++
+                NovaLog.warn("GPS", "Jump ignored: ${d.toInt()} m in ${"%.1f".format(dt)} s, accuracy ${acc.toInt()} m, source $src")
+                return
+            }
+        }
+        rejects = 0
+        if (lossStart != 0L) {
+            val secs = (now - lossStart) / 1000
+            val f = lossFrom
+            NovaLog.warn("GPS", "Position was lost for $secs s near " +
+                (if (f != null) "${"%.5f".format(f.latitude)}, ${"%.5f".format(f.longitude)}" else "unknown") +
+                " (last accuracy ${f?.accuracy?.toInt() ?: -1} m, satellites used $lossUsed). Back with source $src, accuracy ${acc.toInt()} m, satellites used ${status?.used ?: 0}.")
+            lossStart = 0L
+            lossFrom = null
+        }
+        lastLoc = l
+        lastSource = src
+        lastAcceptedAt = now
+        listeners.forEach { try { it(l, src) } catch (e: Throwable) { NovaLog.error("GPS", "Listener failed", e) } }
+    }
+}
+
+/**
+ * Phone motion sensors as a help while the position is lost. From the gyroscope and the direction of gravity it keeps
+ * the total turn since the last good fix (clockwise degrees). It does not depend on how the phone is mounted.
+ */
+object SensorAssist : SensorEventListener {
+    private var sm: SensorManager? = null
+    private val g = FloatArray(3)
+    private var haveG = false
+    private var lastNs = 0L
+    @Volatile var turnedDeg = 0.0
+        private set
+    var running = false
+        private set
+
+    fun start(c: Context) {
+        if (running) return
+        try {
+            val m = c.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            val gyro = m.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: return
+            val grav = m.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+            sm = m
+            m.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)
+            m.registerListener(this, grav, SensorManager.SENSOR_DELAY_GAME)
+            running = true
+            lastNs = 0L
+            haveG = false
+            NovaLog.info("GPS", "Motion sensors on")
+        } catch (e: Throwable) {
+            NovaLog.warn("GPS", "Motion sensors not started: ${e.message}")
+        }
+    }
+
+    fun stop() {
+        try { sm?.unregisterListener(this) } catch (_: Throwable) {}
+        running = false
+    }
+
+    /** Called with every good fix: the turn count starts again from zero. */
+    fun reset() { turnedDeg = 0.0 }
+
+    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+
+    override fun onSensorChanged(e: SensorEvent) {
+        when (e.sensor.type) {
+            Sensor.TYPE_GRAVITY -> { g[0] = e.values[0]; g[1] = e.values[1]; g[2] = e.values[2]; haveG = true }
+            Sensor.TYPE_ACCELEROMETER -> {
+                g[0] = g[0] * 0.9f + e.values[0] * 0.1f; g[1] = g[1] * 0.9f + e.values[1] * 0.1f; g[2] = g[2] * 0.9f + e.values[2] * 0.1f
+                haveG = true
+            }
+            Sensor.TYPE_GYROSCOPE -> {
+                if (!haveG) return
+                val ns = e.timestamp
+                if (lastNs != 0L) {
+                    val dt = (ns - lastNs) / 1e9
+                    val n = sqrt((g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).toDouble())
+                    if (n > 1.0 && dt in 0.0..0.5) {
+                        val up = (e.values[0] * g[0] + e.values[1] * g[1] + e.values[2] * g[2]) / n   // rad/s about the vertical, counter-clockwise from above
+                        turnedDeg += -Math.toDegrees(up) * dt                                         // clockwise bearing change
+                    }
+                }
+                lastNs = ns
+            }
+        }
+    }
+}

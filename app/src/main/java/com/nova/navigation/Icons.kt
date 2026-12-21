@@ -112,13 +112,16 @@ class ArrowView(c: Context) : View(c) {
         val len = s * 0.46f
         val ex = fx + sign * sin(rad).toFloat() * len
         val ey = fy - cos(rad).toFloat() * len
-        val dim = color and 0x00FFFFFF or 0x66000000
+        val dim = color and 0x00FFFFFF or 0x30000000
         line.color = dim; fillP.color = dim
+        val fullW = line.strokeWidth
+        line.strokeWidth = fullW * 0.55f
         val ox = if (type == "off ramp") fx else fx - sign * sin(rad).toFloat() * len
         val oy = if (type == "off ramp") s * 0.1f else ey
         val lx = if (type == "off ramp") ox else ox + sign * sin(rad).toFloat() * k * 1.1f
         cv.drawLine(fx, fy, lx, oy + (if (type == "off ramp") 1f else cos(rad).toFloat()) * k * 1.1f, line)
-        head(cv, ox, oy, if (type == "off ramp") 0f else -sign * a, k)
+        head(cv, ox, oy, if (type == "off ramp") 0f else -sign * a, k * 0.8f)
+        line.strokeWidth = fullW
         line.color = color; fillP.color = color
         cv.drawLine(cx, s * 0.94f, fx, fy, line)
         cv.drawLine(fx, fy, ex - sign * sin(rad).toFloat() * k * 1.1f, ey + cos(rad).toFloat() * k * 1.1f, line)
