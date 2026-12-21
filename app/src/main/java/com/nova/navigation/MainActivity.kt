@@ -339,7 +339,7 @@ class MainActivity : NovaActivity() {
 
         val token = Prefs.mapboxToken(this)
         if (token.isEmpty()) {
-            message("Enter your Mapbox public token in Settings › 1.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)")
+            message("Enter your Mapbox public token in Settings › 1.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
         } else {
             MapboxOptions.accessToken = token
             val mv = MapView(this)

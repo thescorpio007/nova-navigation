@@ -66,6 +66,15 @@ object Prefs {
         sp(c).edit().putString("keystat_$id", org.json.JSONObject().put("ok", ok).put("t", System.currentTimeMillis()).put("m", msg.take(160)).toString()).apply()
     fun clearKeyStatus(c: Context, id: String) = sp(c).edit().remove("keystat_$id").apply()
 
+    /** A fresh install (no saved settings at all) starts with OpenStreetMap for search, routes and the map picture. Updates keep their own choices. */
+    fun firstRunDefaults(c: Context) {
+        val p = sp(c)
+        if (p.getBoolean("defaults_v50", false)) return
+        val e = p.edit().putBoolean("defaults_v50", true)
+        if (p.all.isEmpty()) e.putString("provider", OSM).putString("base_map", "osm")
+        e.apply()
+    }
+
     fun provider(c: Context): String = sp(c).getString("provider", MAPBOX) ?: MAPBOX
     fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
 
