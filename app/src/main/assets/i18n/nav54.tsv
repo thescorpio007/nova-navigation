@@ -1,0 +1,20 @@
+SPEED	السرعة	VITESSE
+GPS	GPS	GPS
+ROUTE AND TRAFFIC	المسار وحركة المرور	ITINÉRAIRE ET TRAFIC
+Limit	الحد	Limite
++10 km/h	+10 كم/س	+10 km/h
++20 km/h	+20 كم/س	+20 km/h
++30 km/h	+30 كم/س	+30 km/h
+Stop	توقف	Arrêt
+Cut 5 s	قطع 5 ث	Coupure 5 s
+Cut 15 s	قطع 15 ث	Coupure 15 s
+Cut 60 s	قطع 60 ث	Coupure 60 s
+Noise	تشويش	Bruit
+Jump 40 m	قفزة 40 م	Saut 40 m
+Jump 150 m	قفزة 150 م	Saut 150 m
+Wrong turn	منعطف خاطئ	Mauvais virage
+Rejoin	العودة للمسار	Rejoindre
+Jam ahead	ازدحام أمامك	Embouteillage devant
+Voice: on	الصوت: يعمل	Voix : activée
+Voice: skipped	الصوت: متخطى	Voix : ignorée
+Simulation report	تقرير المحاكاة	Rapport de simulation

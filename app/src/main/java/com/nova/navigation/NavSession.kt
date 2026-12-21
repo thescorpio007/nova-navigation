@@ -310,7 +310,7 @@ class NavSession(
     // ------------------------------------------------------------------ smooth movement
 
     /** Smooth drawing is used while the position is on the route; off the route the raw position is shown as before. */
-    private fun smoothActive() = smoothOn && !ended && (sim || offM <= offLimit)
+    private fun smoothActive() = smoothOn && !ended && (offM <= offLimit)
 
     private fun viewAlong(): Double = if (smoothActive() && !dispAlong.isNaN()) dispAlong else engine.along
 
@@ -318,7 +318,7 @@ class NavSession(
 
     /** Speed used to glide between fixes: fades in a long gap and stops when the phone says you turned off the route. */
     private fun gapFactor(): Double {
-        if (sim || lastFixAt == 0L) return 1.0
+        if (lastFixAt == 0L) return 1.0
         if (gapDeviated) return 0.0
         val age = SystemClock.elapsedRealtime() - lastFixAt
         return if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
@@ -331,7 +331,7 @@ class NavSession(
         dispAt = now
         if (!smoothActive()) { dispAlong = Double.NaN; return }
         val a = engine.along
-        val v = if (sim) (if (simPaused || arrivedAt != 0L) 0.0 else speed * simMult) else speed * gapFactor()
+        val v = speed * gapFactor()
         val old = dispAlong
         if (old.isNaN() || abs(old - a) > max(40.0, 2.0 * v + 20.0)) dispAlong = a
         else {
@@ -349,7 +349,8 @@ class NavSession(
     }
 
     private fun say(t: String) {
-        if (sim && simMult >= 5) return      // too fast to be useful
+        if (sim && simSkipVoice) return      // the person chose to skip the voice in this simulation
+        simCount("voice")
         voice.speak(t)
     }
 
@@ -404,7 +405,13 @@ class NavSession(
         } catch (_: Throwable) {}
         try { LocationHub.start(act); satBadge?.attach() } catch (_: Throwable) {}
         if (sim) {
-            NovaLog.info("SIM", "Simulation started: ${Units.distance(engine.totalM)}, x$simMult")
+            NovaLog.info("SIM", "Simulation started: ${Units.distance(engine.totalM)}, x$simMult; fake GPS fixes go through the real position path")
+            LocationHub.simBegin()
+            LocationHub.addListener(hubL)
+            LocationHub.tracking = true
+            simEng = engine
+            vAlong = engine.along
+            simJumpsAtStart = LocationHub.jumpsIgnored
             handler.postDelayed(simTicker, 250)
         } else if (act.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
@@ -426,7 +433,7 @@ class NavSession(
         if (ended) return
         ended = true
         handler.removeCallbacksAndMessages(null)
-        try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
+        try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
         try {
             mv.gestures.removeOnMoveListener(moveListener)
             mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
@@ -444,6 +451,7 @@ class NavSession(
         MapFit.reset(mv)
         NovaLog.info(if (sim) "SIM" else "NAV", if (arrived) "Arrived" else "Ended by the user")
         onEnd()
+        if (sim) showSimReport(arrived || arrivedAt != 0L)
     }
 
     fun speakTest() = voice.speak(VoiceGuide.phrase(lang, "test"))
@@ -517,7 +525,7 @@ class NavSession(
             if (::muteBtn.isInitialized) muteBtn.text = if (voice.enabled) "🔊" else "🔇"
         }
         val age = SystemClock.elapsedRealtime() - lastFixAt
-        if (!sim && lastFixAt != 0L && age in 1500..60000 && speed > 1.5) {
+        if (lastFixAt != 0L && age in 1500..60000 && speed > 1.5) {
             // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead
             val f = if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
             var sp = speed * f
@@ -538,11 +546,11 @@ class NavSession(
         if (offerHideAt != 0L && now > offerHideAt) hideOffer()
         if (Providers.activeVia.isNotEmpty()) { val me = engine.currentFix().snapped; Providers.activeVia = Providers.activeVia.filter { Providers.kmBetween(me, it) > 0.08 } }
         if (aiHideAt != 0L && now > aiHideAt) { aiBox.visibility = View.GONE; aiHideAt = 0L }
-        if (!sim && Prefs.aiCard(act) && arrivedAt == 0L && !rerouting && !aiBusy) {
+        if (Prefs.aiCard(act) && arrivedAt == 0L && !rerouting && !aiBusy) {
             if (!healthChecked && now - startedAt > 20000) { healthChecked = true; checkHealthCard() }
             else if (now - lastAiCheck > 300000 && engine.remainingRoute() > 5000) { lastAiCheck = now; checkProviderCard() }
         }
-        if (!sim && Prefs.fasterRoute(act) && !rerouting && arrivedAt == 0L && offerHideAt == 0L && now - lastFasterCheck > 180000 && engine.remainingRoute() > 3000) {
+        if (Prefs.fasterRoute(act) && !rerouting && arrivedAt == 0L && offerHideAt == 0L && now - lastFasterCheck > 180000 && engine.remainingRoute() > 3000) {
             lastFasterCheck = now
             checkFaster()
         }
@@ -551,7 +559,7 @@ class NavSession(
             lastEarly = now
             checkAhead()
         }
-        if (!sim && !offlineChecked && now - startedAt > 20000 && offerHideAt == 0L && arrivedAt == 0L) {
+        if (!offlineChecked && now - startedAt > 20000 && offerHideAt == 0L && arrivedAt == 0L) {
             offlineChecked = true
             checkOfflineMap()
         }
@@ -600,21 +608,109 @@ class NavSession(
         return v.coerceIn(3.0, 40.0)
     }
 
-    /** One simulated moment (a quarter of a second): drive at the posted speed limit. */
+    // ---- simulation state (build 54): a virtual car drives; its fake GPS fixes go through LocationHub like real ones
+    private var vAlong = 0.0
+    private var simEng: NavEngine? = null
+    private var simOff = false              // the virtual car has left the route (wrong turn)
+    private var simRejoin = false
+    private var vFree: Point? = null
+    private var vHead = 0.0
+    private var simSpeedModeUsed = false
+    private var simSpeedMode = 0            // 0 = the limit, 10/20/30 = over the limit by that many km/h, -1 = stop
+    private var gpsCutUntil = 0L
+    private var simNoise = false
+    private var simJumpM = 0.0
+    private var simJamAlong = 0.0
+    private var simSkipVoice = false
+    private var simTickN = 0
+    private var simJumpsAtStart = 0
+    private var simPanel: LinearLayout? = null
+    private val simCounts = HashMap<String, Int>()
+    private val simInjected = LinkedHashMap<String, Int>()
+    private val rnd = java.util.Random()
+
+    private fun simCount(k: String) { if (sim) simCounts[k] = (simCounts[k] ?: 0) + 1 }
+    private fun simInject(k: String, detail: String) {
+        simInjected[k] = (simInjected[k] ?: 0) + 1
+        NovaLog.info("SIM", "TEST: $detail (at ${engine.along.toInt()} m)")
+    }
+
+    private fun offsetPoint(p: Point, bearingDeg: Double, m: Double): Point {
+        val r = Math.toRadians(bearingDeg)
+        val dN = Math.cos(r) * m
+        val dE = Math.sin(r) * m
+        return Point.fromLngLat(p.longitude() + dE / (111320.0 * Math.cos(Math.toRadians(p.latitude()))), p.latitude() + dN / 110540.0)
+    }
+
+    /** The jam made by the "Jam ahead" test: reported like a real stopped-traffic problem 1.2 km ahead. */
+    private fun simProblem(eng: NavEngine): EarlyWarning.Problem? {
+        if (!sim || simJamAlong <= 0.0 || eng.along > simJamAlong - 400.0) return null
+        return EarlyWarning.Problem("jam_severe", simJamAlong, 900.0, "simulation")
+    }
+
+    /** One simulated moment (a quarter of a second): the virtual car drives; once a second a fake GPS fix is sent. */
     private fun simStep() {
-        if (simPaused || arrivedAt != 0L) { speed = 0.0; simSpeed = 0.0; refresh(); return }
+        if (simEng !== engine) { simEng = engine; vAlong = engine.along; simOff = false; vFree = null }
         val dt = 0.25
+        val paused = simPaused || arrivedAt != 0L
         val limit = engine.speedLimitKmh()
         var target = if (limit > 0) limit / 3.6 else fallbackSpeed()
+        if (simSpeedMode > 0) target += simSpeedMode / 3.6
+        if (simSpeedMode < 0) target = 0.0
         val rem = engine.remainingRoute()
-        if (rem < 80) target = min(target, max(2.0, rem / 8))
-        simSpeed += (target - simSpeed).coerceIn(-6.0 * dt, 3.5 * dt)
-        speed = simSpeed
-        engine.advance(simSpeed * dt * simMult)
-        activeS += dt * simMult
-        offM = 0.0
-        rawPos = null
-        refresh()
+        if (!simOff && rem < 80) target = min(target, max(2.0, rem / 8))
+        if (paused) { simSpeed = 0.0 } else simSpeed += (target - simSpeed).coerceIn(-6.0 * dt, 3.5 * dt)
+        val step = simSpeed * dt * simMult
+        if (simOff) {
+            var p = vFree ?: engine.pointAt(vAlong)
+            if (simRejoin) {
+                val a = engine.alongOf(p, 3000.0)
+                if (a != null) {
+                    val tp = engine.pointAt(a)
+                    if (NavEngine.dist(p, tp) < 20.0) { simOff = false; simRejoin = false; vAlong = a; vFree = null; simInject("rejoin", "The car is back on the route") }
+                    else { vHead = NavEngine.bearing(p, tp); p = offsetPoint(p, vHead, step) }
+                } else p = offsetPoint(p, vHead, step)
+            } else p = offsetPoint(p, vHead, step)
+            if (simOff) vFree = p
+        } else {
+            vAlong = min(engine.totalM, vAlong + step)
+        }
+        activeS += dt * (simMult - 1)          // every fix adds one second; this makes the trip clock run at the chosen speed
+        simTickN++
+        if (simTickN % 4 == 0) emitFix()
+    }
+
+    /** The fake GPS fix: where the virtual car really is, with the noise or jump the person asked for. */
+    private fun emitFix() {
+        val now = SystemClock.elapsedRealtime()
+        if (now < gpsCutUntil) return
+        val truth = if (simOff) (vFree ?: engine.pointAt(vAlong)) else engine.pointAt(vAlong)
+        val bearing = if (simOff) vHead else engine.fixAtAlong(vAlong).bearing
+        var p = truth
+        var acc = 3f
+        if (simNoise) {
+            val d = Math.abs(rnd.nextGaussian()) * 6.0
+            p = offsetPoint(p, rnd.nextDouble() * 360.0, d)
+            acc = 10f
+        }
+        if (simJumpM > 0.0) {
+            p = offsetPoint(p, (bearing + 90.0) % 360.0, simJumpM)
+            simJumpM = 0.0
+        }
+        val l = android.location.Location("sim")
+        l.latitude = p.latitude(); l.longitude = p.longitude()
+        l.accuracy = acc
+        l.bearing = bearing.toFloat()
+        l.speed = (simSpeed * simMult).toFloat()
+        l.time = System.currentTimeMillis()
+        l.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+        LocationHub.simFeed(l)
+    }
+
+    private fun simSyncAfterSeek() {
+        vAlong = engine.along; simOff = false; simRejoin = false; vFree = null
+        gapFixes = 0
+        LocationHub.simBegin()
     }
 
     private fun setSimMult(v: Int) {
@@ -1017,11 +1113,146 @@ class NavSession(
             bar.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
         }
         bar.addView(NTextView(act).apply {
+            text = "🧪"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(pal.text)
+            setOnClickListener { simPanel?.let { it.visibility = if (it.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(4) })
+        bar.addView(NTextView(act).apply {
             text = "⏭"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
-            setOnClickListener { engine.advance(max(0.0, engine.remainingInStep() - 150.0)); spoken.clear(); refresh() }
+            setOnClickListener { engine.advance(max(0.0, engine.remainingInStep() - 150.0)); simSyncAfterSeek(); spoken.clear(); refresh() }
         }, LinearLayout.LayoutParams(dp(44), dp(40)).apply { marginStart = dp(6) })
         simBar = bar
         add(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(112)) })
+        buildSimPanel()
+    }
+
+    /** Test controls of the simulation (🧪 button): speed, GPS, route and jam tests, and the voice switch. */
+    private fun buildSimPanel() {
+        val panel = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.round((pal.card and 0x00FFFFFF) or (0xF0 shl 24), dp(18).toFloat())
+            elevation = dp(8).toFloat()
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            visibility = View.GONE
+        }
+        val speedChips = ArrayList<Pair<Int, TextView>>()
+        fun row(title: String, build: (LinearLayout) -> Unit) {
+            panel.addView(NTextView(act).apply { text = title; textSize = 11f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+            val line = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            build(line)
+            val sc = android.widget.HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(line) }
+            panel.addView(sc, LinearLayout.LayoutParams(-1, -2))
+        }
+        fun chip(line: LinearLayout, label: String, onClick: (TextView) -> Unit): TextView {
+            val tv = NTextView(act).apply {
+                text = label; textSize = 13f; gravity = Gravity.CENTER; setTextColor(pal.text)
+                setTypeface(typeface, Typeface.BOLD)
+                background = Ui.round(pal.chip, dp(14).toFloat())
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+            }
+            tv.setOnClickListener { onClick(tv) }
+            line.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(5); topMargin = dp(2); bottomMargin = dp(2) })
+            return tv
+        }
+        fun paint(tv: TextView, on: Boolean) {
+            tv.setTextColor(if (on) Color.BLACK else pal.text)
+            tv.background = Ui.round(if (on) pal.accent else pal.chip, dp(14).toFloat())
+        }
+        row("SPEED") { l ->
+            for ((mode, label) in listOf(0 to "Limit", 10 to "+10 km/h", 20 to "+20 km/h", 30 to "+30 km/h", -1 to "Stop")) {
+                val tv = chip(l, label) { _ ->
+                    simSpeedMode = mode
+                    speedChips.forEach { (m, t) -> paint(t, m == mode) }
+                    if (mode > 0) simSpeedModeUsed = true
+                    simInject("speed", "Speed set to ${if (mode == 0) "the limit" else if (mode < 0) "stop" else "+$mode km/h over the limit"}")
+                }
+                speedChips.add(mode to tv)
+                paint(tv, mode == 0)
+            }
+        }
+        row("GPS") { l ->
+            for ((secs, label) in listOf(5 to "Cut 5 s", 15 to "Cut 15 s", 60 to "Cut 60 s")) {
+                chip(l, label) { _ ->
+                    gpsCutUntil = SystemClock.elapsedRealtime() + secs * 1000L
+                    simInject("gpscut", "GPS cut for $secs s")
+                }
+            }
+            chip(l, "Noise") { tv ->
+                simNoise = !simNoise; paint(tv, simNoise)
+                simInject("noise", "GPS noise ${if (simNoise) "on" else "off"}")
+            }
+            chip(l, "Jump 40 m") { _ -> simJumpM = 40.0; simInject("jump", "A 40 m GPS jump") }
+            chip(l, "Jump 150 m") { _ -> simJumpM = 150.0; simInject("jump", "A 150 m GPS jump") }
+        }
+        row("ROUTE AND TRAFFIC") { l ->
+            chip(l, "Wrong turn") { _ ->
+                if (!simOff) {
+                    vFree = engine.pointAt(vAlong)
+                    vHead = (engine.fixAtAlong(vAlong).bearing + 90.0) % 360.0
+                    simOff = true; simRejoin = false
+                    simInject("wrong", "Wrong turn: the car leaves the route")
+                }
+            }
+            chip(l, "Rejoin") { _ ->
+                if (simOff) { simRejoin = true; simInject("rejoin", "The car heads back to the route") }
+            }
+            chip(l, "Jam ahead") { _ ->
+                simJamAlong = engine.along + 1200.0
+                lastEarly = 0L
+                try {
+                    val cg = engine.route.congestion as? MutableList<String>
+                    if (cg != null && cg.isNotEmpty()) {
+                        for (i in cg.indices) { val a = engine.alongOfIndex(i); if (a in (simJamAlong)..(simJamAlong + 600.0)) cg[i] = "severe" }
+                        drawRoute()
+                    }
+                } catch (_: Throwable) {}
+                simInject("jam", "Stopped traffic 1.2 km ahead")
+            }
+            chip(l, if (simSkipVoice) "Voice: skipped" else "Voice: on") { tv ->
+                simSkipVoice = !simSkipVoice
+                tv.text = if (simSkipVoice) "Voice: skipped" else "Voice: on"
+                if (simSkipVoice) voice.silence()
+                simInject("voice", "Voice ${if (simSkipVoice) "skipped" else "on"}")
+            }
+        }
+        simPanel = panel
+        add(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(8), 0, dp(8), dp(112) + dp(64)) })
+    }
+
+    /** At the end of a simulation: what each feature did, pass or fail, from what the simulation counted. */
+    private fun showSimReport(arrived: Boolean) {
+        val c = simCounts
+        val inj = simInjected
+        val lines = ArrayList<String>()
+        fun add(ok: Boolean?, text: String) { lines.add((when (ok) { true -> "PASS"; false -> "FAIL"; null -> "INFO" }) + "  " + text) }
+        add(arrived, "Trip: ${Units.distance(engine.totalM)} route, ${if (arrived) "arrived" else "ended before the end"}")
+        add(null, "Fake GPS fixes went through the real position path (jump filter, loss record, snapping, smoothing)")
+        val over = inj["speed"] ?: 0
+        if (simSpeedModeUsed) add(overspeedEvents > 0, "Over-speed alert: $overspeedEvents alert(s) while driving over the limit")
+        val cuts = inj["gpscut"] ?: 0
+        if (cuts > 0) add((c["nogps"] ?: 0) > 0, "No-GPS banner: shown ${c["nogps"] ?: 0} time(s) for $cuts cut(s) (it appears after 5 s)")
+        val jumps = inj["jump"] ?: 0
+        if (jumps > 0) add(null, "GPS jumps sent: $jumps; ignored by the filter: ${LocationHub.jumpsIgnored - simJumpsAtStart} (a 40 m jump is within tolerance, a 150 m jump should be ignored)")
+        val wrong = inj["wrong"] ?: 0
+        if (wrong > 0) add(rerouteCount >= wrong, "Off-route: $wrong wrong turn(s), $rerouteCount reroute(s)")
+        if ((inj["jam"] ?: 0) > 0) add((c["early"] ?: 0) > 0, "Jam ahead: early warning card or voice shown ${c["early"] ?: 0} time(s)")
+        add(null, "Cameras warned about: ${camAlerted.size}")
+        add(if (simSkipVoice && (c["voice"] ?: 0) == 0) null else (c["voice"] ?: 0) > 0, "Voice: ${c["voice"] ?: 0} announcement(s) spoken${if (simSkipVoice) " (skipped at the end)" else ""}")
+        add(null, "Ask AI / Health cards shown: ${c["aicard"] ?: 0}; offline route-area check ran: ${c["offline"] ?: 0}")
+        add(null, "Test steps used: " + (if (inj.isEmpty()) "none" else inj.entries.joinToString { "${it.key} x${it.value}" }))
+        val text = lines.joinToString("\n")
+        NovaLog.info("SIM", "REPORT:\n$text")
+        try {
+            TBuilder(act).setTitle("Simulation report").setMessage(text)
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Share") { _, _ ->
+                    try {
+                        val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, "Nova Navigation simulation report\n" + text)
+                        act.startActivity(android.content.Intent.createChooser(i, "Share"))
+                    } catch (_: Throwable) {}
+                }.show()
+        } catch (_: Throwable) {}
     }
 
     // ------------------------------------------------------------------ buttons
@@ -1082,11 +1313,12 @@ class NavSession(
     private fun updateGpsBanner() {
         if (!::gpsBanner.isInitialized) return
         val now = SystemClock.elapsedRealtime()
-        val noGps = !sim && now - max(lastFixAt, startedAt) > 5000
+        val noGps = now - max(lastFixAt, startedAt) > 5000
         if (noGps) {
             val secs = (now - max(lastFixAt, startedAt)) / 1000
             gpsBanner.text = T.t(if (gapDeviated) "Position estimated: you may have left the route" else "Position estimated, no GPS") + " · $secs s"
         }
+        if (noGps && gpsBanner.visibility != View.VISIBLE) simCount("nogps")
         gpsBanner.visibility = if (noGps) View.VISIBLE else View.GONE
     }
 
@@ -1226,7 +1458,7 @@ class NavSession(
     private fun applyCamera() {
         if (!follow || overviewMode || ended) return
         val fix = viewFix()
-        val centre = if (!sim && offM > offLimit && rawPos != null) rawPos!! else fix.snapped
+        val centre = if (offM > offLimit && rawPos != null) rawPos!! else fix.snapped
         val bearing = if (northUp) 0.0 else if (offM > offLimit && rawBearing != null) rawBearing!! else lookBearing(fix)
         try {
             // A pinch changes only the scale: the map stays locked to the driving direction.
@@ -1302,6 +1534,7 @@ class NavSession(
         sideCache.clear(); bendCache.clear(); ringKey = ""; arrowLogged = ""; supp = emptyList(); suppFrom = 0.0; suppTo = 0.0; rowLogged = ""
         camBearing = Double.NaN
         dispAlong = Double.NaN
+        if (sim) { simOff = false; vFree = null; simEng = e; vAlong = e.along }
     }
 
     private fun openSearch() {
@@ -1348,7 +1581,7 @@ class NavSession(
     /** A place found while driving replaces the destination and the route is calculated again. */
     private fun changeDestination(p: Routing.Place) {
         Providers.activeVia = emptyList()
-        val from = if (!sim && rawPos != null) rawPos!! else engine.currentFix().snapped
+        val from = if (rawPos != null) rawPos!! else engine.currentFix().snapped
         T.toast(act, "Calculating the route…", Toast.LENGTH_SHORT).show()
         thread {
             val (list, fail) = Providers.routes(act, from, p.point, lang)
@@ -1740,6 +1973,7 @@ class NavSession(
             target = if (k < 0) 0.0 else t
         }
         engine.seek(max(0.0, target))
+        simSyncAfterSeek()
         drivenBase += before - engine.along          // the trip record keeps counting the distance driven
         spoken.clear()
         junctionLogged = ""
@@ -1989,7 +2223,7 @@ class NavSession(
         }
 
         // Banner: the closest one that is due (chosen above, with the wrong-junction / straight-route rule).
-        val offRoute = !sim && offM > offLimit && arrivedAt == 0L
+        val offRoute = offM > offLimit && arrivedAt == 0L
         if (offRoute) {
             arrowView.visibility = View.GONE
             bannerDist.visibility = View.GONE
@@ -2085,7 +2319,7 @@ class NavSession(
 
         // Map: marker and camera
         val fix = engine.currentFix()
-        val markerAt = if (!sim && offM > offLimit && rawPos != null) rawPos!! else fix.snapped
+        val markerAt = if (offM > offLimit && rawPos != null) rawPos!! else fix.snapped
         try {
             mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(POS_SRC)?.geometry(markerAt)
         } catch (e: Throwable) {
@@ -2093,7 +2327,7 @@ class NavSession(
         }
         if (!smoothActive() || markerPoint == null) {
             markerPoint = markerAt
-            markerBearing = if (!sim && offM > offLimit && rawBearing != null) rawBearing!! else fix.bearing
+            markerBearing = if (offM > offLimit && rawBearing != null) rawBearing!! else fix.bearing
         }
         applyCamera()
         updateMarker()
@@ -2186,6 +2420,7 @@ class NavSession(
     }
 
     private fun showAiCard(text: String, task: String) {
+        simCount("aicard")
         act.runOnUiThread {
             if (ended || arrivedAt != 0L || offerBox.visibility == View.VISIBLE) return@runOnUiThread
             aiTask = task
@@ -2276,7 +2511,7 @@ class NavSession(
         val destP = dest
         thread {
             try {
-                val pb = EarlyWarning.scan(eng, sp, key) ?: return@thread
+                val pb = simProblem(eng) ?: EarlyWarning.scan(eng, sp, key) ?: return@thread
                 val sig = pb.signature
                 val (list, _) = Providers.routes(act, from, destP, lang)
                 val cur = Routing.RouteInfo(eng.remainingPoints(), eng.remainingRoute(), eng.remainingSeconds(), null, emptyList())
@@ -2317,11 +2552,13 @@ class NavSession(
                             offerBox.visibility = View.VISIBLE
                             offerHideAt = SystemClock.elapsedRealtime() + 30000
                             say(VoiceGuide.warning(lang, pb.type, mins))
+                            simCount("early")
                             NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); alternative saves $mins min")
                         }
                     } else if (prev == null) {
                         earlyMap[sig] = -1.0
                         say(VoiceGuide.warning(lang, pb.type, 0))
+                        simCount("early")
                         T.toast(act, "$name ahead in $kmText km. No faster road found.", Toast.LENGTH_LONG).show()
                         NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); no faster road")
                     }
@@ -2336,6 +2573,7 @@ class NavSession(
 
     /** Once per trip: if an offline map covers the route and it changed since the download, offer to update a strip around the route. Live data is always used first. */
     private fun checkOfflineMap() {
+        simCount("offline")
         val pts = firstRoutePoints
         thread {
             val st = OfflineMaps.routeStatus(act, pts)

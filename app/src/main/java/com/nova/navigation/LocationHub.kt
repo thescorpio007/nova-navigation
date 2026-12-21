@@ -50,6 +50,12 @@ object LocationHub {
         private set
     /** True while a trip is running: then every gap in the position is recorded. */
     var tracking = false
+    /** True during a simulation: only the fixes the simulation sends are used, never the phone's own. */
+    @Volatile var simActive = false
+        private set
+    /** How many jumps the filter has ignored since the app started (used by the simulation report). */
+    @Volatile var jumpsIgnored = 0
+        private set
 
     private var lastGpsAt = 0L
     private var lastOwn: Location? = null
@@ -172,6 +178,7 @@ object LocationHub {
 
     /** A position from another phone in the car (Car link). The better one wins; two that agree are averaged by their accuracy. */
     fun onRemote(r: Location, name: String) {
+        if (simActive) return
         handler.post {
             val now = SystemClock.elapsedRealtime()
             val accR = if (r.hasAccuracy()) r.accuracy else 50f
@@ -202,7 +209,26 @@ object LocationHub {
     private fun dist(a: Location, b: Location): Double =
         NavEngine.dist(Point.fromLngLat(a.longitude, a.latitude), Point.fromLngLat(b.longitude, b.latitude))
 
+    /** Simulation: forget the last position (so a rewind is not taken for a jump) and use only simulated fixes. */
+    fun simBegin() {
+        simActive = true
+        lastLoc = null; lastOwn = null; lastAcceptedAt = 0L; lastOwnAt = 0L
+        rejects = 0; lossStart = 0L; lossFrom = null
+    }
+
+    fun simEnd() {
+        simActive = false
+        lastLoc = null; lastOwn = null; lastAcceptedAt = 0L; lossStart = 0L; lossFrom = null; rejects = 0
+    }
+
+    /** A simulated fix goes through the same filter, loss record and listeners as a real one. */
+    fun simFeed(l: Location) {
+        if (!simActive) return
+        commit(l, "Sim", if (l.hasAccuracy()) l.accuracy else 5f)
+    }
+
     private fun onLoc(l: Location, src: String) {
+        if (simActive) return
         val now = SystemClock.elapsedRealtime()
         val acc = if (l.hasAccuracy()) l.accuracy else 50f
         if (src == "GPS") lastGpsAt = now
@@ -225,6 +251,7 @@ object LocationHub {
             val limit = max(80.0, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
             if (dt < 10.0 && d > limit && rejects < 3) {
                 rejects++
+                jumpsIgnored++
                 NovaLog.warn("GPS", "Jump ignored: ${d.toInt()} m in ${"%.1f".format(dt)} s, accuracy ${acc.toInt()} m, source $src")
                 return
             }
@@ -242,7 +269,7 @@ object LocationHub {
         lastLoc = l
         lastSource = src
         lastAcceptedAt = now
-        if (src != "Car link") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
+        if (src != "Car link" && src != "Sim") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
         listeners.forEach { try { it(l, src) } catch (e: Throwable) { NovaLog.error("GPS", "Listener failed", e) } }
     }
 }
