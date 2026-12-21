@@ -24,12 +24,24 @@ class LogActivity : NovaActivity() {
         val share = NButton(this).apply {
             text = "Share log"
             setOnClickListener {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Nova Navigation log ${BuildInfo.label(context)}")
-                    putExtra(Intent.EXTRA_TEXT, NovaLog.read())
+                try {
+                    val text = NovaLog.read().takeLast(300 * 1024)
+                    val dir = java.io.File(getExternalFilesDir(null), "logs").apply { mkdirs() }
+                    val f = java.io.File(dir, "nova-navigation-log.txt")
+                    f.writeText("Nova Navigation log ${BuildInfo.label(context)}\n\n" + text)
+                    DownloadStore.write(context, "Logs", "nova-navigation-log.txt", f.readBytes())
+                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "$packageName.files", f)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Nova Navigation log ${BuildInfo.label(context)}")
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, "Share log"))
+                } catch (e: Throwable) {
+                    NovaLog.error("SHARE", "Could not share the log", e)
+                    T.toast(context, "Could not share the log. A copy is in Download/NovaNavigation/Logs.", Toast.LENGTH_LONG).show()
                 }
-                startActivity(Intent.createChooser(send, "Share log"))
             }
         }
         val clear = NButton(this).apply {

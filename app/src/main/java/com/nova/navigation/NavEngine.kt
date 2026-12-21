@@ -70,6 +70,16 @@ class NavEngine(val route: Routing.RouteInfo) {
         while (lastSeg < n - 2 && cum[lastSeg + 1] < along) lastSeg++
     }
 
+    /** Heading of the route just before this point (degrees). */
+    fun headingBefore(a: Double, span: Double = 40.0): Double = bearing(pointAt(a - span), pointAt(a - 5.0))
+
+    /** Signed turn of the route line at this point: positive = right, negative = left (-180..180). */
+    fun signedBendAt(a: Double, span: Double = 40.0): Double {
+        val b1 = bearing(pointAt(a - span), pointAt(a - 5.0))
+        val b2 = bearing(pointAt(a + 5.0), pointAt(a + span))
+        return ((b2 - b1) % 360.0 + 540.0) % 360.0 - 180.0
+    }
+
     /** How much the route line really bends within [span] m either side of a point (degrees, 0-180). */
     fun bendAt(a: Double, span: Double = 60.0): Double {
         if (n < 2) return 180.0

@@ -16,7 +16,26 @@ import android.provider.MediaStore
 object DownloadStore {
     const val ROOT = "NovaNavigation"
 
+    /** Writes a file; when the name is taken by a file another install owns, writes the same file under a dated name. */
     fun write(c: Context, sub: String, name: String, bytes: ByteArray, mime: String = "text/plain"): Boolean {
+        if (writeOne(c, sub, name, mime) { it.write(bytes) }) return true
+        val dot = name.lastIndexOf('.')
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+        val alt = if (dot > 0) name.substring(0, dot) + "-" + stamp + name.substring(dot) else "$name-$stamp"
+        return writeOne(c, sub, alt, mime) { it.write(bytes) }
+    }
+
+    /** Copies a (large) file in small pieces, never loading it whole. */
+    fun copyFile(c: Context, sub: String, name: String, src: java.io.File, mime: String): Boolean {
+        val copy: (java.io.OutputStream) -> Unit = { o -> src.inputStream().use { i -> i.copyTo(o) } }
+        if (writeOne(c, sub, name, mime, copy)) return true
+        val dot = name.lastIndexOf('.')
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+        val alt = if (dot > 0) name.substring(0, dot) + "-" + stamp + name.substring(dot) else "$name-$stamp"
+        return writeOne(c, sub, alt, mime, copy)
+    }
+
+    private fun writeOne(c: Context, sub: String, name: String, mime: String, body: (java.io.OutputStream) -> Unit): Boolean {
         if (Build.VERSION.SDK_INT < 29) return false
         return try {
             val rel = "Download/$ROOT/$sub/"
@@ -39,7 +58,7 @@ object DownloadStore {
                 uri = resolver.insert(coll, v)
             }
             val u = uri ?: return false
-            resolver.openOutputStream(u, "wt")?.use { it.write(bytes) } ?: return false
+            resolver.openOutputStream(u, "wt")?.use { body(it) } ?: return false
             true
         } catch (e: Throwable) {
             NovaLog.warn("FILES", "Could not write $sub/$name: ${e.message}")

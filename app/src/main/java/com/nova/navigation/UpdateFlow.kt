@@ -35,7 +35,7 @@ object UpdateFlow {
             val f = Updater.download(a, info)
             a.runOnUiThread {
                 if (f == null) {
-                    T.toast(a, "Download failed. See Issues & history.", Toast.LENGTH_LONG).show()
+                    T.toast(a, T.t("Download failed") + ": " + Updater.lastError, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 if (!a.packageManager.canRequestPackageInstalls()) {

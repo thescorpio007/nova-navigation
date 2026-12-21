@@ -1477,14 +1477,28 @@ class NavSession(
         return supp.filter { it.first > s0 + 10.0 && it.first < e }
     }
 
-    /** The junction where the manoeuvre ending step [idx] happens. */
+    /** The junction nearest the real turn point (within 40 m), looked for in this step, the next step and any borrowed data. */
     private fun maneuverInter(steps: List<Routing.Step>, idx: Int): Routing.Intersection? {
-        val nxt = steps.getOrNull(idx + 1) ?: return null
-        nxt.intersections.firstOrNull()?.let { return it }
-        val e = engine.stepEndAlong(idx)
-        val best = supp.minByOrNull { kotlin.math.abs(it.first - e) } ?: return null
-        return if (kotlin.math.abs(best.first - e) < 35.0) best.second else null
+        val turnAlong = engine.stepEndAlong(idx)
+        val tp = engine.pointAt(turnAlong)
+        var best: Routing.Intersection? = null
+        var bestD = 40.0
+        fun consider(x: Routing.Intersection) {
+            if (x.lon == 0.0 && x.lat == 0.0) return
+            val d = NavEngine.dist(tp, com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat))
+            if (d < bestD) { bestD = d; best = x }
+        }
+        steps.getOrNull(idx)?.intersections?.forEach { consider(it) }
+        steps.getOrNull(idx + 1)?.intersections?.take(3)?.forEach { consider(it) }
+        supp.forEach { if (kotlin.math.abs(it.first - turnAlong) < 60.0) consider(it.second) }
+        if (best == null) {
+            // providers without coordinates: the first junction of the next step, as before
+            steps.getOrNull(idx + 1)?.intersections?.firstOrNull()?.let { return it }
+        }
+        lastInterDist = bestD
+        return best
     }
+    private var lastInterDist = 0.0
 
     private fun headingOf(x: Routing.Intersection, fallback: Int): Int =
         if (x.inIdx >= 0 && x.inIdx < x.bearings.size) (x.bearings[x.inIdx] + 180) % 360 else fallback
@@ -1601,30 +1615,32 @@ class NavSession(
             if (rowLogged != "$idx/none") { rowLogged = "$idx/none"; NovaLog.info("JUNCTION", "Step $idx: no junction roads from the provider or Mapbox, normal arrow only") }
             return
         }
-        val heading = headingOf(inter, nxt!!.bearingBefore)
-        val roads = ArrayList<JunctionView.Road>()
-        val modNominal = when (banner?.modifier ?: nxt.modifier) {
+        val turnAlong = engine.stepEndAlong(idx)
+        val heading = Math.round(engine.headingBefore(turnAlong)).toInt()
+        val modNominal = when (banner?.modifier ?: nxt!!.modifier) {
             "left" -> -90f; "right" -> 90f; "slight left" -> -45f; "slight right" -> 45f
             "sharp left" -> -135f; "sharp right" -> 135f; "uturn" -> 180f; else -> 0f
         }
-        var mineAng = Float.NaN
+        // your road: the real bend of the route line at the turn point; the arrow's angle only when the two disagree by more than 50 degrees
+        val geo = engine.signedBendAt(turnAlong).toFloat()
+        val useGeo = kotlin.math.abs(geo - modNominal) <= 50f && nxt!!.modifier != "uturn"
+        val mineAng = if (useGeo) geo else modNominal
+        val others = ArrayList<Float>()
         inter.bearings.forEachIndexed { k, b ->
             if (k == inter.inIdx) return@forEachIndexed
-            val isOut = k == inter.outIdx
-            val enter = inter.entry.getOrNull(k) ?: true
-            if (!isOut && !enter) return@forEachIndexed
+            if (!(inter.entry.getOrNull(k) ?: true)) return@forEachIndexed
             val a = rel(b, heading)
-            if (isOut) mineAng = a else if (kotlin.math.abs(a) > 160f) return@forEachIndexed
-            roads.add(JunctionView.Road(a, isOut))
+            if (kotlin.math.abs(a) > 160f) return@forEachIndexed
+            others.add(a)
         }
-        if (mineAng.isNaN() || roads.size < 2) { hideJunction(); return }
-        // the blue icon must point where the big arrow points
-        val diff = kotlin.math.abs(mineAng - modNominal)
-        var fixed = false
-        if (diff > 35f && nxt.modifier != "uturn") {
-            val i = roads.indexOfFirst { it.mine }
-            roads[i] = JunctionView.Road(modNominal, true); fixed = true
-        }
+        // the junction's own copy of your road is dropped (closest to the route's angle, within 35 degrees)
+        val dropI = others.indices.minByOrNull { kotlin.math.abs(others[it] - mineAng) }?.takeIf { kotlin.math.abs(others[it] - mineAng) < 35f }
+        val roads = ArrayList<JunctionView.Road>()
+        others.forEachIndexed { i, a -> if (i != dropI) roads.add(JunctionView.Road(a, false)) }
+        roads.add(JunctionView.Road(mineAng, true))
+        val diff = kotlin.math.abs(geo - modNominal)
+        val fixed = !useGeo
+        if (roads.size < 2) { hideJunction(); return }
         val dirSign = if (modNominal > 15f) 1 else if (modNominal < -15f) -1 else 0
         val here = engine.along
         val ahead = sideList(steps, idx, dirSign).filter { it.along >= here + 15.0 }
@@ -1653,7 +1669,7 @@ class NavSession(
         val logKey = "$idx/${cells.size}/${mineAng.toInt()}/$skip"
         if (logKey != junctionLogged) {
             junctionLogged = logKey
-            NovaLog.info("JUNCTION", "Step $idx: roads " + (l + mine + r).joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, map angle ${mineAng.toInt()}, side roads before the turn $skip" + if (fixed) " (differs by ${diff.toInt()}: the icon follows the banner arrow)" else " (agree)")
+            NovaLog.info("JUNCTION", "Step $idx: roads " + (l + mine + r).joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, route line ${geo.toInt()}, junction ${lastInterDist.toInt()} m from the turn point, side roads before the turn $skip" + if (fixed) " (route line and arrow differ by ${diff.toInt()}: the icon follows the arrow)" else " (agree)")
         }
         if (skip > 0) {
             val right = dirSign > 0

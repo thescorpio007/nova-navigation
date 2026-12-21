@@ -70,7 +70,9 @@ object PoiMap {
     private val MIRRORS = listOf(
         "https://overpass-api.de/api/interpreter?data=",
         "https://overpass.private.coffee/api/interpreter?data=",
-        "https://overpass.kumi.systems/api/interpreter?data="
+        "https://overpass.kumi.systems/api/interpreter?data=",
+        "https://overpass.openstreetmap.fr/api/interpreter?data=",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter?data="
     )
     private var mv: MapView? = null
     private var ctx: Context? = null

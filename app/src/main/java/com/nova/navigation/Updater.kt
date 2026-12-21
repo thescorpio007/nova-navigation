@@ -18,6 +18,8 @@ object Updater {
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
+    @Volatile var lastError: String = ""
+
     class Info(val build: Int, val apkUrl: String, val shaUrl: String, val pageUrl: String)
 
     fun currentBuild(c: Context): Int = (BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull()) ?: 0
@@ -58,6 +60,7 @@ object Updater {
 
     /** Downloads and verifies the APK. Returns the file or null (reason is logged). */
     fun download(c: Context, info: Info): File? = try {
+        lastError = ""
         val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
         val out = File(dir, "NovaNavigation-build-${info.build}.apk")
         http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
@@ -83,10 +86,11 @@ object Updater {
             NovaLog.warn("UPDATE", "No checksum file in the release; installing without verification")
         }
         // Keep a copy in the main Download folder, like the other Nova apps.
-        DownloadStore.write(c, "Updates", out.name, out.readBytes(), "application/vnd.android.package-archive")
+        DownloadStore.copyFile(c, "Updates", out.name, out, "application/vnd.android.package-archive")
         out
     } catch (e: Throwable) {
         NovaLog.error("UPDATE", "Download failed", e)
+        lastError = (e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")).take(120)
         null
     }
 
