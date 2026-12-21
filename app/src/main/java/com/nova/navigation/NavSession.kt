@@ -784,7 +784,7 @@ class NavSession(
         }
         laneWrap = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         laneWrap.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
-        laneWrap.addView(lanePill, LinearLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(4) })
+        laneWrap.addView(lanePill, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4) })
         add(laneWrap, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), dp(8), 0) })
         topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
             if (bt > 0) {
