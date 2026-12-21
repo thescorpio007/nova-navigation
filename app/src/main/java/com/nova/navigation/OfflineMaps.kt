@@ -73,6 +73,16 @@ object OfflineMaps {
         c: Context, id: String, geometry: Geometry, maxZoom: Int, acceptExpired: Boolean,
         onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit
     ) {
+        NetPick.acquire(c) { err ->
+            if (err != null) { onDone(err); return@acquire }
+            loadInner(c, id, geometry, maxZoom, acceptExpired, onProgress, onHandle) { e -> NetPick.release(c); onDone(e) }
+        }
+    }
+
+    private fun loadInner(
+        c: Context, id: String, geometry: Geometry, maxZoom: Int, acceptExpired: Boolean,
+        onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit
+    ) {
         try {
             MapboxOptions.accessToken = Prefs.mapboxToken(c)
             val manager = OfflineManager()

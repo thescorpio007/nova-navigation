@@ -9,7 +9,7 @@ import java.util.Locale
 
 /** Spoken guidance in English, Arabic or French. Voice data comes from the phone's own text-to-speech. */
 class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpeech.OnInitListener {
-    private val tts = TextToSpeech(ctx, this)
+    private val tts = TextToSpeech(ctx, this, Prefs.ttsEngine(ctx).ifBlank { null })
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var ready = false
     var languageOk = false
@@ -27,6 +27,12 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
         val r = tts.setLanguage(loc)
         languageOk = r >= TextToSpeech.LANG_AVAILABLE
         if (!languageOk) NovaLog.warn("VOICE", "No voice installed for '$lang' (result $r). Install it in Android settings › Text-to-speech.")
+        try {
+            val vn = Prefs.ttsVoice(ctx, lang)
+            if (vn.isNotBlank()) tts.voices?.firstOrNull { it.name == vn }?.let { tts.setVoice(it) }
+            tts.setSpeechRate(Prefs.ttsRate(ctx) / 100f)
+            tts.setPitch(Prefs.ttsPitch(ctx) / 100f)
+        } catch (e: Throwable) { NovaLog.warn("VOICE", "Voice settings not applied: ${e.message}") }
         tts.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -38,7 +44,8 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
         queue.clear()
     }
 
-    fun speak(text: String) {
+    fun speak(text0: String) {
+        val text = if (lang == "ar") arClean(text0, Prefs.arNames(ctx)) else text0
         if (!enabled || text.isBlank()) return
         if (!ready) { queue.add(text); return }
         say(text)
@@ -75,6 +82,36 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
     }
 
     companion object {
+        /** Arabic voice and street names: mode all keeps everything, script drops names written in Latin letters, none drops the name after "to". */
+        fun arClean(text: String, mode: String): String {
+            if (mode == "all") return text
+            var t = text
+            if (mode == "none") {
+                val m = Regex("\\s(إلى|باتجاه|نحو)\\s").find(t)
+                if (m != null) t = t.substring(0, m.range.first)
+            } else {
+                t = t.replace(Regex("[A-Za-z][A-Za-z0-9'’.\\-/&]*(\\s+[A-Za-z][A-Za-z0-9'’.\\-/&]*)*"), "")
+            }
+            if (t == text) return text
+            t = t.replace(Regex("(\\s*(إلى|على|نحو|باتجاه|في|عند)\\s*)+[،,.]*\\s*$"), "")
+            return t.replace(Regex("\\s{2,}"), " ").trim().trimEnd('،', ',')
+        }
+
+        /** Voices and speech engines installed on the phone (for the pickers in Settings 9). */
+        fun withVoices(c: Context, engine: String?, cb: (List<android.speech.tts.Voice>, List<TextToSpeech.EngineInfo>) -> Unit) {
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            var t: TextToSpeech? = null
+            t = TextToSpeech(c.applicationContext, { st ->
+                val tt = t
+                if (st == TextToSpeech.SUCCESS && tt != null) {
+                    val v = try { tt.voices?.toList() ?: emptyList() } catch (_: Throwable) { emptyList() }
+                    val e = try { tt.engines ?: emptyList() } catch (_: Throwable) { emptyList() }
+                    main.post { cb(v, e) }
+                    try { tt.shutdown() } catch (_: Throwable) {}
+                } else main.post { cb(emptyList(), emptyList()) }
+            }, engine)
+        }
+
         fun phrase(lang: String, key: String): String = when (key) {
             "reroute" -> when (lang) { "ar" -> "إعادة حساب المسار"; "fr" -> "Recalcul de l'itinéraire"; else -> "Recalculating the route" }
             "rerouted" -> when (lang) { "ar" -> "تم تحديث المسار"; "fr" -> "Itinéraire mis à jour"; else -> "Route updated" }

@@ -651,6 +651,22 @@ class Overview(private val m: MainActivity) {
             text = "＋ Add a stop"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(4), dp(8), dp(8), dp(8))
             setOnClickListener { pickPlace("Add a stop", false) { p -> if (p != null) { m.vias = m.vias + p; m.afterEndsChanged() } } }
         })
+        if (!m.simMode && Prefs.carLinkOn(m) && CarCmd.linked() != null) links.addView(NTextView(m).apply {
+            text = "📤 Send to car box"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(8), dp(8), dp(8), dp(8))
+            setOnClickListener {
+                val d = m.destination ?: return@setOnClickListener
+                val who = CarCmd.linked() ?: return@setOnClickListener
+                TBuilder(m).setTitle("Send this trip?")
+                    .setMessage("Send the trip to ${d.name} to $who? It must approve on its screen, then it starts the trip there.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Send") { _, _ ->
+                        val j = org.json.JSONObject().put("cmd", "trip").put("nm", d.name).put("lat", d.point.latitude()).put("lon", d.point.longitude())
+                        val raw = rs.getOrNull(m.selected)?.raw
+                        if (raw != null) j.put("route", CarCmd.gz(raw))
+                        CarCmd.send(m, "Send to car box", j)
+                    }.show()
+            }
+        })
         links.addView(View(m), LinearLayout.LayoutParams(0, 1, 1f))
         if (rs.size > 1) links.addView(NTextView(m).apply {
             text = if (moreRoutes) "▼ Fewer routes" else "▲ More routes"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(8), dp(8), dp(4), dp(8))

@@ -54,14 +54,18 @@ object UpdateWatcher {
         if (!due(c)) return
         val act = foreground
         if (act != null && !act.isFinishing) { UpdateFlow.run(act, manual = false); return }
-        thread {
+        thread { notifyNew(c) }
+    }
+
+    /** Looks for a newer build and posts the update notification once per build. Runs off the main thread. */
+    fun notifyNew(c: Context) {
             val info = Updater.check(c)
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (info == null) { nm.cancel(78); return@thread }
-            if (Prefs.lastNotifiedBuild(c) == info.build) return@thread
+            if (info == null) { nm.cancel(78); return }
+            if (Prefs.lastNotifiedBuild(c) == info.build) return
             if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 NovaLog.info("UPDATE", "Build ${info.build} found; notifications are not allowed (Settings 12), shown when Nova opens")
-                return@thread
+                return
             }
             try {
                 if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT))
@@ -75,6 +79,7 @@ object UpdateWatcher {
                 Prefs.setLastNotifiedBuild(c, info.build)
                 NovaLog.info("UPDATE", "Notification sent for build ${info.build}")
             } catch (e: Throwable) { NovaLog.warn("UPDATE", "Notification failed: ${e.message}") }
-        }
     }
+
+    fun stopAll() { handler.removeCallbacks(tick); app = null }
 }

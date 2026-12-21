@@ -93,6 +93,8 @@ object Routing {
 
         /** Name shown on the map and the card ("Fastest", "No toll", ...) and the change against the fastest route. */
         var tag: String = ""
+        /** The provider's own JSON of this route (Mapbox only); lets another device draw the very same route. */
+        var raw: String? = null
         var delta: String = ""
 
         /** Main roads of the route, longest first: "E10 - Sh Zayed Bin Sultan St; E11 - Sh Zayed Rd". */
@@ -227,21 +229,27 @@ object Routing {
         val out = ArrayList<RouteInfo>()
         for (i in 0 until arr.length()) {
             try {
-                val o = arr.getJSONObject(i)
-                val cs = o.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
-                val pts = ArrayList<Point>(cs.length())
-                for (k in 0 until cs.length()) {
-                    val c = cs.getJSONArray(k)
-                    pts.add(Point.fromLngLat(c.getDouble(0), c.getDouble(1)))
-                }
-                val typical = if (o.has("duration_typical")) o.optDouble("duration_typical") else null
-                val (ms, cg, inc) = parseAnno(o)
-                out.add(RouteInfo(pts, o.optDouble("distance"), o.optDouble("duration"), typical, parseSteps(o), ms, cg, inc))
+                parseRoute(arr.getJSONObject(i), true)?.let { out.add(it) }
             } catch (e: Throwable) {
                 NovaLog.error("ROUTE", "Could not read route $i", e)
             }
         }
         return out to null
+    }
+
+    /** One route object of a Mapbox directions answer. keepRaw keeps its text so it can be sent to another device. */
+    fun parseRoute(o: JSONObject, keepRaw: Boolean = false): RouteInfo? {
+        val cs = o.optJSONObject("geometry")?.optJSONArray("coordinates") ?: return null
+        val pts = ArrayList<Point>(cs.length())
+        for (k in 0 until cs.length()) {
+            val c = cs.getJSONArray(k)
+            pts.add(Point.fromLngLat(c.getDouble(0), c.getDouble(1)))
+        }
+        val typical = if (o.has("duration_typical")) o.optDouble("duration_typical") else null
+        val (ms, cg, inc) = parseAnno(o)
+        val r = RouteInfo(pts, o.optDouble("distance"), o.optDouble("duration"), typical, parseSteps(o), ms, cg, inc)
+        if (keepRaw) r.raw = o.toString()
+        return r
     }
 
     /**

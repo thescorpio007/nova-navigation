@@ -234,6 +234,10 @@ class MainActivity : NovaActivity() {
         root.setBackgroundColor(pal.bg)
         handler.removeCallbacks(hubStopTask)
         if (!hubOn) { LocationHub.start(this); hubOn = true }
+        Prefs.setShutOff(this, false)
+        UpdateJob.cancel(this)
+        UpdateWatcher.start(this)
+        CarLink.commandHandler = { j, from -> runOnUiThread { try { handleCarCommand(j, from) } catch (e: Throwable) { NovaLog.error("CARLINK", "Command failed", e); CarLink.ack(j.optString("cid"), "fail", 0, "Could not run the command.") } } }
         try { if (Prefs.carLinkOn(this) && CarLink.status == "Off") CarLink.start(this) } catch (_: Throwable) {}
         buildScreen()
     }
@@ -616,7 +620,7 @@ class MainActivity : NovaActivity() {
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
         item("🧾", "Issues & history") { startActivity(Intent(this, LogActivity::class.java)) }
-        item("🔴", "Shut off") { nav?.end(false); finishAffinity() }
+        item("🔴", "Shut off") { nav?.end(false); NovaApp.shutDown(this) }
         panelV.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         panelV.addView(NTextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
         val menuScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(pal.card) }
@@ -1007,6 +1011,70 @@ class MainActivity : NovaActivity() {
         destination = p
         vias = emptyList()
         fetchRoutes(false)
+    }
+
+    /** An instruction sent over Car link by the linked phone: download a map area, start a trip, stop, shut off. */
+    private fun handleCarCommand(j: org.json.JSONObject, from: String) {
+        val cid = j.optString("cid")
+        if (!Prefs.carCmdOn(this)) { CarLink.ack(cid, "no", 0, "Commands are switched off on this device (Settings 11.13)."); return }
+        val nm = j.optString("nm", "the place")
+        when (j.optString("cmd")) {
+            "stop" -> {
+                if (nav == null) { CarLink.ack(cid, "done", 100, "No trip was running."); return }
+                nav?.end(false)
+                CarLink.ack(cid, "done", 100, "Trip stopped.")
+            }
+            "off" -> {
+                CarLink.ack(cid, "asked", 0, "Waiting for approval on ${CarLink.myDeviceName()}")
+                TBuilder(this).setTitle("Shut off Nova?")
+                    .setMessage("$from asks to shut off Nova on this device completely.")
+                    .setCancelable(false)
+                    .setNegativeButton("Cancel") { _, _ -> CarLink.ack(cid, "no", 0, "Declined on the device.") }
+                    .setPositiveButton("Shut off") { _, _ -> CarLink.ack(cid, "done", 100, "Shutting off."); nav?.end(false); NovaApp.shutDown(this) }
+                    .show()
+            }
+            "dl" -> {
+                val km = j.optDouble("km", 25.0)
+                val centre = Point.fromLngLat(j.optDouble("lon"), j.optDouble("lat"))
+                CarLink.ack(cid, "asked", 0, "Waiting for approval on ${CarLink.myDeviceName()}")
+                TBuilder(this).setTitle("Download a map area?")
+                    .setMessage("$from asks to download the map around $nm (${km.toInt()} km each side) on this device. It uses internet: ${NetPick.describe(this)}.")
+                    .setCancelable(false)
+                    .setNegativeButton("Cancel") { _, _ -> CarLink.ack(cid, "no", 0, "Declined on the device.") }
+                    .setPositiveButton("Download") { _, _ ->
+                        if (Prefs.mapboxToken(this).isBlank()) { CarLink.ack(cid, "fail", 0, "This device has no Mapbox token (Settings 1)."); return@setPositiveButton }
+                        var last = -5
+                        OfflineMaps.download(this, nm, centre, km, { pc -> if (pc >= last + 3) { last = pc; CarLink.ack(cid, "progress", pc) } }) { err ->
+                            CarLink.ack(cid, if (err == null) "done" else "fail", 100, err ?: "Area saved for offline use.")
+                        }
+                    }
+                    .show()
+            }
+            "trip" -> {
+                CarLink.ack(cid, "asked", 0, "Waiting for approval on ${CarLink.myDeviceName()}")
+                TBuilder(this).setTitle("Start this trip?")
+                    .setMessage("$from sends a trip to $nm." + (if (nav != null) " The trip now running on this device is replaced." else ""))
+                    .setCancelable(false)
+                    .setNegativeButton("Cancel") { _, _ -> CarLink.ack(cid, "no", 0, "Declined on the device.") }
+                    .setPositiveButton("Start") { _, _ ->
+                        nav?.end(false)
+                        val place = Routing.Place(nm, "", Point.fromLngLat(j.optDouble("lon"), j.optDouble("lat")))
+                        simMode = false; fromPlace = null; departAt = null; destination = place; vias = emptyList()
+                        val raw = j.optString("route")
+                        val r = if (raw.isNotEmpty()) try { Routing.parseRoute(org.json.JSONObject(CarCmd.ungz(raw)), true) } catch (e: Throwable) { NovaLog.warn("CARLINK", "Route from the phone not readable: ${e.message}"); null } else null
+                        if (r != null) {
+                            routes = listOf(r); selected = 0
+                            startNavigation()
+                            CarLink.ack(cid, "done", 100, "Trip started with the route from the phone.")
+                        } else {
+                            fetchRoutes(true)
+                            CarLink.ack(cid, "done", 100, "Trip started; this device found its own route (needs internet).")
+                        }
+                    }
+                    .show()
+            }
+            else -> CarLink.ack(cid, "fail", 0, "Unknown instruction.")
+        }
     }
 
     internal fun menuButtonVisible(on: Boolean) { menuBtn?.visibility = if (on) View.VISIBLE else View.GONE }

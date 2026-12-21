@@ -168,8 +168,24 @@ object T {
 open class NovaActivity : AppCompatActivity() {
     private var seen = T.version
 
+    private var scaleSeen = 100
+
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(T.wrap(newBase))
+        val wrapped = T.wrap(newBase)
+        val pct = try { Prefs.boxScale(newBase) } catch (_: Throwable) { 100 }
+        scaleSeen = pct
+        if (pct == 100) { super.attachBaseContext(wrapped); return }
+        val conf = Configuration(wrapped.resources.configuration)
+        conf.densityDpi = conf.densityDpi * pct / 100
+        super.attachBaseContext(wrapped.createConfigurationContext(conf))
+    }
+
+    private fun applyOrientation() {
+        requestedOrientation = when (Prefs.boxOrient(this)) {
+            "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
 
     override fun applyOverrideConfiguration(overrideConfiguration: Configuration?) {
@@ -186,6 +202,8 @@ open class NovaActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        try { applyOrientation() } catch (_: Throwable) {}
+        if (Prefs.boxScale(this) != scaleSeen && canRedraw()) { recreate(); return }
         if (seen != T.version && canRedraw()) {
             seen = T.version
             recreate()

@@ -127,6 +127,23 @@ object CarLink {
 
     private fun adapter(c: Context): BluetoothAdapter? = try { (c.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter } catch (_: Throwable) { null }
 
+    fun myDeviceName(): String = myName()
+
+    /** Instructions between linked devices: the handler runs them (set by the main screen), the ack handler shows the answers. */
+    @Volatile var commandHandler: ((JSONObject, String) -> Unit)? = null
+    @Volatile var ackHandler: ((JSONObject) -> Unit)? = null
+
+    fun sendCommand(j: JSONObject): Boolean {
+        if (peers.isEmpty()) return false
+        broadcast(j)
+        return true
+    }
+
+    fun ack(cid: String, st: String, pct: Int = 0, msg: String = "") {
+        if (peers.isEmpty()) return
+        broadcast(JSONObject().put("ack", cid).put("st", st).put("p", pct).put("msg", msg))
+    }
+
     private fun myName(): String = try {
         android.provider.Settings.Global.getString(ctx!!.contentResolver, "device_name") ?: Build.MODEL
     } catch (_: Throwable) { Build.MODEL }
@@ -364,6 +381,12 @@ object CarLink {
             val j = JSONObject(line)
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
+            if (j.has("cmd")) {
+                val h = commandHandler
+                if (h != null) h(j, p.name) else ack(j.optString("cid"), "fail", 0, "Nova is not open on ${myName()}.")
+                return
+            }
+            if (j.has("ack")) { ackHandler?.invoke(j); return }
             if (j.has("id") && p.rid == 0L) { p.rid = j.getLong("id"); resolveDuplicates(p) }
             if (j.has("hb")) p.v2 = true
             val r = remoteFor(p.addr.ifEmpty { p.name }, p.name)

@@ -189,7 +189,7 @@ object Providers {
                 else -> st.add(s)
             }
         }
-        return Routing.RouteInfo(r.points, r.distanceM, r.durationS, r.typicalS, st, r.maxSpeed, r.congestion, r.incidents, r.laneSecs)
+        return Routing.RouteInfo(r.points, r.distanceM, r.durationS, r.typicalS, st, r.maxSpeed, r.congestion, r.incidents, r.laneSecs).also { it.raw = null }
     }
 
     /** Four hidden points beside the middle of the route (two distances, both sides) that force other roads. */

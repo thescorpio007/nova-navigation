@@ -424,6 +424,65 @@ class SettingsActivity : NovaActivity() {
                 .show()
         })
         addCard(rows)
+        content.addView(Ui.header(ctx, p, "Car box"))
+        val ors = listOf("auto", "landscape", "portrait")
+        val orLabels = listOf("Automatic", "Landscape", "Portrait")
+        val orRow = Ui.row(ctx, p, "🔄", "#FF6F00", "11.9", "Screen direction", orLabels[ors.indexOf(Prefs.boxOrient(ctx)).coerceAtLeast(0)])
+        orRow.setOnClickListener {
+            choose("Screen direction", orLabels, ors.indexOf(Prefs.boxOrient(ctx)).coerceAtLeast(0)) { i ->
+                Prefs.setBoxOrient(ctx, ors[i]); Ui.setSub(orRow, orLabels[i]); recreate()
+            }
+        }
+        val sizes = listOf(100, 125, 150, 175)
+        val sizeLabels = listOf("Normal", "Large", "Extra large", "Huge")
+        val sizeRow = Ui.row(ctx, p, "🔍", "#FF6F00", "11.10", "Size of buttons and text", sizeLabels[sizes.indexOf(Prefs.boxScale(ctx)).coerceAtLeast(0)])
+        sizeRow.setOnClickListener {
+            choose("Size of buttons and text", sizeLabels, sizes.indexOf(Prefs.boxScale(ctx)).coerceAtLeast(0)) { i ->
+                Prefs.setBoxScale(ctx, sizes[i]); Ui.setSub(sizeRow, sizeLabels[i]); recreate()
+            }
+        }
+        val dls = listOf("any", "wifi_bt", "wifi", "bt")
+        val dlLabels = listOf("Any connection", "Wi-Fi, Bluetooth as backup", "Wi-Fi only", "Bluetooth tethering only")
+        val dlRow = Ui.row(ctx, p, "📶", "#FF6F00", "11.12", "Map download connection", dlLabels[dls.indexOf(Prefs.dlNet(ctx)).coerceAtLeast(0)])
+        dlRow.setOnClickListener {
+            choose("Map download connection", dlLabels, dls.indexOf(Prefs.dlNet(ctx)).coerceAtLeast(0)) { i ->
+                Prefs.setDlNet(ctx, dls[i]); Ui.setSub(dlRow, dlLabels[i])
+            }
+        }
+        fun askSend(title: String, msg: String, ok: String, make: () -> org.json.JSONObject?) {
+            val who = CarCmd.linked()
+            if (who == null) { T.toast(ctx, "No other Nova device is linked now. Check 11.4.", Toast.LENGTH_LONG).show(); return }
+            TBuilder(ctx).setTitle(title).setMessage(msg.replace("%s", who))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(ok) { _, _ -> make()?.let { CarCmd.send(this, title, it) } }
+                .show()
+        }
+        val dlSend = Ui.row(ctx, p, "📥", "#FF6F00", "11.14", "Send a map download to the linked device", "Around this phone or around Home")
+        dlSend.setOnClickListener {
+            val kms = listOf(10, 25, 50)
+            choose("Download for the linked device", listOf("Around this phone's position", "Around Home"), 0) { w ->
+                val centre = if (w == 0) lastKnown() else Saved.home(ctx)?.let { com.mapbox.geojson.Point.fromLngLat(it.lon, it.lat) }
+                if (centre == null) { T.toast(ctx, if (w == 0) "No position yet. Open the map first." else "Set Home on the main screen first.", Toast.LENGTH_LONG).show(); return@choose }
+                choose("Radius", kms.map { "$it km" }, 1) { k ->
+                    val label = if (w == 0) "my position" else "Home"
+                    askSend("Send a map download", "Ask %s to download the map around $label (${kms[k]} km each side)? It must approve on its screen.", "Send") {
+                        org.json.JSONObject().put("cmd", "dl").put("nm", label).put("lat", centre.latitude()).put("lon", centre.longitude()).put("km", kms[k].toDouble())
+                    }
+                }
+            }
+        }
+        val stopSend = Ui.row(ctx, p, "⏹", "#FF6F00", "11.15", "Stop the trip on the linked device", "Ends its navigation")
+        stopSend.setOnClickListener { askSend("Stop the trip", "Stop the trip on %s?", "Stop") { org.json.JSONObject().put("cmd", "stop") } }
+        val offSend = Ui.row(ctx, p, "🔴", "#FF6F00", "11.16", "Shut off Nova on the linked device", "Closes it completely")
+        offSend.setOnClickListener { askSend("Shut off Nova", "Shut off Nova completely on %s? It must approve on its screen.", "Shut off") { org.json.JSONObject().put("cmd", "off") } }
+        addCard(listOf(
+            orRow, sizeRow,
+            Ui.switchRow(ctx, p, "📡", "#FF6F00", "11.11", "Use the phone's position first", Prefs.phonePosFirst(ctx)) { Prefs.setPhonePosFirst(ctx, it); LocationHub.phoneFirst = it },
+            dlRow,
+            Ui.switchRow(ctx, p, "📲", "#FF6F00", "11.13", "Accept instructions from the linked device", Prefs.carCmdOn(ctx)) { Prefs.setCarCmdOn(ctx, it) },
+            dlSend, stopSend, offSend
+        ))
+        addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger; the layout is the phone layout, scaled). 11.11 makes the box use the phone's position while it arrives, so the box needs no GPS. 11.12 chooses the internet the map download may use: Wi-Fi, or Bluetooth tethering from the phone (turn on Bluetooth tethering on the phone and pair it; it is slow). 11.13 to 11.16: the phone can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth: the box downloads them from the internet.")
         addNote("A code (11.6 and 11.7) is the fastest way to link two phones: the master shows it, the other phone scans it, and they connect at once without Android pairing; the position lines are then encrypted and the phones remember each other, so the code is needed only the first time. Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
     }
 
@@ -663,6 +722,89 @@ class SettingsActivity : NovaActivity() {
                     vRow,
                     Ui.switchRow(ctx, p, "🧭", "#34A853", "9.4", "Say the compass direction", Prefs.compassVoice(ctx)) { Prefs.setCompassVoice(ctx, it) }
                 ))
+                content.addView(Ui.header(ctx, p, "Voice sound"))
+                val vl = Prefs.voiceLang(ctx)
+                fun sample() {
+                    val vg = VoiceGuide(ctx, vl)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vg.speak(VoiceGuide.phrase(vl, "test")) }, 1200)
+                }
+                val engRow = Ui.row(ctx, p, "⚙", "#1E9BFF", "9.5", "Speech engine", Prefs.ttsEngine(ctx).ifBlank { "Phone default" })
+                engRow.setOnClickListener {
+                    VoiceGuide.withVoices(ctx, null) { _, engines ->
+                        val names = listOf("Phone default") + engines.map { it.label }
+                        val ids = listOf("") + engines.map { it.name }
+                        choose("Speech engine", names, ids.indexOf(Prefs.ttsEngine(ctx)).coerceAtLeast(0)) { i ->
+                            Prefs.setTtsEngine(ctx, ids[i]); Prefs.setTtsVoice(ctx, vl, "")
+                            Ui.setSub(engRow, names[i]); sample()
+                        }
+                    }
+                }
+                val vcRow = Ui.row(ctx, p, "🎙", "#1E9BFF", "9.6", "Voice", Prefs.ttsVoice(ctx, vl).ifBlank { "Automatic" })
+                vcRow.setOnClickListener {
+                    VoiceGuide.withVoices(ctx, Prefs.ttsEngine(ctx).ifBlank { null }) { voices, _ ->
+                        val list = voices.filter { it.locale.language == vl }.sortedByDescending { it.quality }
+                        if (list.isEmpty()) { T.toast(ctx, "This engine has no voice for the voice language. Use 9.10 to install one.", Toast.LENGTH_LONG).show(); return@withVoices }
+                        val names = listOf("Automatic") + list.map { it.name + " · " + (if (it.isNetworkConnectionRequired) "needs internet" else "offline") }
+                        val cur = if (Prefs.ttsVoice(ctx, vl).isBlank()) 0 else (list.indexOfFirst { it.name == Prefs.ttsVoice(ctx, vl) } + 1).coerceAtLeast(0)
+                        choose("Voice", names, cur) { i ->
+                            val n = if (i == 0) "" else list[i - 1].name
+                            Prefs.setTtsVoice(ctx, vl, n); Ui.setSub(vcRow, n.ifBlank { "Automatic" }); sample()
+                        }
+                    }
+                }
+                val rates = listOf(70, 85, 100, 115, 130)
+                val rateRow = Ui.row(ctx, p, "⏩", "#1E9BFF", "9.7", "Speech speed", "${Prefs.ttsRate(ctx)} %")
+                rateRow.setOnClickListener {
+                    choose("Speech speed", rates.map { "$it %" }, rates.indexOf(Prefs.ttsRate(ctx)).coerceAtLeast(2)) { i ->
+                        Prefs.setTtsRate(ctx, rates[i]); Ui.setSub(rateRow, "${rates[i]} %"); sample()
+                    }
+                }
+                val pitches = listOf(80, 90, 100, 110, 120)
+                val pitchRow = Ui.row(ctx, p, "🎚", "#1E9BFF", "9.8", "Voice pitch", "${Prefs.ttsPitch(ctx)} %")
+                pitchRow.setOnClickListener {
+                    choose("Voice pitch", pitches.map { "$it %" }, pitches.indexOf(Prefs.ttsPitch(ctx)).coerceAtLeast(2)) { i ->
+                        Prefs.setTtsPitch(ctx, pitches[i]); Ui.setSub(pitchRow, "${pitches[i]} %"); sample()
+                    }
+                }
+                val arModes = listOf("script", "none", "all")
+                val arLabels = listOf("Only names in Arabic letters", "No street names", "All street names")
+                val arRow = Ui.row(ctx, p, "🔤", "#1E9BFF", "9.9", "Arabic voice: street names", arLabels[arModes.indexOf(Prefs.arNames(ctx)).coerceAtLeast(0)])
+                arRow.setOnClickListener {
+                    choose("Arabic voice: street names", arLabels, arModes.indexOf(Prefs.arNames(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setArNames(ctx, arModes[i]); Ui.setSub(arRow, arLabels[i])
+                    }
+                }
+                val instRow = Ui.row(ctx, p, "⬇", "#1E9BFF", "9.10", "Install a better voice", "Opens the Android voice settings")
+                instRow.setOnClickListener {
+                    try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                    catch (_: Throwable) { try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } catch (_: Throwable) {} }
+                }
+                val spkRow = Ui.row(ctx, p, "🔈", "#1E9BFF", "9.11", "Speaker check", "Where the voice plays and how loud")
+                spkRow.setOnClickListener {
+                    val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                    val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
+                        when (d.type) {
+                            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
+                            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth: ${d.productName}"
+                            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Wired headset"
+                            android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB audio"
+                            android.media.AudioDeviceInfo.TYPE_HDMI -> "HDMI"
+                            else -> null
+                        }
+                    }.distinct()
+                    val vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+                    val maxV = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                    val vg = VoiceGuide(ctx, vl)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        val msg = "Sound goes to: ${outs.joinToString(", ").ifEmpty { "unknown" }}\nVolume: $vol of $maxV" +
+                            (if (vol == 0) "\nThe volume is 0: raise it with the volume keys." else "") +
+                            (if (!vg.languageOk) "\nThis device has no voice for the voice language. Use 9.10 to install one." else "\nA sample sentence is playing now.")
+                        if (vg.languageOk) vg.speak(VoiceGuide.phrase(vl, "test"))
+                        TBuilder(ctx).setTitle("Speaker check").setMessage(msg).setPositiveButton("Close", null).show()
+                    }, 1200)
+                }
+                addCard(listOf(engRow, vcRow, rateRow, pitchRow, arRow, instRow, spkRow))
+                addNote("9.5 to 9.8 change how the phone's own voice sounds; a sample plays after each change. 9.9: the Arabic voice reads English street names badly, so by default it skips names written in Latin letters (distances and turns are still spoken). 9.10 opens Android's voice settings, where Google's Speech Services can add a better Arabic voice. 9.11 shows where the sound goes (phone speaker, Bluetooth, USB) and the volume.")
                 addNote("9.3 is only for the voice and the banner and Next turns texts during a trip; the screens keep the app language (16.1). Before you choose, it follows the phone if the phone is English, Arabic or French, otherwise English. A new language is used from the next trip. 9.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.")
             }
             "navigation" -> {

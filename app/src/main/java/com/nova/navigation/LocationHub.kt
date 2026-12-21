@@ -120,6 +120,7 @@ object LocationHub {
     @SuppressLint("MissingPermission")
     fun start(c: Context) {
         refs++
+        phoneFirst = Prefs.phonePosFirst(c)
         register(c)
     }
 
@@ -144,6 +145,12 @@ object LocationHub {
         catch (e: Throwable) { NovaLog.warn("GPS", "Satellite status not started: ${e.message}") }
         handler.postDelayed(tick, 1000)
     }
+
+    /** Shut off: stops location whatever the number of screens that asked for it. */
+    fun stopAll() { if (refs > 0) { refs = 1; stop() } }
+
+    @Volatile var phoneFirst = false
+    private var lastRemoteAt = 0L
 
     fun stop() {
         if (refs <= 0) return
@@ -183,6 +190,8 @@ object LocationHub {
             val now = SystemClock.elapsedRealtime()
             val accR = if (r.hasAccuracy()) r.accuracy else 50f
             if (accR > 40f) return@post
+            lastRemoteAt = now
+            if (phoneFirst) { commit(r, "Car link", accR); return@post }
             val own = lastOwn
             val ownFresh = own != null && now - lastOwnAt < 2500
             if (!ownFresh) { commit(r, "Car link", accR); return@post }
@@ -233,6 +242,7 @@ object LocationHub {
         val acc = if (l.hasAccuracy()) l.accuracy else 50f
         if (src == "GPS") lastGpsAt = now
         if (acc > 60f) return
+        if (phoneFirst && now - lastRemoteAt < 3000) return      // the phone's position comes first while it arrives
         if (src != "GPS") {
             if (now - lastGpsAt < 3000) return      // the GPS chip is fresh: it wins
             if (acc > 40f) return

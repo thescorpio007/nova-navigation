@@ -1,6 +1,11 @@
 package com.nova.navigation
 
+import android.app.Activity
 import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 
 class NovaApp : Application() {
     override fun onCreate() {
@@ -8,6 +13,23 @@ class NovaApp : Application() {
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
         NovaLog.init(this)
         T.init(this)
-        UpdateWatcher.start(this)
+        // after Shut off the hourly search stays off until Nova is opened again (a light daily job runs instead)
+        if (!Prefs.shutOff(this)) UpdateWatcher.start(this)
+    }
+
+    companion object {
+        /** Shut off: stops everything Nova runs and ends the process, so nothing uses the battery. */
+        fun shutDown(a: Activity) {
+            val c = a.applicationContext
+            NovaLog.info("APP", "Shut off: closing everything")
+            Prefs.setShutOff(c, true)
+            try { CarLink.stop() } catch (_: Throwable) {}
+            try { LocationHub.stopAll() } catch (_: Throwable) {}
+            try { UpdateWatcher.stopAll() } catch (_: Throwable) {}
+            try { (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll() } catch (_: Throwable) {}
+            try { UpdateJob.schedule(c) } catch (_: Throwable) {}
+            try { a.finishAndRemoveTask() } catch (_: Throwable) { a.finishAffinity() }
+            Handler(Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 600)
+        }
     }
 }
