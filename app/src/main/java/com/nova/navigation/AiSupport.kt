@@ -90,7 +90,7 @@ object AiSupport {
         val lines = recent(10, "WARN", "ERROR")
         return Prepared("Nova health check. $gps. $order. $keys. Assistant keys: $ai.\nLatest warnings and errors from Nova's own log:\n" +
             (if (lines.isEmpty()) "none" else lines.joinToString("\n")) +
-            "\nIs Nova healthy? Name the most important problem and what the user should do. $RULE", null)
+            "\nA FILES line means a copy in the Download folder could not be saved: that is minor, not a storage-space or permission emergency. Is Nova healthy? Name the most important problem and what the user should do. $RULE", null)
     }
 
     private fun debrief(c: Context): Prepared {

@@ -457,7 +457,17 @@ class SettingsActivity : NovaActivity() {
         val r5 = Ui.row(ctx, p, "🎤", "#8E44AD", "12.5", "Microphone", st(mic) + "\nFor voice search") {
             if (!mic) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 17) else appSettings()
         }
-        addCard(listOf(r1, r2, r3, r4, r5))
+        val allFiles = if (sdk >= 30) android.os.Environment.isExternalStorageManager() else true
+        val r6 = Ui.row(ctx, p, "📁", "#5C6BC0", "12.6", "All files access", (if (sdk >= 30) st(allFiles) else "Not needed on this Android") + "\nLets Nova replace its own old log and report files in Download") {
+            if (sdk >= 30) {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Throwable) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (_: Throwable) { appSettings() }
+                }
+            }
+        }
+        addCard(listOf(r1, r2, r3, r4, r5, r6))
         addNote("Android never lets an app give itself these permissions: you switch each one on, and the status here updates when you come back. Allowing them changes nothing yet: the floating window and navigation with the screen off are not built, so nothing in Nova uses 12.1 to 12.4 today. Voice search uses Android's own voice screen and works with or without 12.5. On the Ulefone the Android screens may look different from the description.")
     }
 
