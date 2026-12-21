@@ -99,6 +99,31 @@ class GpsActivity : NovaActivity() {
             }
         }
 
+    /** A row with a label and one column per phone: (text, small line, dimmed). */
+    private fun lineN(left: String, cells: List<Triple<String, String, Boolean>>, bold: Boolean = false, color: Int = p.text): LinearLayout {
+        val ts = when { cells.size <= 2 -> 14f; cells.size == 3 -> 13f; else -> 12f }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(5), 0, dp(5))
+            addView(NTextView(context).apply { text = left; textSize = ts; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1.1f))
+            for ((t, sub, dim) in cells) {
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.END
+                    val col = if (dim) p.sub else color
+                    addView(NTextView(context).apply { text = t; textSize = ts; setTextColor(col); gravity = Gravity.END; if (bold) setTypeface(typeface, Typeface.BOLD) })
+                    if (sub.isNotEmpty()) addView(NTextView(context).apply { text = sub; textSize = 11f; setTextColor(p.sub); gravity = Gravity.END })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+    }
+
+    private fun agoText(r: CarLink.Remote): String {
+        if (r.at == 0L) return "–"
+        val sec = ((android.os.SystemClock.elapsedRealtime() - r.at) / 1000).toInt()
+        return if (sec < 60) String.format(Locale.US, T.t("%d s ago"), sec) else String.format(Locale.US, T.t("%d min ago"), sec / 60)
+    }
+
     private fun card(): LinearLayout = Ui.card(this, p).apply {
         (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, dp(6), 0, dp(6))
         setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -123,9 +148,9 @@ class GpsActivity : NovaActivity() {
             c1.addView(NTextView(this).apply { text = "Searching for satellites…"; textSize = 16f; setTextColor(p.text) })
             c1.addView(NTextView(this).apply { text = "Go outside or near a window."; textSize = 14f; setTextColor(p.sub) })
         } else {
-            val rem = CarLink.remote
-            val two = Prefs.carLinkOn(this) && CarLink.remoteFresh()
-            if (!two) {
+            val cols = if (Prefs.carLinkOn(this)) CarLink.columns(this) else emptyList()
+            val live = cols.map { CarLink.isLinked(it) }
+            if (cols.isEmpty()) {
                 c1.addView(line("Satellite system", "Seen / used", true, p.sub))
                 for (sys in s.systems) {
                     val sig = if (sys.cn0Used > 0) String.format(Locale.US, "  ·  %.0f dB-Hz", sys.avgCn0) else ""
@@ -133,18 +158,26 @@ class GpsActivity : NovaActivity() {
                 }
                 c1.addView(line("Total", String.format(Locale.US, "%d / %d", s.seen, s.used), true))
             } else {
-                val rs = rem.sys
-                c1.addView(line3("Satellite system", T.t("This phone"), T.t("Seen / used"), rem.name.ifEmpty { CarLink.connectedNames().firstOrNull() ?: "" }, T.t("Seen / used"), true, p.sub))
-                val types = (s.systems.map { it.type } + (rs?.map { it.type } ?: emptyList())).distinct().sorted()
+                val hdr = listOf(Triple(T.t("This phone"), T.t("Seen / used"), false)) + cols.mapIndexed { i, r -> Triple(r.name.ifEmpty { "?" }, T.t("Seen / used"), !live[i]) }
+                c1.addView(lineN("Satellite system", hdr, true, p.sub))
+                val types = (s.systems.map { it.type } + cols.flatMap { r -> r.sys?.map { it.type } ?: emptyList() }).distinct().sorted()
                 for (t in types) {
                     val m = s.systems.firstOrNull { it.type == t }
-                    val o = rs?.firstOrNull { it.type == t }
                     fun cell(x: LocationHub.Sys?) = if (x == null) "–" else String.format(Locale.US, "%d / %d", x.seen, x.used)
                     fun sub(x: LocationHub.Sys?) = if (x != null && x.cn0Used > 0) String.format(Locale.US, "%.0f dB-Hz", x.avgCn0) else ""
-                    c1.addView(line3(LocationHub.sysName(t), cell(m), sub(m), if (rs == null) "–" else cell(o), sub(o)))
+                    val cells = mutableListOf(Triple(cell(m), sub(m), false))
+                    cols.forEachIndexed { i, r ->
+                        val o = if (live[i]) r.sys?.firstOrNull { it.type == t } else null
+                        cells.add(Triple(if (live[i] && r.sys != null) cell(o) else "–", sub(o), !live[i]))
+                    }
+                    c1.addView(lineN(LocationHub.sysName(t), cells))
                 }
-                c1.addView(line3("Total", String.format(Locale.US, "%d / %d", s.seen, s.used), "", if (rs == null) "${rem.used}" else String.format(Locale.US, "%d / %d", rem.seen, rem.used), "", true))
-                if (rs == null) c1.addView(NTextView(this).apply { text = "The other phone runs an older Nova: it sends only the number of satellites it uses. Install the newest build on it."; textSize = 12f; setTextColor(p.sub) })
+                val tot = mutableListOf(Triple(String.format(Locale.US, "%d / %d", s.seen, s.used), "", false))
+                cols.forEachIndexed { i, r ->
+                    tot.add(Triple(if (!live[i]) "–" else if (r.sys == null) "${r.used}" else String.format(Locale.US, "%d / %d", r.seen, r.used), "", !live[i]))
+                }
+                c1.addView(lineN("Total", tot, true))
+                if (cols.indices.any { live[it] && cols[it].sys == null }) c1.addView(NTextView(this).apply { text = "The other phone runs an older Nova: it sends only the number of satellites it uses. Install the newest build on it."; textSize = 12f; setTextColor(p.sub) })
             }
         }
         add(c1)
@@ -152,13 +185,12 @@ class GpsActivity : NovaActivity() {
         val c2 = card()
         if (l != null) {
             val age = LocationHub.ageS()
-            val rem = CarLink.remote
-            val two = Prefs.carLinkOn(this) && CarLink.remoteFresh()
+            val cols = if (Prefs.carLinkOn(this)) CarLink.columns(this) else emptyList()
+            val live = cols.map { CarLink.isLinked(it) }
             val avg = if (s == null) 0f else s.systems.filter { it.cn0Used > 0 }.let { l2 -> if (l2.isEmpty()) 0f else l2.map { it.avgCn0 }.average().toFloat() }
-            val ravg = rem.sys?.filter { it.cn0Used > 0 }?.let { l2 -> if (l2.isEmpty()) 0f else l2.map { it.avgCn0 }.average().toFloat() } ?: 0f
             val myAcc = if (l.hasAccuracy()) String.format(Locale.US, "±%.0f m", l.accuracy) else "–"
             val mySpd = Units.speed(if (l.hasSpeed()) l.speed.toDouble() else 0.0)
-            if (!two) {
+            if (cols.isEmpty()) {
                 c2.addView(line("Accuracy", myAcc))
                 c2.addView(line("Speed", mySpd))
                 c2.addView(line("Position source", T.t(LocationHub.lastSource)))
@@ -166,13 +198,21 @@ class GpsActivity : NovaActivity() {
                 c2.addView(line("Last position", String.format(Locale.US, "%.0f s", age)))
                 if (avg > 0f) c2.addView(line("Average signal strength", String.format(Locale.US, "%.0f dB-Hz", avg)))
             } else {
-                c2.addView(line3("", T.t("This phone"), "", rem.name.ifEmpty { CarLink.connectedNames().firstOrNull() ?: "" }, "", true, p.sub))
-                c2.addView(line3("Accuracy", myAcc, "", if (rem.acc >= 0f) String.format(Locale.US, "±%.0f m", rem.acc) else "–", ""))
-                c2.addView(line3("Speed", mySpd, "", if (rem.spd >= 0f) Units.speed(rem.spd.toDouble()) else "–", ""))
-                c2.addView(line3("Position source", T.t(LocationHub.lastSource), "", if (rem.src.isNotEmpty()) T.t(rem.src) else "–", ""))
-                c2.addView(line3("Last position", String.format(Locale.US, "%.0f s", age), "", if (rem.age >= 0) String.format(Locale.US, "%.0f s", rem.age) else "–", ""))
-                if (avg > 0f || ravg > 0f) c2.addView(line3("Average signal strength", if (avg > 0f) String.format(Locale.US, "%.0f dB-Hz", avg) else "–", "", if (ravg > 0f) String.format(Locale.US, "%.0f dB-Hz", ravg) else "–", ""))
-                c2.addView(line3("Car link delay", "–", "", if (rem.delayMs >= 0) "${rem.delayMs} ms" else "–", ""))
+                fun row(label: String, mine: String, f: (CarLink.Remote) -> String, always: Boolean = false) {
+                    val cells = mutableListOf(Triple(mine, "", false))
+                    cols.forEachIndexed { i, r -> cells.add(Triple(if (live[i] || always) f(r) else "–", "", !live[i])) }
+                    c2.addView(lineN(label, cells))
+                }
+                c2.addView(lineN("", listOf(Triple(T.t("This phone"), "", false)) + cols.mapIndexed { i, r -> Triple(r.name.ifEmpty { "?" }, "", !live[i]) }, true, p.sub))
+                c2.addView(lineN("Link", listOf(Triple("–", "", false)) + cols.mapIndexed { i, _ -> Triple(if (live[i]) T.t("Linked") else T.t("Not linked"), "", !live[i]) }))
+                row("Accuracy", myAcc, { r -> if (r.acc >= 0f) String.format(Locale.US, "±%.0f m", r.acc) else "–" })
+                row("Speed", mySpd, { r -> if (r.spd >= 0f) Units.speed(r.spd.toDouble()) else "–" })
+                row("Position source", T.t(LocationHub.lastSource), { r -> if (r.src.isNotEmpty()) T.t(r.src) else "–" })
+                row("Last position", String.format(Locale.US, "%.0f s", age), { r -> if (CarLink.isLinked(r) && r.age >= 0) String.format(Locale.US, "%.0f s", r.age) else agoText(r) }, true)
+                row("Average signal strength", if (avg > 0f) String.format(Locale.US, "%.0f dB-Hz", avg) else "–", { r ->
+                    val a = r.sys?.filter { it.cn0Used > 0 }?.let { l2 -> if (l2.isEmpty()) 0f else l2.map { it.avgCn0 }.average().toFloat() } ?: 0f
+                    if (a > 0f) String.format(Locale.US, "%.0f dB-Hz", a) else "–" })
+                row("Car link delay", "–", { r -> if (r.delayMs >= 0) "${r.delayMs} ms" else "–" })
             }
         } else {
             c2.addView(NTextView(this).apply { text = "No position yet."; textSize = 16f; setTextColor(p.text) })

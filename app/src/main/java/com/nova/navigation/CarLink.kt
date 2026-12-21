@@ -73,7 +73,26 @@ object CarLink {
         @Volatile var age = -1.0
         @Volatile var delayMs = -1
         @Volatile var newVersion = false
+        @Volatile var key = ""
+        @Volatile var seq = 0
     }
+
+    private val remotes = java.util.concurrent.ConcurrentHashMap<String, Remote>()
+    private val seqCtr = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun remoteFor(key: String, name: String): Remote {
+        remotes[key]?.let { return it }
+        remotes.values.firstOrNull { it.name == name && it.at == 0L }?.let { old -> remotes.remove(old.key); old.key = key; remotes[key] = old; return old }
+        return Remote().also { it.key = key; it.name = name; it.seq = seqCtr.incrementAndGet(); remotes[key] = it }
+    }
+
+    /** One column per phone seen or paired by code, always in the same order; phones not linked now keep their place. */
+    fun columns(c: Context): List<Remote> {
+        known(c).forEach { k -> if (remotes.values.none { it.key == k.addr || it.name == k.name }) remoteFor(k.addr, k.name) }
+        return remotes.values.sortedBy { it.seq }
+    }
+
+    fun isLinked(r: Remote): Boolean = r.at != 0L && peers.any { (it.addr.ifEmpty { it.name }) == r.key } && SystemClock.elapsedRealtime() - r.at < 5000
 
     private val peers = CopyOnWriteArrayList<Peer>()
     private val sender = Executors.newSingleThreadExecutor()
@@ -347,7 +366,8 @@ object CarLink {
             p.lastRx = now
             if (j.has("id") && p.rid == 0L) { p.rid = j.getLong("id"); resolveDuplicates(p) }
             if (j.has("hb")) p.v2 = true
-            val r = remote
+            val r = remoteFor(p.addr.ifEmpty { p.name }, p.name)
+            remote = r
             if (j.has("pong")) { r.delayMs = ((now - j.getLong("pong")) / 2).toInt().coerceAtLeast(0); return }
             if (j.has("ping")) { val pg = j.getLong("ping"); broadcast(JSONObject().put("pong", pg).put("id", myId).put("hb", 1)) }
             if (j.has("hb")) {
