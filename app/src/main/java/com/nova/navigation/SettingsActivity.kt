@@ -63,7 +63,8 @@ class SettingsActivity : NovaActivity() {
         Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock"),
         Group("17", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
         Group("18", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report"),
-        Group("19", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join")
+        Group("19", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join"),
+        Group("20", "mapbase", "Map base & layers", "🗺", "#5C6BC0", "map base layers satellite dark tomtom openstreetmap traffic flow incidents opacity style")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -173,7 +174,7 @@ class SettingsActivity : NovaActivity() {
         block(null, listOf("general", "map", "voice"))
         block("Driving preferences", listOf("navigation", "vehicle", "alerts", "mapitems", "providers"))
         block("Nova", listOf("gps", "connector", "issues", "about", "simulation"))
-        block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions", "carlink"))
+        block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions", "carlink", "mapbase"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -360,6 +361,23 @@ class SettingsActivity : NovaActivity() {
         rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "19.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + "\n(tap to refresh)") { recreate() })
         addCard(rows)
         addNote("Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. One phone is the Host, the other joins it. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
+    }
+
+    private fun buildMapBase() {
+        val ctx = this
+        val cur = BaseMaps.bases.indexOfFirst { it.id == Prefs.baseMap(ctx) }.coerceAtLeast(0)
+        val r1 = Ui.row(ctx, p, "🗺", "#5C6BC0", "20.1", "Base map", BaseMaps.title(ctx)) {
+            choose("Base map", BaseMaps.bases.map { it.title }, cur) { i -> Prefs.setBaseMap(ctx, BaseMaps.bases[i].id); recreate() }
+        }
+        val r2 = Ui.switchRow(ctx, p, "🚦", "#5C6BC0", "20.2", "TomTom traffic flow", Prefs.ttFlow(ctx)) { Prefs.setTtFlow(ctx, it) }
+        val r3 = Ui.switchRow(ctx, p, "⚠️", "#5C6BC0", "20.3", "TomTom traffic incidents", Prefs.ttIncidents(ctx)) { Prefs.setTtIncidents(ctx, it) }
+        val ops = listOf(30, 50, 70, 100)
+        val oi = ops.indexOf(Prefs.layerOpacity(ctx)).let { if (it < 0) 2 else it }
+        val r4 = Ui.row(ctx, p, "🌓", "#5C6BC0", "20.4", "Layer opacity", "${Prefs.layerOpacity(ctx)} %") {
+            choose("Layer opacity", ops.map { "$it %" }, oi) { i -> Prefs.setLayerOpacity(ctx, ops[i]); recreate() }
+        }
+        addCard(listOf(r1, r2, r3, r4))
+        addNote("The map changes the next time you open the map screen, and also from the Layers button on the map. Mapbox styles are the default. The TomTom base map and the two traffic layers need the TomTom key (Settings 7.3), internet, and count against your TomTom free allowance (tiles are limited per day). OpenStreetMap standard tiles are free but only for light use. Offline maps stay Mapbox only, and only the Mapbox and TomTom base maps have a dark version. If a base map fails to load Nova goes back to Mapbox and tells you. Traffic layers are drawn under your route, also on the driving screen.")
     }
 
     private fun buildMapItems() {
@@ -710,6 +728,7 @@ class SettingsActivity : NovaActivity() {
             "permissions" -> buildPermissions()
             "mapitems" -> buildMapItems()
             "carlink" -> buildCarLink()
+            "mapbase" -> buildMapBase()
             "backup" -> {
                 val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
                 make.setOnClickListener { askPassword(true) { pw -> createBackup(pw) } }

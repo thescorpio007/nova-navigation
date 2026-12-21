@@ -299,4 +299,14 @@ object Prefs {
         val t = lastUpdateCheck(c)
         return if (t == 0L) "never" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(t))
     }
+
+    // ---- base map and layers (Settings 20)
+    fun baseMap(c: Context): String = sp(c).getString("base_map", "auto") ?: "auto"
+    fun setBaseMap(c: Context, v: String) = sp(c).edit().putString("base_map", v).apply()
+    fun ttFlow(c: Context): Boolean = sp(c).getBoolean("tt_flow", false)
+    fun setTtFlow(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_flow", v).apply()
+    fun ttIncidents(c: Context): Boolean = sp(c).getBoolean("tt_inc", false)
+    fun setTtIncidents(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_inc", v).apply()
+    fun layerOpacity(c: Context): Int = sp(c).getInt("layer_opacity", 70)
+    fun setLayerOpacity(c: Context, v: Int) = sp(c).edit().putInt("layer_opacity", v).apply()
 }

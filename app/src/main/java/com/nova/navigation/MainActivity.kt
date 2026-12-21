@@ -61,6 +61,7 @@ class MainActivity : NovaActivity() {
     private var follow = true
     internal var lastPoint: Point? = null
     private var styleReady = false
+    private var mapSig = ""
 
     internal var routes: List<Routing.RouteInfo> = emptyList()
     internal var selected = 0
@@ -167,6 +168,23 @@ class MainActivity : NovaActivity() {
         }
         connectorNotice()
         offlineUpdateCard()
+        reloadMapIfChanged()
+    }
+
+    /** The base map or layers were changed (Settings 20 or the Layers button): load the map style again. */
+    private fun reloadMapIfChanged() {
+        val mv = mapView ?: return
+        val sig = BaseMaps.signature(this, pal.night)
+        if (sig == mapSig || !styleReady) return
+        mapSig = sig
+        styleReady = false
+        mv.mapboxMap.loadStyle(BaseMaps.styleUri(this, pal.night)) { st ->
+            styleReady = true
+            BaseMaps.apply(this, st, pal.night)
+            BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
+            if (routes.isNotEmpty()) drawRoutes()
+            try { PoiMap.start(this, mv); PoiMap.changed() } catch (_: Throwable) {}
+        }
     }
 
     /** Once a day at most: a country map older than 30 days can be refreshed (Later is the default). */
@@ -253,10 +271,14 @@ class MainActivity : NovaActivity() {
             setStartCamera(mv)
             mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
                 NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
+                try { BaseMaps.onError(this, err.sourceId, mv.mapboxMap.style); BaseMaps.takeNote()?.let { n -> runOnUiThread { T.toast(this, n, Toast.LENGTH_LONG).show() } } } catch (_: Throwable) {}
             })
-            mv.mapboxMap.loadStyle(if (pal.night) Style.DARK else Style.MAPBOX_STREETS) {
-                NovaLog.info("MAP", "Style loaded (${if (pal.night) "night" else "day"})")
+            mapSig = BaseMaps.signature(this, pal.night)
+            mv.mapboxMap.loadStyle(BaseMaps.styleUri(this, pal.night)) { st ->
+                NovaLog.info("MAP", "Style loaded (${if (pal.night) "night" else "day"}, ${BaseMaps.title(this)})")
                 styleReady = true
+                BaseMaps.apply(this, st, pal.night)
+                BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
                 if (routes.isNotEmpty()) drawRoutes()
                 try { PoiMap.start(this, mv); PoiMap.onGo = { p -> poiGo(p) } } catch (e: Throwable) { NovaLog.warn("POI", "Not started: ${e.message}") }
             }
@@ -372,12 +394,41 @@ class MainActivity : NovaActivity() {
         } catch (_: Throwable) {}
     }
 
-    /** Layers: a switch for every kind of map item; changes show at once. */
+    /** Layers: base map, TomTom traffic layers and the map items. */
     private fun layersPanel() {
+        val flow = Prefs.ttFlow(this); val inc = Prefs.ttIncidents(this)
+        val items = T.arr(arrayOf(
+            "🗺  " + T.t("Base map") + ": " + T.t(BaseMaps.title(this)),
+            (if (flow) "✓ " else "○ ") + "🚦  " + T.t("TomTom traffic flow"),
+            (if (inc) "✓ " else "○ ") + "⚠️  " + T.t("TomTom traffic incidents"),
+            "📍  " + T.t("Map items")
+        ))
+        TBuilder(this).setTitle("Layers")
+            .setItems(items) { _, i ->
+                when (i) {
+                    0 -> {
+                        val names = T.arr(BaseMaps.bases.map { it.title }.toTypedArray())
+                        val cur = BaseMaps.bases.indexOfFirst { it.id == Prefs.baseMap(this) }.coerceAtLeast(0)
+                        TBuilder(this).setTitle("Base map").setSingleChoiceItems(names, cur) { d, k ->
+                            Prefs.setBaseMap(this, BaseMaps.bases[k].id); d.dismiss(); reloadMapIfChanged()
+                        }.setNegativeButton("Close", null).show()
+                    }
+                    1 -> { Prefs.setTtFlow(this, !flow); reloadMapIfChanged() }
+                    2 -> { Prefs.setTtIncidents(this, !inc); reloadMapIfChanged() }
+                    else -> poiPanel()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .setPositiveButton("More in Settings") { _, _ -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "mapbase")) }
+            .show()
+    }
+
+    /** Map items: a switch for every kind; changes show at once. */
+    private fun poiPanel() {
         val cats = PoiMap.cats
         val names = T.arr(cats.map { it.emoji + "  " + it.title }.toTypedArray())
         val checked = BooleanArray(cats.size) { PoiMap.on(this, cats[it].key) }
-        TBuilder(this).setTitle("Layers")
+        TBuilder(this).setTitle("Map items")
             .setMultiChoiceItems(names, checked) { _, i, on ->
                 Prefs.setPoiOn(this, cats[i].key, on)
                 PoiMap.changed()

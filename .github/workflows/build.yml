@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (junction picture, map items, key tests)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: junction picture under the turn banner about 15 seconds before a manoeuvre (grey roads, your road in colour, pointing the same way as the big arrow) and a hint to skip the first side road on the same side; satellite badge moved below the banner; map items query fixed (the servers answered but the query asked for the wrong output order); TomTom Get key opens MyTomTom keys with corrected steps; each key shows a green tick, red cross or grey circle after Test key; TomTom test also checks Routing and traffic tiles; Mapbox, TomTom and Google keys are now stored encrypted (old keys move automatically). Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (base maps and traffic layers)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: choose the base map (Mapbox Streets, Satellite, Satellite with streets, Dark, TomTom, OpenStreetMap) and switch on TomTom traffic flow and incidents layers, from the Layers button on the map or Settings 20; traffic layers also show on the driving screen. If a base map fails Nova goes back to Mapbox and says so. Includes build 35 junction picture and key tests. Android phone."
