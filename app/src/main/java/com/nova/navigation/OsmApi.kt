@@ -26,10 +26,10 @@ object OsmApi {
         return out to null
     }
 
-    fun routes(from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
-        val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
+    fun routes(from: Point, to: Point, lang: String, avoid: Avoid? = null, via: List<Point> = emptyList()): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val coords = (listOf(from) + via + listOf(to)).joinToString(";") { "${it.longitude()},${it.latitude()}" }
         val url = "https://router.project-osrm.org/route/v1/driving/$coords" +
-            "?alternatives=true&geometries=geojson&overview=full&steps=true"
+            "?alternatives=${via.isEmpty()}&geometries=geojson&overview=full&steps=true"
         val ex = ArrayList<String>()
         if (avoid != null) {
             if (avoid.toll) ex.add("toll")

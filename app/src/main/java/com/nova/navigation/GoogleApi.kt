@@ -33,12 +33,13 @@ object GoogleApi {
     private fun ll(p: Point) = JSONObject().put("location", JSONObject().put("latLng",
         JSONObject().put("latitude", p.latitude()).put("longitude", p.longitude())))
 
-    fun routes(key: String, from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(key: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, via: List<Point> = emptyList()): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val body = JSONObject()
             .put("origin", ll(from)).put("destination", ll(to))
             .put("travelMode", "DRIVE").put("routingPreference", "TRAFFIC_AWARE")
-            .put("computeAlternativeRoutes", true).put("languageCode", lang).put("units", "METRIC")
+            .put("computeAlternativeRoutes", via.isEmpty()).put("languageCode", lang).put("units", "METRIC")
             .put("extraComputations", JSONArray().put("TRAFFIC_ON_POLYLINE"))
+        if (via.isNotEmpty()) body.put("intermediates", JSONArray().apply { via.forEach { put(ll(it)) } })
         if (avoid != null && (avoid.toll || avoid.ferry || avoid.motorway)) {
             body.put("routeModifiers", JSONObject().put("avoidTolls", avoid.toll).put("avoidHighways", avoid.motorway).put("avoidFerries", avoid.ferry))
         }
@@ -74,7 +75,9 @@ object GoogleApi {
         val steps = ArrayList<Routing.Step>()
         val texts = ArrayList<String>()
         var prevBearing = 0
-        val gs = o.optJSONArray("legs")?.optJSONObject(0)?.optJSONArray("steps")
+        val gs = JSONArray().also { all ->
+            o.optJSONArray("legs")?.let { ls -> for (li in 0 until ls.length()) ls.getJSONObject(li).optJSONArray("steps")?.let { st -> for (k in 0 until st.length()) all.put(st.get(k)) } }
+        }
         if (gs != null) for (i in 0 until gs.length()) {
             val s = gs.getJSONObject(i)
             val ni = s.optJSONObject("navigationInstruction")

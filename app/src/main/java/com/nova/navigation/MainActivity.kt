@@ -66,6 +66,8 @@ class MainActivity : NovaActivity() {
     internal var routes: List<Routing.RouteInfo> = emptyList()
     internal var selected = 0
     internal var destination: Routing.Place? = null
+    /** Stops between the start and the destination (Add a stop, voice trip planner). */
+    internal var vias: List<Routing.Place> = emptyList()
     internal var fromPlace: Routing.Place? = null
     internal var simMode = false
     internal var departAt: String? = null
@@ -109,8 +111,57 @@ class MainActivity : NovaActivity() {
             expand()
             searchBox.setText(t)
             searchBox.setSelection(searchBox.text.length)
-            voiceTop3(t)
+            if (TripPlanner.looksLikePlan(t)) planTrip(t) else voiceTop3(t)
         }
+    }
+
+    /** A spoken trip with stops or a petrol station: show the plan and up to 3 ranked petrol proposals. Nothing starts by itself. */
+    private fun planTrip(t: String) {
+        val here = lastPoint ?: lastKnown()
+        if (here == null) { T.toast(this, "Waiting for your GPS position… try again in a moment.", Toast.LENGTH_LONG).show(); return }
+        T.toast(this, "Planning your trip…", Toast.LENGTH_LONG).show()
+        thread {
+            val tokens = TripPlanner.parse(this, t)
+            if (tokens == null) { runOnUiThread { voiceTop3(t) }; return@thread }
+            val (plan, err) = try { TripPlanner.build(this, tokens, here) } catch (e: Throwable) { NovaLog.error("PLAN", "Planner failed", e); null to "Planning failed: ${e.message ?: e.javaClass.simpleName}" }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                if (plan == null) { T.toast(this, err ?: "No plan.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                val title = T.t("Your plan") + ": " + plan.summary
+                val msg = T.t("Heard") + ": \"" + t + "\". " + T.t("Speech can be misheard: check the plan before you go.")
+                if (plan.options.isEmpty()) {
+                    TBuilder(this).setTitle(title).setMessage(msg)
+                        .setPositiveButton("Show the route") { _, _ -> applyPlan(plan, null) }
+                        .setNegativeButton("Cancel", null).show()
+                } else {
+                    val items = plan.options.map { TripPlanner.optionText(it) }
+                    val ad = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items) {
+                        override fun getView(i: Int, v: View?, parent: android.view.ViewGroup): View {
+                            val tv = super.getView(i, v, parent) as TextView
+                            tv.textSize = 19f; tv.setPadding(dp(20), dp(16), dp(20), dp(16)); tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+                            return tv
+                        }
+                    }
+                    TBuilder(this).setTitle(title).setMessage(msg)
+                        .setAdapter(ad) { _, i -> applyPlan(plan, plan.options[i]) }
+                        .setNegativeButton("Cancel", null).show()
+                }
+            }
+        }
+    }
+
+    private fun applyPlan(plan: TripPlanner.Plan, o: TripPlanner.Option?) {
+        resultsBox.removeAllViews()
+        collapse()
+        simMode = false; fromPlace = null; departAt = null
+        if (o == null) { vias = plan.before; destination = plan.finalPlace }
+        else {
+            val s = Routing.Place(o.station.name.ifBlank { "Petrol station" }, "", Point.fromLngLat(o.station.lon, o.station.lat))
+            if (plan.after.isEmpty()) { vias = plan.before; destination = s }
+            else { vias = plan.before + s + plan.after.dropLast(1); destination = plan.after.last() }
+        }
+        searchBox.setText(destination?.name ?: "")
+        fetchRoutes(false)
     }
 
     /** After a spoken search: the three best places as big buttons to tap. */
@@ -912,6 +963,7 @@ class MainActivity : NovaActivity() {
         fromPlace = null
         departAt = null
         destination = p
+        vias = emptyList()
         fetchRoutes(false)
     }
 
@@ -925,6 +977,7 @@ class MainActivity : NovaActivity() {
     private fun enterSimulation() {
         routes = emptyList()
         destination = null
+        vias = emptyList()
         fromPlace = null
         departAt = null
         overviewMessage = null
@@ -957,7 +1010,7 @@ class MainActivity : NovaActivity() {
         val lang = Prefs.voiceLang(this)
         val dep = departAt
         thread {
-            val (list, fail) = Providers.smartRoutes(this, from, to.point, lang, dep)
+            val (list, fail) = Providers.smartRoutes(this, from, to.point, lang, dep, vias.map { it.point })
             runOnUiThread {
                 Providers.takeNote()?.let { T.toast(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || destination !== to) return@runOnUiThread
@@ -996,6 +1049,7 @@ class MainActivity : NovaActivity() {
         if (oldFrom == null) { T.toast(this, "Waiting for your GPS position…", Toast.LENGTH_SHORT).show(); return }
         fromPlace = oldTo
         destination = oldFrom
+        vias = vias.reversed()
         afterEndsChanged()
     }
 
@@ -1117,8 +1171,10 @@ class MainActivity : NovaActivity() {
                 val fp = fromPlace ?: lastPoint?.let { Routing.Place("My location", "", it) }
                 if (fp != null) SimHistory.add(this, fp, d)
             }
+            Providers.activeVia = if (simMode) emptyList() else vias.map { it.point }
             nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.voiceLang(this), Prefs.mapboxToken(this), simMode) {
                 nav = null
+                Providers.activeVia = emptyList(); vias = emptyList()
                 chrome.forEach { it.visibility = View.VISIBLE }
                 overview.hide()
                 routes = emptyList()
@@ -1176,6 +1232,7 @@ class MainActivity : NovaActivity() {
     internal fun clearRoute() {
         routes = emptyList()
         destination = null
+        vias = emptyList()
         fromPlace = null
         simMode = false
         departAt = null

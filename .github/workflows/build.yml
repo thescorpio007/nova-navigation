@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (AI navigation support, one lane row)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: one row for the lanes (your lanes blue, others grey) or, when the road has no lane data, the junction roads, shown from 1 km in town and 2 km on fast roads, with the skip-the-side-road hint at its right end; Ask AI has four ready questions (Route second opinion, What is ahead?, Health check, Drive debrief); a short card on the driving screen when another provider is 10 min or more faster or a map key is failing, with Ask AI after a confirmation (Settings 14.4). Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (add a stop, voice trip planner)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Add a stop in the route overview (up to 3 stops, Mapbox, TomTom, Google and OpenStreetMap routing, kept when Nova reroutes); voice trip planner: say a trip such as home, then a petrol station, then the office; Nova shows the plan and the 3 petrol stations with the shortest extra time (minutes and km, measured with real routes, from OpenStreetMap data), you choose one and press Go now. No live fuel prices or opening hours. Android phone."

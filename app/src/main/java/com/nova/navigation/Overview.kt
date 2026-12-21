@@ -443,6 +443,7 @@ class Overview(private val m: MainActivity) {
                 setOnClickListener {
                     m.fromPlace = e.from()
                     m.destination = e.to()
+                    m.vias = emptyList()
                     m.afterEndsChanged()
                 }
                 setOnLongClickListener {
@@ -512,6 +513,25 @@ class Overview(private val m: MainActivity) {
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(content)
         bottom.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+
+        // stops on the way (Add a stop); removing one asks first
+        if (!m.simMode) {
+            m.vias.forEachIndexed { i, v ->
+                content.addView(NTextView(m).apply {
+                    text = "📍 " + v.name + "   ✕"; textSize = 15f; setTextColor(pal.text)
+                    background = Ui.round(pal.chip, dp(14).toFloat()); setPadding(dp(14), dp(8), dp(14), dp(8))
+                    setOnClickListener {
+                        TBuilder(m).setTitle("Remove this stop?").setMessage(v.name)
+                            .setPositiveButton("Remove") { _, _ -> m.vias = m.vias.filterIndexed { k, _ -> k != i }; m.afterEndsChanged() }
+                            .setNegativeButton("Cancel", null).show()
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, 0, dp(6)) })
+            }
+            if (m.vias.size < 3) content.addView(NTextView(m).apply {
+                text = "＋ Add a stop"; textSize = 15f; setTextColor(pal.accent); setPadding(dp(4), dp(6), dp(4), dp(8))
+                setOnClickListener { pickPlace("Add a stop", false) { p -> if (p != null) { m.vias = m.vias + p; m.afterEndsChanged() } } }
+            })
+        }
 
         // vehicle switch
         val seg = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; background = Ui.round(pal.chip, dp(16).toFloat()) }
@@ -700,7 +720,7 @@ class Overview(private val m: MainActivity) {
 
     private fun pickFrom() = pickPlace("Start point", true) { p -> m.fromPlace = p; m.afterEndsChanged() }
 
-    private fun pickTo() = pickPlace("End point", false) { p -> m.destination = p; m.afterEndsChanged() }
+    private fun pickTo() = pickPlace("End point", false) { p -> m.destination = p; m.vias = emptyList(); m.afterEndsChanged() }
 
     private fun pickPlace(title: String, allowMyLocation: Boolean, cb: (Routing.Place?) -> Unit) {
         closePicker()

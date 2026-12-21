@@ -165,8 +165,8 @@ object Routing {
         return out to null
     }
 
-    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, departAt: String? = null, profile: String = "driving-traffic"): Pair<List<RouteInfo>?, Failure?> {
-        val coords = "${from.longitude()},${from.latitude()};${to.longitude()},${to.latitude()}"
+    fun routes(token: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, departAt: String? = null, profile: String = "driving-traffic", via: List<Point> = emptyList()): Pair<List<RouteInfo>?, Failure?> {
+        val coords = (listOf(from) + via + listOf(to)).joinToString(";") { "${it.longitude()},${it.latitude()}" }
         val ex = ArrayList<String>()
         if (avoid != null) {
             if (avoid.toll) ex.add("toll")
@@ -177,7 +177,7 @@ object Routing {
         val url = "https://api.mapbox.com/directions/v5/mapbox/$profile/$coords?" +
             (if (ex.isEmpty()) "" else "exclude=${ex.joinToString(",")}&") +
             (if (departAt.isNullOrEmpty() || profile != "driving-traffic") "" else "depart_at=$departAt&") +
-            "alternatives=true&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
+            "alternatives=${via.isEmpty()}&geometries=geojson&overview=full&steps=true&banner_instructions=true" +
             "&voice_instructions=true&voice_units=metric&roundabout_exits=true&annotations=maxspeed,congestion&language=$lang&access_token=$token"
         val r = Net.getJson("ROUTE", url)
         if (r.json == null) {

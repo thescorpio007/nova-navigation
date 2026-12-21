@@ -402,6 +402,7 @@ class NavSession(
         if (arrivedAt != 0L && SystemClock.elapsedRealtime() - arrivedAt > 5000) end(true)
         val now = SystemClock.elapsedRealtime()
         if (offerHideAt != 0L && now > offerHideAt) hideOffer()
+        if (Providers.activeVia.isNotEmpty()) { val me = engine.currentFix().snapped; Providers.activeVia = Providers.activeVia.filter { Providers.kmBetween(me, it) > 0.08 } }
         if (aiHideAt != 0L && now > aiHideAt) { aiBox.visibility = View.GONE; aiHideAt = 0L }
         if (!sim && Prefs.aiCard(act) && arrivedAt == 0L && !rerouting && !aiBusy) {
             if (!healthChecked && now - startedAt > 20000) { healthChecked = true; checkHealthCard() }
@@ -1173,6 +1174,7 @@ class NavSession(
 
     /** A place found while driving replaces the destination and the route is calculated again. */
     private fun changeDestination(p: Routing.Place) {
+        Providers.activeVia = emptyList()
         val from = if (!sim && rawPos != null) rawPos!! else engine.currentFix().snapped
         T.toast(act, "Calculating the route…", Toast.LENGTH_SHORT).show()
         thread {

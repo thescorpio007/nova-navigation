@@ -217,6 +217,27 @@ object PoiMap {
         }
     }
 
+    /** Petrol stations in a box (blocking, call from a thread). Null when no server answered. */
+    fun fuelIn(south: Double, west: Double, north: Double, east: Double): List<Item>? {
+        val ql = "[out:json][timeout:30];(nwr[\"amenity\"=\"fuel\"]($south,$west,$north,$east););out tags center 300;"
+        for (n in MIRRORS.indices) {
+            val k = (mirror + n) % MIRRORS.size
+            val r = Net.getJsonOnce("POI", MIRRORS[k] + Net.enc(ql))
+            val els = r.json?.optJSONArray("elements") ?: continue
+            mirror = k
+            val out = ArrayList<Item>()
+            for (i in 0 until els.length()) {
+                val e = els.getJSONObject(i)
+                val t = e.optJSONObject("tags") ?: continue
+                val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat") ?: continue
+                val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon") ?: continue
+                out.add(Item("fuel", lat, lon, t.optString("name", t.optString("brand", t.optString("operator", ""))), t.optString("opening_hours", "")))
+            }
+            return out
+        }
+        return null
+    }
+
     private fun fetch(m: Triple<Int, Int, List<Cat>>) {
         busy = true
         val (i, j, need) = m

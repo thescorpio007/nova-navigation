@@ -27,10 +27,10 @@ object TomTomApi {
         return out to null
     }
 
-    fun routes(key: String, from: Point, to: Point, lang: String, avoid: Avoid? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(key: String, from: Point, to: Point, lang: String, avoid: Avoid? = null, via: List<Point> = emptyList()): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val url = "https://api.tomtom.com/routing/1/calculateRoute/" +
-            "${from.latitude()},${from.longitude()}:${to.latitude()},${to.longitude()}/json" +
-            "?key=$key&traffic=true&maxAlternatives=2&routeType=fastest&travelMode=car&instructionsType=coded" +
+            (listOf(from) + via + listOf(to)).joinToString(":") { "${it.latitude()},${it.longitude()}" } + "/json" +
+            "?key=$key&traffic=true&maxAlternatives=${if (via.isEmpty()) 2 else 0}&routeType=fastest&travelMode=car&instructionsType=coded" +
             "&language=${tl(lang)}&sectionType=traffic&computeTravelTimeFor=all"
         var u = url
         if (avoid != null) {

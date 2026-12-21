@@ -12,6 +12,11 @@ import com.mapbox.geojson.Point
 class Avoid(val toll: Boolean, val ferry: Boolean, val motorway: Boolean, val unpaved: Boolean)
 
 object Providers {
+    /** Stops still ahead of the car on the trip being driven; rerouting and the checks keep passing them. */
+    @Volatile var activeVia: List<Point> = emptyList()
+
+    fun kmBetween(a: Point, b: Point): Double = km(a, b)
+
     fun avoid(c: Context) = Avoid(Prefs.avoidToll(c), Prefs.avoidFerry(c), Prefs.avoidMotorway(c), !Prefs.allowUnpaved(c))
 
     @Volatile private var note: String? = null
@@ -131,16 +136,17 @@ object Providers {
         return null to (fail ?: Routing.Failure("Search is not available now."))
     }
 
-    fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val via = via0 ?: activeVia
         var fail: Routing.Failure? = null
         val ord = order(c)
         for ((i, p) in ord.withIndex()) {
             val r = try {
                 when (p) {
-                    Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), departAt)
-                    Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c))
-                    Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c))
-                    else -> OsmApi.routes(from, to, lang, avoid(c))
+                    Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), departAt, "driving-traffic", via)
+                    Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c), via)
+                    Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c), via)
+                    else -> OsmApi.routes(from, to, lang, avoid(c), via)
                 }
             } catch (e: Throwable) {
                 NovaLog.error("ROUTE", "${name(p)} routing crashed", e)
@@ -157,14 +163,14 @@ object Providers {
     }
 
     /** Routes from one named provider only (second opinion). Null when that provider has no key or fails. */
-    fun routesBy(c: Context, p: String, from: Point, to: Point, lang: String): List<Routing.RouteInfo>? {
+    fun routesBy(c: Context, p: String, from: Point, to: Point, lang: String, via: List<Point> = activeVia): List<Routing.RouteInfo>? {
         if (p !in order(c)) return null
         return try {
             when (p) {
-                Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), null)
-                Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c))
-                Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c))
-                else -> OsmApi.routes(from, to, lang, avoid(c))
+                Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), null, "driving-traffic", via)
+                Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c), via)
+                Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c), via)
+                else -> OsmApi.routes(from, to, lang, avoid(c), via)
             }.first
         } catch (e: Throwable) { NovaLog.error("ROUTE", "${name(p)} second opinion failed", e); null }
     }
@@ -172,8 +178,9 @@ object Providers {
     fun available(c: Context): List<String> = order(c)
 
     /** Fastest plus useful variants (no toll, shortest, less highway), named and compared with the fastest. Max 4. */
-    fun smartRoutes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
-        val base = routes(c, from, to, lang, departAt)
+    fun smartRoutes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via: List<Point> = emptyList()): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val base = routes(c, from, to, lang, departAt, via)
+        if (via.isNotEmpty()) return base
         val list = base.first
         if (list.isNullOrEmpty()) return base
         val token = Prefs.mapboxToken(c)
