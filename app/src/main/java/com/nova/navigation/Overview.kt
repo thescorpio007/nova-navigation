@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.mapbox.geojson.Point
+import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.location
 import java.text.SimpleDateFormat
@@ -58,6 +59,8 @@ class Overview(private val m: MainActivity) {
     private var lastCarFit: Point? = null
     private var lastRecalc = 0L
     private var moveHooked = false
+    /** The bottom card shows only the chosen route; "More routes" opens the full list. */
+    private var moreRoutes = false
     private val moveListener = object : com.mapbox.maps.plugin.gestures.OnMoveListener {
         override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) { userMoved = true }
         override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector) = false
@@ -165,84 +168,101 @@ class Overview(private val m: MainActivity) {
         val topRow = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         topRow.addView(NTextView(m).apply {
             text = "‹"
-            textSize = 38f
+            textSize = 30f
             gravity = Gravity.CENTER
             setTextColor(pal.text)
             background = Ui.round(pal.card, dp(24).toFloat())
             elevation = dp(4).toFloat()
             setOnClickListener { m.clearRoute() }
-        }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(8) })
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) })
         val card = LinearLayout(m).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.round(pal.card, dp(22).toFloat())
             elevation = dp(4).toFloat()
-            setPadding(dp(14), dp(4), dp(8), dp(4))
+            setPadding(dp(10), dp(2), dp(4), dp(2))
         }
-        val col = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun row(icon: String, onClick: () -> Unit): TextView {
             val tv = NTextView(m).apply {
-                textSize = 17f
+                textSize = 14f
                 setTextColor(pal.text)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(12), 0, dp(12))
+                setPadding(0, dp(9), 0, dp(9))
                 setOnClickListener { onClick() }
             }
             val r = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            r.addView(NTextView(m).apply { text = icon; textSize = 18f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(34), -2))
+            r.addView(NTextView(m).apply { text = icon; textSize = 14f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(22), -2))
             r.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
-            col.addView(r)
+            col.addView(r, LinearLayout.LayoutParams(0, -2, 1f))
             return tv
         }
         fromText = row("◎") { pickFrom() }
-        col.addView(View(m).apply { setBackgroundColor(pal.line) }, LinearLayout.LayoutParams(-1, 2))
+        col.addView(NTextView(m).apply { text = "→"; textSize = 16f; setTextColor(pal.sub); setPadding(dp(4), 0, dp(6), 0) })
         toText = row("📍") { pickTo() }
         card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(NTextView(m).apply {
             text = "⇅"
-            textSize = 26f
+            textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(pal.text)
             setOnClickListener { m.swapEnds() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }, LinearLayout.LayoutParams(dp(38), dp(38)))
         topRow.addView(card, LinearLayout.LayoutParams(0, -2, 1f))
         topRowView = topRow
-        container.addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(10), dp(40), dp(10), 0) })
+        container.addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(10), dp(34), dp(10), 0) })
 
         // Avoid chip + simulation tag
         val chips = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         chips.addView(NTextView(m).apply {
             text = "Avoid  ▾"
-            textSize = 17f
+            textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.accent)
             background = Ui.round(pal.card, dp(24).toFloat())
             elevation = dp(4).toFloat()
-            setPadding(dp(20), dp(12), dp(20), dp(12))
+            setPadding(dp(14), dp(7), dp(14), dp(7))
             setOnClickListener { avoidDialog() }
         })
         simTag = NTextView(m).apply {
             text = "🎬 SIMULATION"
-            textSize = 14f
+            textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK)
             background = Ui.round(Color.parseColor("#FFB300"), dp(18).toFloat())
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
         }
         chips.addView(simTag, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         chipsView = chips
-        container.addView(chips, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(150), 0, 0) })
+        container.addView(chips, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(56), dp(84), 0, 0) })
 
         // bottom card
         bottom = LinearLayout(m).apply {
             orientation = LinearLayout.VERTICAL
             background = Ui.topRound(pal.card, dp(24).toFloat())
-            setPadding(dp(16), dp(8), dp(16), dp(16))
+            setPadding(dp(16), dp(6), dp(16), dp(10))
             elevation = dp(8).toFloat()
         }
         container.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+
+        // zoom buttons: only the scale changes; the automatic fit stops until the routes change
+        val zoomCol = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+        fun zbtn(t: String, d: Double) = NTextView(m).apply {
+            text = t; textSize = 24f; gravity = Gravity.CENTER; setTextColor(pal.text)
+            background = Ui.round(pal.card, dp(22).toFloat()); elevation = dp(4).toFloat()
+            setOnClickListener {
+                val mb = m.mapView?.mapboxMap ?: return@setOnClickListener
+                userMoved = true
+                mb.setCamera(CameraOptions.Builder().zoom((mb.cameraState.zoom + d).coerceIn(2.0, 20.0)).build())
+            }
+        }
+        zoomCol.addView(zbtn("+", 1.0), LinearLayout.LayoutParams(dp(44), dp(44)))
+        zoomCol.addView(zbtn("−", -1.0), LinearLayout.LayoutParams(dp(44), dp(44)).apply { topMargin = dp(10) })
+        container.addView(zoomCol, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, (m.resources.displayMetrics.heightPixels * 0.30).toInt(), dp(10), 0)
+        })
         bottom.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
             val h = b - t
             if (visible && h != lastSheetH && h != ob - ot) {
@@ -477,7 +497,7 @@ class Overview(private val m: MainActivity) {
     private fun renderBottom() {
         bottom.removeAllViews()
         bottom.addView(View(m).apply { background = Ui.round(pal.line, dp(3).toFloat()) },
-            LinearLayout.LayoutParams(dp(48), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(4), 0, dp(12)) })
+            LinearLayout.LayoutParams(dp(48), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(2), 0, dp(8)) })
 
         val msg = m.overviewMessage
         val rs = m.routes
@@ -527,137 +547,111 @@ class Overview(private val m: MainActivity) {
                     }
                 }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, 0, dp(6)) })
             }
-            if (m.vias.size < 3) content.addView(NTextView(m).apply {
-                text = "＋ Add a stop"; textSize = 15f; setTextColor(pal.accent); setPadding(dp(4), dp(6), dp(4), dp(8))
-                setOnClickListener { pickPlace("Add a stop", false) { p -> if (p != null) { m.vias = m.vias + p; m.afterEndsChanged() } } }
-            })
         }
 
-        // vehicle switch
-        val seg = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; background = Ui.round(pal.chip, dp(16).toFloat()) }
-        val moto = Prefs.vehicle(m) == "motorcycle"
-        fun segment(icon: String, on: Boolean, v: String) = NTextView(m).apply {
-            text = icon
-            textSize = 24f
-            gravity = Gravity.CENTER
-            background = if (on) Ui.round(pal.bg, dp(16).toFloat(), pal.accent, dp(2)) else null
-            setOnClickListener { Prefs.setVehicle(m, v); refresh() }
-        }
-        val compact = rs.size > 1
-        seg.addView(segment("🚗", !moto, "private"), LinearLayout.LayoutParams(0, dp(if (compact) 38 else 52), 1f))
-        seg.addView(segment("🏍", moto, "motorcycle"), LinearLayout.LayoutParams(0, dp(if (compact) 38 else 52), 1f))
-        content.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(if (compact) 6 else 14)) })
-
-        // time, toll, distance
+        // time, toll, distance and the small car / motorcycle switch on one line
         val head = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(NTextView(m).apply {
             text = shortDur(sel.durationS)
-            textSize = if (compact) 28f else 36f
+            textSize = 26f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.text)
         })
         if (sel.hasToll) head.addView(NTextView(m).apply {
             text = "Toll"
-            textSize = 16f
+            textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.text)
-            background = Ui.round(pal.line, dp(10).toFloat())
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
+            background = Ui.round(pal.line, dp(8).toFloat())
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         head.addView(View(m), LinearLayout.LayoutParams(0, 1, 1f))
         head.addView(NTextView(m).apply {
-            text = Units.distance(sel.distanceM).replace(" km", " km")
-            textSize = 17f
+            text = Units.distance(sel.distanceM)
+            textSize = 15f
             setTextColor(pal.sub)
-        })
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        val moto = Prefs.vehicle(m) == "motorcycle"
+        fun vbtn(icon: String, on: Boolean, v: String) = NTextView(m).apply {
+            text = icon; textSize = 18f; gravity = Gravity.CENTER
+            alpha = if (on) 1f else 0.5f
+            background = if (on) Ui.round(pal.bg, dp(10).toFloat(), pal.accent, dp(2)) else null
+            setOnClickListener { Prefs.setVehicle(m, v); refresh() }
+        }
+        head.addView(vbtn("🚗", !moto, "private"), LinearLayout.LayoutParams(dp(36), dp(32)))
+        head.addView(vbtn("🏍", moto, "motorcycle"), LinearLayout.LayoutParams(dp(36), dp(32)))
         content.addView(head)
 
-        val via = sel.via
-        if (via.isNotEmpty() && !compact) content.addView(NTextView(m).apply {
-            text = "Via $via"
-            textSize = 19f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(pal.text)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, dp(10), 0, 0)
-        })
-        val parts = ArrayList<String>()
-        if (sel.tag == "Fastest" || sel.tag.isEmpty()) parts.add(if (sel.hasToll) "Fastest route, with toll" else "Fastest route")
-        else parts.add("${sel.tag}: ${sel.delta} compared with the fastest")
-        val typ = sel.typicalS
-        parts.add(if (typ != null && sel.durationS > typ * 1.1) "Heavier traffic than usual" else "Typical traffic")
-        if (!compact) content.addView(NTextView(m).apply {
-            text = parts.joinToString(", ")
-            textSize = 16f
-            setTextColor(pal.sub)
-            setPadding(0, dp(4), 0, 0)
-        })
         m.departAt?.let { d ->
             content.addView(NTextView(m).apply {
                 text = "Estimated for leaving at ${d.substringAfter('T')}"
-                textSize = 15f
+                textSize = 13f
                 setTextColor(pal.accent)
-                setPadding(0, dp(4), 0, 0)
+                setPadding(0, dp(2), 0, 0)
             })
         }
 
-
-        // the short list of all routes; tapping a row chooses that route
-        if (rs.size > 1) {
-            content.addView(View(m).apply { setBackgroundColor(pal.line) }, LinearLayout.LayoutParams(-1, 2).apply { setMargins(0, dp(8), 0, dp(4)) })
-            rs.forEachIndexed { i, r ->
-                val on = i == m.selected
-                val row = LinearLayout(m).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    background = if (on) Ui.round(pal.chip, dp(12).toFloat(), pal.accent, dp(2)) else null
-                    setOnClickListener { m.selectRoute(i) }
-                }
-                val left = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
-                left.addView(NTextView(m).apply {
-                    text = if (r.tag.isNotEmpty()) r.tag else "Route ${i + 1}"
-                    textSize = 16f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(pal.text)
-                })
-                val info = ArrayList<String>()
-                info.add(Units.distance(r.distanceM))
-                if (r.delta.isNotEmpty()) info.add(r.delta)
-                if (r.hasToll) info.add("Toll")
-                left.addView(NTextView(m).apply {
-                    text = info.joinToString(" · ")
-                    textSize = 13f
-                    setTextColor(pal.sub)
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                if (r.via.isNotEmpty()) left.addView(NTextView(m).apply {
-                    text = "Via ${r.via}"
-                    textSize = 13f
-                    setTextColor(pal.sub)
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(NTextView(m).apply {
-                    text = shortDur(r.durationS)
-                    textSize = 18f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(pal.text)
-                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
-                content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        // route rows: only the chosen one until "More routes" is opened; tapping a row chooses that route
+        val shown = if (moreRoutes) rs.indices.toList() else listOf(m.selected.coerceIn(0, rs.size - 1))
+        shown.forEach { i ->
+            val r = rs[i]
+            val on = i == m.selected
+            val row = LinearLayout(m).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = if (on) Ui.round(pal.chip, dp(12).toFloat(), pal.accent, dp(2)) else null
+                setOnClickListener { m.selectRoute(i) }
             }
+            val left = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+            left.addView(NTextView(m).apply {
+                text = if (r.tag.isNotEmpty()) r.tag else "Route ${i + 1}"
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(pal.text)
+            })
+            val info = ArrayList<String>()
+            info.add(Units.distance(r.distanceM))
+            if (r.delta.isNotEmpty()) info.add(r.delta)
+            if (r.hasToll) info.add("Toll")
+            if (r.via.isNotEmpty()) info.add("Via ${r.via}")
+            left.addView(NTextView(m).apply {
+                text = info.joinToString(" · ")
+                textSize = 12f
+                setTextColor(pal.sub)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(NTextView(m).apply {
+                text = shortDur(r.durationS)
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(pal.text)
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         }
 
-        // share the destination (only here, before a trip starts)
-        m.destination?.let { d ->
+        // Add a stop and More routes share one line
+        val links = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (!m.simMode && m.vias.size < 3) links.addView(NTextView(m).apply {
+            text = "＋ Add a stop"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(4), dp(8), dp(8), dp(8))
+            setOnClickListener { pickPlace("Add a stop", false) { p -> if (p != null) { m.vias = m.vias + p; m.afterEndsChanged() } } }
+        })
+        links.addView(View(m), LinearLayout.LayoutParams(0, 1, 1f))
+        if (rs.size > 1) links.addView(NTextView(m).apply {
+            text = if (moreRoutes) "▼ Fewer routes" else "▲ More routes"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(8), dp(8), dp(4), dp(8))
+            setOnClickListener { moreRoutes = !moreRoutes; refresh() }
+        })
+        content.addView(links)
+
+        // share the destination (only in the open list)
+        if (moreRoutes) m.destination?.let { d ->
             content.addView(NTextView(m).apply {
                 text = "↗ Share the destination"
-                textSize = 16f
+                textSize = 15f
                 setTextColor(pal.accent)
-                setPadding(dp(10), dp(12), dp(10), dp(6))
+                setPadding(dp(10), dp(8), dp(10), dp(6))
                 setOnClickListener { Share.place(m, d) }
             })
         }
@@ -666,23 +660,23 @@ class Overview(private val m: MainActivity) {
         val btns = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL }
         if (!m.simMode) btns.addView(NTextView(m).apply {
             text = "Leave later"
-            textSize = 19f
+            textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(pal.accent)
-            background = Ui.round(pal.chip, dp(30).toFloat())
+            background = Ui.round(pal.chip, dp(24).toFloat())
             setOnClickListener { leaveLater() }
-        }, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginEnd = dp(12) })
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(10) })
         btns.addView(NTextView(m).apply {
             text = if (m.simMode) "▶  Simulate" else "Go now"
-            textSize = 19f
+            textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
-            background = Ui.round(pal.accent, dp(30).toFloat())
+            background = Ui.round(pal.accent, dp(24).toFloat())
             setOnClickListener { m.goNow() }
-        }, LinearLayout.LayoutParams(0, dp(58), 1f))
-        bottom.addView(btns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        bottom.addView(btns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
 
     // ------------------------------------------------------------------ Avoid and Leave later

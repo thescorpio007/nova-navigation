@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (add a stop, voice trip planner)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Add a stop in the route overview (up to 3 stops, Mapbox, TomTom, Google and OpenStreetMap routing, kept when Nova reroutes); voice trip planner: say a trip such as home, then a petrol station, then the office; Nova shows the plan and the 3 petrol stations with the shortest extra time (minutes and km, measured with real routes, from OpenStreetMap data), you choose one and press Go now. No live fuel prices or opening hours. Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (bigger map in the route overview)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: route overview with a bigger map: slim top card (start and end on one line, Avoid chip under it), compact bottom card (time, Toll, km, small car and motorcycle switch, the chosen route, Add a stop, More routes for the full list, Leave later and Go now), and round plus and minus zoom buttons on the right (they change only the scale; the automatic fit stops after you use them). Android phone."
