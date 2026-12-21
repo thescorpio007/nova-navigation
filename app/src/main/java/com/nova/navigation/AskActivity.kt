@@ -143,7 +143,7 @@ class AskActivity : NovaActivity() {
         val prov = Prefs.aiProvider(this)
         thread {
             var q = shown
-            var out: Ai.Outcome
+            val out: Ai.Outcome
             if (task != null) {
                 val pr = AiSupport.prepare(this, task)
                 if (pr.question == null) out = Ai.Outcome(pr.problem, null)
