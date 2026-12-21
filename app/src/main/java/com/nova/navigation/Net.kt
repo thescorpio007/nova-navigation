@@ -15,6 +15,16 @@ object Net {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    private val slow = http.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
+
+    /** One try only, longer wait; for servers where the caller has other servers to fall back on. */
+    fun getJsonOnce(tag: String, url: String): Result = try {
+        slow.newCall(Request.Builder().url(url).header("User-Agent", "NovaNavigation/1.0 (Android)").build()).execute().use { r ->
+            val body = r.body?.string() ?: ""
+            Result(r.code, try { JSONObject(body) } catch (_: Exception) { null }, null, 0L, body.take(500))
+        }
+    } catch (e: Throwable) { Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: "")) }
+
     class Result(val code: Int, val json: JSONObject?, val error: String?, val retryAfterS: Long = 0L, val body: String = "")
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")

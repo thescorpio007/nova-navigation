@@ -1,0 +1,6 @@
+Keep GPS running after leaving Nova	إبقاء GPS يعمل بعد مغادرة Nova	Garder le GPS actif après avoir quitté Nova
+Never stop while Nova is running	لا يتوقف أبداً ما دام Nova يعمل	Ne jamais arrêter tant que Nova tourne
+1 minute	دقيقة واحدة	1 minute
+5 minutes	5 دقائق	5 minutes
+30 minutes	30 دقيقة	30 minutes
+8.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.	التنقل بين شاشات Nova لا يوقف GPS أبداً. بعد مغادرة Nova (إلى إعدادات أندرويد أو تطبيق آخر) يبقى يعمل طوال هذه المدة ثم يتوقف لتوفير البطارية. أثناء الملاحة لا يتوقف أبداً. مدة أطول تعني إعادة تشغيل بطيئة أقل واستهلاك بطارية أكثر.	8.4  Passer d'un écran Nova à l'autre n'arrête jamais le GPS. Après avoir quitté Nova (pour les réglages Android ou une autre appli), il reste actif pendant ce délai puis s'arrête pour économiser la batterie. Pendant la navigation, il ne s'arrête jamais. Un délai plus long signifie moins de redémarrages lents et plus de batterie utilisée.

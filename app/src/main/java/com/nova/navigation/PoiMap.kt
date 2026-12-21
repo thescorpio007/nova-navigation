@@ -56,7 +56,7 @@ object PoiMap {
 
     private const val SRC = "nova-poi-src"
     private const val LAYER = "nova-poi"
-    private const val CELL = 0.05
+    private const val CELL = 0.025
     private const val TTL = 24L * 3600 * 1000
 
     class Item(val cat: String, val lat: Double, val lon: Double, val name: String, val hours: String, val mine: Boolean = false)
@@ -66,6 +66,12 @@ object PoiMap {
     private val cells = HashMap<String, Cell>()
     private var loaded = false
     private var busy = false
+    private var mirror = 0
+    private val MIRRORS = listOf(
+        "https://overpass-api.de/api/interpreter?data=",
+        "https://overpass.private.coffee/api/interpreter?data=",
+        "https://overpass.kumi.systems/api/interpreter?data="
+    )
     private var mv: MapView? = null
     private var ctx: Context? = null
     private var clickHooked: MapView? = null
@@ -160,7 +166,7 @@ object PoiMap {
         val i0 = floor(lat0 / CELL).toInt(); val i1 = floor(lat1 / CELL).toInt()
         val j0 = floor(lon0 / CELL).toInt(); val j1 = floor(lon1 / CELL).toInt()
         val key = "${enabled.joinToString("") { it.key.take(2) }}|$i0|$i1|$j0|$j1|${z.toInt()}|${cells.size}|${userCams(c).size}"
-        if ((i1 - i0 + 1) * (j1 - j0 + 1) > 12) return
+        if ((i1 - i0 + 1) * (j1 - j0 + 1) > 20) return
         val now = System.currentTimeMillis()
         val missing = ArrayList<Triple<Int, Int, List<Cat>>>()
         for (i in i0..i1) for (j in j0..j1) {
@@ -216,11 +222,20 @@ object PoiMap {
         val (i, j, need) = m
         val s = i * CELL; val w = j * CELL
         val bbox = "$s,$w,${s + CELL},${w + CELL}"
-        val sb = StringBuilder("[out:json][timeout:25];(")
+        val sb = StringBuilder("[out:json][timeout:30];(")
         for (c in need) for (q in c.q) sb.append("nwr").append(q).append("($bbox);")
         sb.append(");out center tags 1200;")
         thread {
-            val r = Net.getJson("POI", "https://overpass-api.de/api/interpreter?data=" + Net.enc(sb.toString()))
+            // the public servers are often busy: try each one in turn and remember the one that worked
+            var r: Net.Result = Net.Result(-1, null, "no server tried")
+            val t0 = System.currentTimeMillis()
+            for (n in MIRRORS.indices) {
+                val k = (mirror + n) % MIRRORS.size
+                r = Net.getJsonOnce("POI", MIRRORS[k] + Net.enc(sb.toString()))
+                if (r.json?.optJSONArray("elements") != null) { mirror = k; break }
+                NovaLog.warn("POI", "Server ${MIRRORS[k].substringAfter("//").substringBefore("/")} gave " + (if (r.code > 0) "HTTP ${r.code}" else r.error))
+            }
+            val ms = System.currentTimeMillis() - t0
             handler.post {
                 busy = false
                 val els = r.json?.optJSONArray("elements")
@@ -248,13 +263,13 @@ object PoiMap {
                 for (c in need) cell.fetched[c.key] = now
                 lastOkAt = now
                 lastKey = ""
-                NovaLog.info("POI", "Cell $i/$j: ${cell.items.size} items")
+                NovaLog.info("POI", "Cell $i/$j: ${cell.items.size} items (${els.length()} found, ${ms / 1000.0} s, server ${MIRRORS[mirror].substringAfter("//").substringBefore("/")})")
                 saveDisk()
             }
         }
     }
 
-    private fun file(): File? = ctx?.let { File(it.filesDir, "poi_cache.json") }
+    private fun file(): File? = ctx?.let { File(it.filesDir, "poi_cache2.json") }
 
     private fun saveDisk() {
         thread {

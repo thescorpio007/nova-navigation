@@ -98,6 +98,9 @@ object Prefs {
     fun setOverspeed(c: Context, v: Boolean) = sp(c).edit().putBoolean("overspeed", v).apply()
     fun tolerance(c: Context) = sp(c).getInt("tolerance", 5)
     fun setTolerance(c: Context, v: Int) = sp(c).edit().putInt("tolerance", v).apply()
+    /** Minutes the GPS keeps running after Nova is left (0 = never stop while Nova is running). */
+    fun gpsGraceMin(c: Context) = sp(c).getInt("gps_grace_min", 5)
+    fun setGpsGraceMin(c: Context, v: Int) = sp(c).edit().putInt("gps_grace_min", v).apply()
     fun motionAssist(c: Context) = sp(c).getBoolean("motion_assist", true)
     fun setMotionAssist(c: Context, v: Boolean) = sp(c).edit().putBoolean("motion_assist", v).apply()
     fun poiOn(c: Context, key: String, def: Boolean) = sp(c).getBoolean("poi_$key", def)

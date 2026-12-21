@@ -317,6 +317,8 @@ class SettingsActivity : NovaActivity() {
     } catch (_: Throwable) {}
 
     /** Settings 17: the strong permissions, each with its status and a button to the matching Android screen. */
+    private fun graceLabel(m: Int) = when (m) { 0 -> "Never stop while Nova is running"; 1 -> "1 minute"; else -> "$m minutes" }
+
     private fun buildCarLink() {
         val ctx = this
         val on = Prefs.carLinkOn(ctx)
@@ -747,8 +749,15 @@ class SettingsActivity : NovaActivity() {
                     Ui.row(ctx, p, "📍", "#4C7DF0", "8.2", "Location permission", if (fine) "✓ Allowed" else "✗ Not allowed (tap to open Android settings)") {
                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     },
-                    Ui.switchRow(ctx, p, "🧭", "#26A69A", "8.3", "Use phone motion sensors when the position is lost", Prefs.motionAssist(ctx)) { Prefs.setMotionAssist(ctx, it) }
+                    Ui.switchRow(ctx, p, "🧭", "#26A69A", "8.3", "Use phone motion sensors when the position is lost", Prefs.motionAssist(ctx)) { Prefs.setMotionAssist(ctx, it) },
+                    Ui.row(ctx, p, "⏳", "#26A69A", "8.4", "Keep GPS running after leaving Nova", graceLabel(Prefs.gpsGraceMin(ctx))) {
+                        val opts = listOf(1, 5, 30, 0)
+                        choose("Keep GPS running after leaving Nova", opts.map { graceLabel(it) }, opts.indexOf(Prefs.gpsGraceMin(ctx)).coerceAtLeast(0)) { i ->
+                            Prefs.setGpsGraceMin(ctx, opts[i]); recreate()
+                        }
+                    }
                 ))
+                addNote("8.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.")
                 addNote("8.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
             }
             "connector" -> {

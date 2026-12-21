@@ -92,6 +92,9 @@ class MainActivity : NovaActivity() {
     private var satBadge: SatBadge? = null
     private var mapCol: LinearLayout? = null
     private var hubOn = false
+    private val hubStopTask = Runnable {
+        if (hubOn && nav == null) { hubOn = false; LocationHub.stop(); NovaLog.info("GPS", "GPS stopped after the wait time away from Nova") }
+    }
     private var lastLocSave = 0L
     /** When the last position arrived from the phone; the locate button is green only while it is fresh (15 s). */
     private var lastFixAt = 0L
@@ -148,8 +151,8 @@ class MainActivity : NovaActivity() {
         Theme.apply(this)
         pal = Theme.pal(this)
         root.setBackgroundColor(pal.bg)
-        LocationHub.start(this)
-        hubOn = true
+        handler.removeCallbacks(hubStopTask)
+        if (!hubOn) { LocationHub.start(this); hubOn = true }
         try { if (Prefs.carLinkOn(this) && CarLink.status == "Off") CarLink.start(this) } catch (_: Throwable) {}
         buildScreen()
     }
@@ -205,7 +208,10 @@ class MainActivity : NovaActivity() {
         super.onStop()
         satBadge?.detach()
         PoiMap.stop()
-        if (hubOn) { hubOn = false; LocationHub.stop() }
+        // The GPS keeps running while you move between Nova screens or visit another app for a while.
+        val g = Prefs.gpsGraceMin(this)
+        handler.removeCallbacks(hubStopTask)
+        if (hubOn && g > 0) handler.postDelayed(hubStopTask, g * 60_000L)
         thread { DownloadStore.exportAll(applicationContext) }
     }
 
@@ -1086,6 +1092,8 @@ class MainActivity : NovaActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(hubStopTask)
+        if (hubOn) { hubOn = false; LocationHub.stop() }
         nav?.end(false)
     }
 
