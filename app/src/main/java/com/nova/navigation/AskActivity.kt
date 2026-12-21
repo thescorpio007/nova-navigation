@@ -29,7 +29,13 @@ class AskActivity : NovaActivity() {
 
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!t.isNullOrBlank()) { input.setText(t); send() }
+        if (!t.isNullOrBlank()) {
+            if (intent.getBooleanExtra("fromMain", false) && TripPlanner.looksLikePlan(t)) {
+                startActivity(Intent(this, MainActivity::class.java).putExtra("plan", t)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                finish()
+            } else { input.setText(t); send() }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

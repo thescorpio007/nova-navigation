@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -454,13 +455,28 @@ class MainActivity : NovaActivity() {
             col.addView(comp, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(roundBtn("＋", 26f) { zoomMap(1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
             col.addView(roundBtn("－", 26f) { zoomMap(-1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
-            col.addView(roundBtn("🗂") { layersPanel() }, LinearLayout.LayoutParams(dp(50), dp(50)))
+            col.addView(roundBtn("🗂") { layersPanel() }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
+            col.addView(roundBtn("🤖") { openAi() }, LinearLayout.LayoutParams(dp(50), dp(50)))
             root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(40), dp(12), 0) })
             chrome.add(col)
             mapCol = col
             satBadge = sb
             sb.attach()
         } catch (e: Throwable) { NovaLog.warn("MAP", "Button column failed: ${e.message}") }
+    }
+
+    /** Ask AI from the main screen: the four ready questions, and a spoken trip is handed back here as a plan. */
+    private fun openAi() {
+        startActivity(Intent(this, AskActivity::class.java).putExtra("fromMain", true))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("plan")?.let { t ->
+            intent.removeExtra("plan")
+            if (t.isNotBlank()) { expand(); searchBox.setText(t); planTrip(t) }
+        }
     }
 
     private fun zoomMap(d: Double) {
@@ -480,6 +496,7 @@ class MainActivity : NovaActivity() {
             "📍  " + T.t("Map items")
         ))
         TBuilder(this).setTitle("Layers")
+            .setMessage("For an exact fit use the TomTom base map with the TomTom traffic layers (same road data).")
             .setItems(items) { _, i ->
                 when (i) {
                     0 -> {
@@ -630,6 +647,15 @@ class MainActivity : NovaActivity() {
             setOnFocusChangeListener { _, f -> if (f) expand() }
         }
         bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(56), 1f))
+        bar.addView(NTextView(this).apply {
+            text = "AI"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.BLACK)
+            setTypeface(typeface, Typeface.BOLD)
+            background = Ui.round(pal.accent, dp(18).toFloat())
+            setOnClickListener { openAi() }
+        }, LinearLayout.LayoutParams(dp(40), dp(36)).apply { marginEnd = dp(4) })
         bar.addView(NTextView(this).apply {
             text = "🎤"
             textSize = 24f

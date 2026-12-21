@@ -15,7 +15,7 @@ import kotlin.math.sin
 class JunctionView(c: Context) : View(c) {
     class Road(val angle: Float, val mine: Boolean)
 
-    var roads: List<Road> = emptyList()
+    var roads: List<Road?> = emptyList()
         set(v) { field = v; requestLayout(); invalidate() }
     var mineColor = 0xFF00C2FF.toInt()
     var otherColor = 0xFF8A8F98.toInt()
@@ -32,7 +32,8 @@ class JunctionView(c: Context) : View(c) {
 
     override fun onDraw(cv: Canvas) {
         val s = cell.toFloat()
-        roads.forEachIndexed { i, r ->
+        roads.forEachIndexed { i, r0 ->
+            val r = r0 ?: return@forEachIndexed
             val ox = i * (s + gap)
             fill.color = cellColor
             cv.drawRoundRect(ox, 0f, ox + s, s, s * 0.2f, s * 0.2f, fill)

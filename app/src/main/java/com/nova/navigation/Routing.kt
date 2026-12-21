@@ -229,6 +229,27 @@ object Routing {
         }
     }
 
+    /**
+     * Junction roads along a stretch of any provider's route, from Mapbox map matching (the provider's own
+     * steps carry none). Returns every intersection seen on the stretch, or null when the lookup failed.
+     */
+    fun junctionsAlong(token: String, pts: List<Point>): List<Intersection>? {
+        if (token.isEmpty() || pts.size < 2) return null
+        return try {
+            val coords = pts.joinToString(";") { "%.6f,%.6f".format(java.util.Locale.US, it.longitude(), it.latitude()) }
+            val radii = pts.joinToString(";") { "30" }
+            val url = "https://api.mapbox.com/matching/v5/mapbox/driving/$coords?geometries=geojson&overview=false&steps=true&tidy=true&radiuses=$radii&access_token=$token"
+            val r = Net.getJson("JUNCTION", url)
+            val m = r.json?.optJSONArray("matchings") ?: return null
+            val out = ArrayList<Intersection>()
+            for (i in 0 until m.length()) parseSteps(m.getJSONObject(i)).forEach { out.addAll(it.intersections) }
+            out
+        } catch (e: Throwable) {
+            NovaLog.warn("JUNCTION", "Junction lookup failed: ${e.message}")
+            null
+        }
+    }
+
     internal fun parseSteps(route: JSONObject): List<Step> {
         val out = ArrayList<Step>()
         val legs = route.optJSONArray("legs") ?: return out

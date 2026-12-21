@@ -1141,7 +1141,7 @@ class NavSession(
     private fun swapEngine(e: NavEngine) {
         drivenBase += engine.along
         engine = e
-        sideCache.clear(); bendCache.clear(); ringKey = ""; arrowLogged = ""
+        sideCache.clear(); bendCache.clear(); ringKey = ""; arrowLogged = ""; supp = emptyList(); suppFrom = 0.0; suppTo = 0.0; rowLogged = ""
         camBearing = Double.NaN
     }
 
@@ -1411,10 +1411,20 @@ class NavSession(
     private var junctionLogged = ""
 
     // ---- wrong-junction / straight-route rules (build 42)
-    private val sideCache = HashMap<String, List<Double>>()
+    private class SideRoad(val along: Double, val angle: Float)
+    private val sideCache = HashMap<String, List<SideRoad>>()
     private val bendCache = HashMap<Int, Double>()
     private var arrowLogged = ""
     private var ringKey = ""
+
+    // junction roads borrowed from Mapbox for providers that give none (TomTom, Google, ...)
+    private var supp: List<Pair<Double, Routing.Intersection>> = emptyList()
+    private var suppFrom = 0.0
+    private var suppTo = 0.0
+    private var suppBusy = false
+    private var suppFailAt = 0L
+    private var suppVer = 0
+    private var rowLogged = ""
 
     private fun dirSignOf(m: String): Int = when (m) {
         "left", "slight left", "sharp left" -> -1
@@ -1422,27 +1432,89 @@ class NavSession(
         else -> 0
     }
 
-    /** Positions along the route of side roads (same side as the turn) between the car and the manoeuvre ending step [idx]. */
-    private fun sideRoadsAhead(steps: List<Routing.Step>, idx: Int, dirSign: Int): Int {
-        if (dirSign == 0) return 0
-        val key = "$idx/$dirSign"
-        val list = sideCache.getOrPut(key) {
+    private fun ensureSupp(steps: List<Routing.Step>, idx: Int) {
+        if (steps.getOrNull(idx)?.intersections?.isNotEmpty() == true || steps.getOrNull(idx + 1)?.intersections?.isNotEmpty() == true) return
+        if (suppBusy || System.currentTimeMillis() - suppFailAt < 60_000L) return
+        val token = Prefs.mapboxToken(act)
+        if (token.isEmpty()) return
+        val here = engine.along
+        if (here >= suppFrom && here + 600.0 <= suppTo) return
+        val from = max(0.0, here - 40.0)
+        val to = min(engine.totalM, here + 3000.0)
+        if (to - from < 60.0) return
+        suppBusy = true
+        val eng = engine
+        val spacing = max(25.0, (to - from) / 99.0)
+        val pts = ArrayList<com.mapbox.geojson.Point>()
+        var d = from
+        while (d < to) { pts.add(eng.pointAt(d)); d += spacing }
+        pts.add(eng.pointAt(to))
+        thread {
+            val res = Routing.junctionsAlong(token, pts)
+            act.runOnUiThread {
+                suppBusy = false
+                if (ended || eng !== engine) return@runOnUiThread
+                if (res == null) { suppFailAt = System.currentTimeMillis(); return@runOnUiThread }
+                val list = ArrayList<Pair<Double, Routing.Intersection>>()
+                res.forEach { x -> eng.alongOf(com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat), 30.0)?.let { list.add(it to x) } }
+                list.sortBy { it.first }
+                val ded = ArrayList<Pair<Double, Routing.Intersection>>()
+                list.forEach { if (ded.isEmpty() || it.first - ded.last().first > 3.0) ded.add(it) }
+                supp = ded; suppFrom = from; suppTo = to; suppVer++
+                NovaLog.info("JUNCTION", "Borrowed Mapbox junction data: ${ded.size} junctions for ${(to - from).toInt()} m")
+            }
+        }
+    }
+
+    /** Junctions inside step [idx] (not the one where it starts), with their distance along the route. */
+    private fun interList(steps: List<Routing.Step>, idx: Int): List<Pair<Double, Routing.Intersection>> {
+        val st = steps.getOrNull(idx) ?: return emptyList()
+        if (st.intersections.isNotEmpty()) return st.intersections.drop(1).mapNotNull { x ->
+            engine.alongOf(com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat), 25.0)?.let { it to x }
+        }
+        val s0 = if (idx == 0) 0.0 else engine.stepEndAlong(idx - 1)
+        val e = engine.stepEndAlong(idx)
+        return supp.filter { it.first > s0 + 10.0 && it.first < e }
+    }
+
+    /** The junction where the manoeuvre ending step [idx] happens. */
+    private fun maneuverInter(steps: List<Routing.Step>, idx: Int): Routing.Intersection? {
+        val nxt = steps.getOrNull(idx + 1) ?: return null
+        nxt.intersections.firstOrNull()?.let { return it }
+        val e = engine.stepEndAlong(idx)
+        val best = supp.minByOrNull { kotlin.math.abs(it.first - e) } ?: return null
+        return if (kotlin.math.abs(best.first - e) < 35.0) best.second else null
+    }
+
+    private fun headingOf(x: Routing.Intersection, fallback: Int): Int =
+        if (x.inIdx >= 0 && x.inIdx < x.bearings.size) (x.bearings[x.inIdx] + 180) % 360 else fallback
+
+    /** Side roads on the turn side (15 to 150 degrees) between the car's step start and the manoeuvre. */
+    private fun sideList(steps: List<Routing.Step>, idx: Int, dirSign: Int): List<SideRoad> {
+        if (dirSign == 0) return emptyList()
+        return sideCache.getOrPut("$idx/$dirSign/$suppVer") {
             val st = steps.getOrNull(idx) ?: return@getOrPut emptyList()
             val end = engine.stepEndAlong(idx)
-            val out = ArrayList<Double>()
-            st.intersections.drop(1).forEach { x ->
-                val a = engine.alongOf(com.mapbox.geojson.Point.fromLngLat(x.lon, x.lat), 25.0) ?: return@forEach
+            val out = ArrayList<SideRoad>()
+            interList(steps, idx).forEach { (a, x) ->
                 if (a > end - 25.0) return@forEach
-                val h = st.bearingAfter
-                val side = x.bearings.withIndex().any { (k, b) ->
-                    k != x.inIdx && k != x.outIdx && (x.entry.getOrNull(k) ?: true) && (rel(b, h) * dirSign) in 30f..150f
+                val h = headingOf(x, st.bearingAfter)
+                var best: Float? = null
+                x.bearings.withIndex().forEach { (k, b) ->
+                    if (k != x.inIdx && k != x.outIdx && (x.entry.getOrNull(k) ?: true)) {
+                        val r = rel(b, h)
+                        if ((r * dirSign) in 15f..150f && (best == null || kotlin.math.abs(r) < kotlin.math.abs(best!!))) best = r
+                    }
                 }
-                if (side) out.add(a)
+                best?.let { out.add(SideRoad(a, it)) }
             }
             out
         }
+    }
+
+    private fun sideRoadsAhead(steps: List<Routing.Step>, idx: Int, dirSign: Int): Int {
         val here = engine.along
-        return list.count { it >= here + 15.0 }
+        return sideList(steps, idx, dirSign).count { it.along >= here + 15.0 }
     }
 
     /** True when the route line is nearly straight at the manoeuvre ending step [k] although the provider says turn. */
@@ -1520,11 +1592,16 @@ class NavSession(
     private fun updateJunction(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, offRoute: Boolean, ov: String? = null) {
         if (ov == "straight") { hideJunction(); return }
         val nxt = steps.getOrNull(idx + 1)
-        val inter = nxt?.intersections?.firstOrNull()
+        val inter = maneuverInter(steps, idx)
         val typeOk = nxt != null && !offRoute && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
         val trigger = rowGate()
-        if (!typeOk || inter == null || remain > trigger || inter.bearings.isEmpty()) { hideJunction(); return }
-        val heading = nxt!!.bearingBefore
+        if (!typeOk || remain > trigger) { hideJunction(); return }
+        if (inter == null || inter.bearings.isEmpty()) {
+            hideJunction()
+            if (rowLogged != "$idx/none") { rowLogged = "$idx/none"; NovaLog.info("JUNCTION", "Step $idx: no junction roads from the provider or Mapbox, normal arrow only") }
+            return
+        }
+        val heading = headingOf(inter, nxt!!.bearingBefore)
         val roads = ArrayList<JunctionView.Road>()
         val modNominal = when (banner?.modifier ?: nxt.modifier) {
             "left" -> -90f; "right" -> 90f; "slight left" -> -45f; "slight right" -> 45f
@@ -1542,22 +1619,42 @@ class NavSession(
         }
         if (mineAng.isNaN() || roads.size < 2) { hideJunction(); return }
         // the blue icon must point where the big arrow points
-        var diff = kotlin.math.abs(mineAng - modNominal)
+        val diff = kotlin.math.abs(mineAng - modNominal)
         var fixed = false
         if (diff > 35f && nxt.modifier != "uturn") {
             val i = roads.indexOfFirst { it.mine }
             roads[i] = JunctionView.Road(modNominal, true); fixed = true
         }
-        val sorted = roads.sortedBy { it.angle }.let { l -> if (l.size > 4) l.filter { it.mine || kotlin.math.abs(it.angle - modNominal) < 100f }.take(4) else l }
-        junctionView.roads = sorted
-        val logKey = "$idx/${sorted.size}/${mineAng.toInt()}"
+        val dirSign = if (modNominal > 15f) 1 else if (modNominal < -15f) -1 else 0
+        val here = engine.along
+        val ahead = sideList(steps, idx, dirSign).filter { it.along >= here + 15.0 }
+        val skip = ahead.size
+        val mine = roads.first { it.mine }
+        val lefts = ArrayList<JunctionView.Road>()
+        val rights = ArrayList<JunctionView.Road>()
+        roads.filter { !it.mine }.forEach { r -> if (r.angle < mine.angle) lefts.add(r) else rights.add(r) }
+        // side roads before the turn stay on the side where they really are (the turn side)
+        var extra = 0
+        ahead.forEach { sr ->
+            if (extra < 2 && roads.none { kotlin.math.abs(it.angle - sr.angle) < 10f }) {
+                val r = JunctionView.Road(sr.angle, false)
+                if (dirSign > 0) rights.add(r) else lefts.add(r)
+                extra++
+            }
+        }
+        val l = lefts.sortedByDescending { it.angle }.take(2).sortedBy { it.angle }
+        val r = rights.sortedBy { it.angle }.take(2)
+        val n = max(l.size, r.size)
+        val cells = ArrayList<JunctionView.Road?>()
+        repeat(n - l.size) { cells.add(null) }
+        cells.addAll(l); cells.add(mine); cells.addAll(r)
+        repeat(n - r.size) { cells.add(null) }
+        junctionView.roads = cells
+        val logKey = "$idx/${cells.size}/${mineAng.toInt()}/$skip"
         if (logKey != junctionLogged) {
             junctionLogged = logKey
-            NovaLog.info("JUNCTION", "Step $idx: roads " + sorted.joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, map angle ${mineAng.toInt()}" + if (fixed) " (differs by ${diff.toInt()}: the icon follows the banner arrow)" else " (agree)")
+            NovaLog.info("JUNCTION", "Step $idx: roads " + (l + mine + r).joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, map angle ${mineAng.toInt()}, side roads before the turn $skip" + if (fixed) " (differs by ${diff.toInt()}: the icon follows the banner arrow)" else " (agree)")
         }
-        // side roads on the same side as the manoeuvre, between the car and the manoeuvre
-        val dirSign = if (modNominal > 15f) 1 else if (modNominal < -15f) -1 else 0
-        val skip = sideRoadsAhead(steps, idx, dirSign)
         if (skip > 0) {
             val right = dirSign > 0
             val t = when {
@@ -1570,7 +1667,7 @@ class NavSession(
             skipPill.visibility = View.VISIBLE
             if ("sk$idx" !in spoken) { spoken.add("sk$idx"); say(T.t(t)) }
         } else skipPill.visibility = View.GONE
-        junctionView.visibility = if (lanesRow.visibility == View.VISIBLE || ov == "wrong") View.GONE else View.VISIBLE
+        junctionView.visibility = if (lanesRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         syncRow()
     }
 
@@ -1581,6 +1678,7 @@ class NavSession(
         val remain = engine.remainingInStep()
         val cur = steps.getOrNull(idx)
 
+        try { ensureSupp(steps, idx) } catch (e: Throwable) { NovaLog.warn("JUNCTION", "Junction data failed: ${e.message}") }
         val banners = cur?.banners.orEmpty()
         val banner = banners.filter { it.distanceAlong >= remain }.minByOrNull { it.distanceAlong } ?: banners.firstOrNull()
         val ov: String? = try { arrowOverride(steps, idx, banner) } catch (e: Throwable) { null }
