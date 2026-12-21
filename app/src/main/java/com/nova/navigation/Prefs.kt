@@ -320,6 +320,11 @@ object Prefs {
     fun fasterRoute(c: Context) = sp(c).getBoolean("faster_route", true)
     fun setFasterRoute(c: Context, v: Boolean) = sp(c).edit().putBoolean("faster_route", v).apply()
 
+    /** After "Later" the update search pauses until this time (one day). */
+    fun updateSnoozeUntil(c: Context): Long = sp(c).getLong("update_snooze", 0L)
+    fun setUpdateSnoozeUntil(c: Context, t: Long) = sp(c).edit().putLong("update_snooze", t).apply()
+    fun lastNotifiedBuild(c: Context): Int = sp(c).getInt("update_notified", 0)
+    fun setLastNotifiedBuild(c: Context, b: Int) = sp(c).edit().putInt("update_notified", b).apply()
     fun lastUpdateCheck(c: Context): Long = sp(c).getLong("update_check", 0L)
     fun setLastUpdateCheck(c: Context, t: Long) = sp(c).edit().putLong("update_check", t).apply()
     fun lastUpdateCheckText(c: Context): String {

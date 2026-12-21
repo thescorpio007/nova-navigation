@@ -11,6 +11,7 @@ import kotlin.concurrent.thread
 /** Update dialogs. The install only starts after a tap on "Install"; Cancel is the default. */
 object UpdateFlow {
     fun run(a: Activity, manual: Boolean) {
+        if (!manual && System.currentTimeMillis() < Prefs.updateSnoozeUntil(a)) return
         thread {
             val info = Updater.check(a)
             a.runOnUiThread {
@@ -22,7 +23,7 @@ object UpdateFlow {
                 TBuilder(a)
                     .setTitle("Update available: build ${info.build}")
                     .setMessage("Download and install now? You are on build ${BuildInfo.label(a)}.")
-                    .setNegativeButton("Later", null)
+                    .setNegativeButton("Later") { _, _ -> UpdateWatcher.snooze(a) }
                     .setPositiveButton("Download") { _, _ -> download(a, info) }
                     .show()
             }

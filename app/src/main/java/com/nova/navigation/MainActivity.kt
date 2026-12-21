@@ -243,7 +243,12 @@ class MainActivity : NovaActivity() {
         polling = true
         handler.postDelayed(pollTask, 5_000)
         handler.postDelayed(gpsTask, 1_000)
-        if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 24L * 3600 * 1000) {
+        UpdateWatcher.foreground = this
+        if (intent?.getBooleanExtra("update", false) == true) {
+            intent.removeExtra("update")
+            Prefs.setUpdateSnoozeUntil(this, 0L)
+            UpdateFlow.run(this, manual = true)
+        } else if (UpdateWatcher.due(this)) {
             UpdateFlow.run(this, manual = false)
         }
         connectorNotice()
@@ -296,6 +301,7 @@ class MainActivity : NovaActivity() {
     }
 
     override fun onPause() {
+        if (UpdateWatcher.foreground === this) UpdateWatcher.foreground = null
         super.onPause()
         polling = false
         handler.removeCallbacks(pollTask)
