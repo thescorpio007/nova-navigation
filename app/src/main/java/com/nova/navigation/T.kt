@@ -39,7 +39,7 @@ object T {
     /** The phone language (not the app language): English, Arabic or French; English for anything else. */
     fun phoneLang(): String = systemLang()
 
-    /** The language chosen in Settings 1.1; "auto" follows the phone (English if the phone is another language). */
+    /** The language chosen in Settings 16.1; "auto" follows the phone (English if the phone is another language). */
     fun resolve(c: Context): String = when (val s = Prefs.appLangRaw(c)) {
         "en", "ar", "fr" -> s
         else -> systemLang()

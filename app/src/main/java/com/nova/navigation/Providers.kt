@@ -1,13 +1,14 @@
 package com.nova.navigation
 
 import android.content.Context
+import java.util.Locale
 import com.mapbox.geojson.Point
 
 /**
  * Picks the provider for search and routes. The chosen one goes first; if it fails, the others that have a key
  * are tried, and OpenStreetMap (no key) last. The map picture itself is always Mapbox.
  */
-/** Roads the driver wants to avoid (Settings 4.1 to 4.4). */
+/** Roads the driver wants to avoid (Settings 6.1 to 4.4). */
 class Avoid(val toll: Boolean, val ferry: Boolean, val motorway: Boolean, val unpaved: Boolean)
 
 object Providers {
@@ -39,7 +40,62 @@ object Providers {
         return all.filter { has(it) }
     }
 
-    fun search(c: Context, q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
+    private fun norm(t: String): String =
+        java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+
+    private fun words(q: String): List<String> =
+        norm(q).split(Regex("[\\s+,;/|]+")).map { it.trim('-', '.', '\'') }.filter { it.isNotEmpty() }
+
+    private fun km(a: Point, b: Point): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(b.latitude() - a.latitude()); val dLon = Math.toRadians(b.longitude() - a.longitude())
+        val x = Math.sin(dLat / 2).let { it * it } + Math.cos(Math.toRadians(a.latitude())) * Math.cos(Math.toRadians(b.latitude())) * Math.sin(dLon / 2).let { it * it }
+        return 2 * r * Math.asin(Math.sqrt(x))
+    }
+
+    /**
+     * Word by word: the provider gets the whole text first, then fewer words if it finds little; every result is scored
+     * by how many of your words start a word of its name or address (all words first, partial matches after),
+     * places you used before rank higher, then the nearest. The distance is shown in km.
+     */
+    fun search(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
+        val ws = words(q0)
+        val q = ws.joinToString(" ").ifEmpty { q0.trim() }
+        var res = searchOnce(c, q, near, lang)
+        if (ws.size < 2) return rank(c, res, ws, near)
+        val all = LinkedHashMap<String, Routing.Place>()
+        res.first?.forEach { all["${it.name}|${"%.4f".format(Locale.US, it.point.latitude())}"] = it }
+        val matching = all.values.count { w -> val t = norm(w.name + " " + w.detail); ws.all { x -> t.split(Regex("[^\\p{L}\\p{N}]+")).any { it.startsWith(x) } } }
+        if (matching < 3) {
+            for (n in ws.size - 1 downTo 1) {
+                val r = searchOnce(c, ws.take(n).joinToString(" "), near, lang)
+                r.first?.forEach { all.putIfAbsent("${it.name}|${"%.4f".format(Locale.US, it.point.latitude())}", it) }
+                if (res.first == null) res = r
+            }
+        }
+        if (all.isEmpty()) return res
+        return rank(c, all.values.toList() to null, ws, near)
+    }
+
+    private fun rank(c: Context, r: Pair<List<Routing.Place>?, Routing.Failure?>, ws: List<String>, near: Point?): Pair<List<Routing.Place>?, Routing.Failure?> {
+        val list = r.first ?: return r
+        if (list.isEmpty()) return r
+        val used = try { (Recents.list(c) + Saved.list(c).map { it.place() }).map { norm(it.name) }.toSet() } catch (_: Throwable) { emptySet() }
+        class S(val p: Routing.Place, val score: Int, val d: Double, val used: Boolean)
+        val scored = list.map { p ->
+            val toks = norm(p.name + " " + p.detail).split(Regex("[^\\p{L}\\p{N}]+"))
+            val sc = ws.count { x -> toks.any { it.startsWith(x) } }
+            S(p, sc, if (near != null) km(near, p.point) else 0.0, norm(p.name) in used)
+        }
+        val sorted = scored.sortedWith(compareByDescending<S> { it.score }.thenByDescending { it.used }.thenBy { it.d })
+        val out = sorted.map { s ->
+            if (near == null) s.p else Routing.Place(s.p.name, "%.1f km".format(Locale.US, s.d) + (if (s.p.detail.isNotEmpty()) " · " + s.p.detail else ""), s.p.point)
+        }
+        NovaLog.info("SEARCH", "Ranked ${out.size} results for ${ws.joinToString(" ")}: best matches ${scored.count { it.score == ws.size }}")
+        return out to null
+    }
+
+    private fun searchOnce(c: Context, q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
         var fail: Routing.Failure? = null
         var empty: Pair<List<Routing.Place>?, Routing.Failure?>? = null
         val base = order(c)

@@ -50,7 +50,7 @@ object BaseMaps {
 
     /** A short text of the choices, used to see whether the map must be reloaded. */
     fun signature(c: Context, night: Boolean) =
-        "${Prefs.baseMap(c)}|$night|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).isNotEmpty()}"
+        "${Prefs.baseMap(c)}|$night|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).isNotEmpty()}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
 
     private fun tomtomBaseUrl(key: String, night: Boolean) =
         "https://api.tomtom.com/map/1/tile/basic/${if (night) "night" else "main"}/{z}/{x}/{y}.png?key=$key"
@@ -60,13 +60,14 @@ object BaseMaps {
         rasterActive = false
         errors = 0
         hidden = emptyList()
+        localize(c, style)
         val base = Prefs.baseMap(c)
         val key = Prefs.tomtomKey(c)
         val op = Prefs.layerOpacity(c) / 100.0
         try {
             if (base == "tomtom" || base == "osm") {
                 if (base == "tomtom" && key.isEmpty()) {
-                    note = "TomTom base map needs the TomTom key (Settings 7.3). Showing Mapbox."
+                    note = "TomTom base map needs the TomTom key (Settings 1.3). Showing Mapbox."
                     NovaLog.warn("MAP", "TomTom base map chosen without a key: using Mapbox")
                 } else {
                     val url = if (base == "tomtom") tomtomBaseUrl(key, night) else "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -80,7 +81,7 @@ object BaseMaps {
             }
             if (Prefs.ttFlow(c) || Prefs.ttIncidents(c)) {
                 if (key.isEmpty()) {
-                    note = "TomTom traffic layers need the TomTom key (Settings 7.3)."
+                    note = "TomTom traffic layers need the TomTom key (Settings 1.3)."
                 } else {
                     if (Prefs.ttFlow(c)) {
                         style.addSource(rasterSource(SRC_FLOW) { tiles(listOf("https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=$key")); tileSize(256L); maxzoom(18L) })
@@ -97,6 +98,26 @@ object BaseMaps {
             NovaLog.error("MAP", "Could not add the base map or layers", e)
             restore(style)
             note = "The chosen map could not be shown. Showing Mapbox."
+        }
+    }
+
+    /** Mapbox labels follow the app language (English, Arabic, French): name_xx first, the local name when missing. */
+    private fun localize(c: Context, style: Style) {
+        val lang = try { T.resolve(c) } catch (_: Throwable) { "en" }
+        if (lang != "en" && lang != "ar" && lang != "fr") return
+        var n = 0
+        try {
+            for (l in style.styleLayers) {
+                if (l.type != "symbol") continue
+                val cur = try { style.getStyleLayerProperty(l.id, "text-field").value.toJson() } catch (_: Throwable) { continue }
+                if (!cur.contains("name") || cur.contains("housenum") || cur.contains("name_$lang")) continue
+                val expr = "[\"coalesce\",[\"get\",\"name_$lang\"],[\"get\",\"name\"]]"
+                val v = Value.fromJson(expr)
+                if (v.isValue) { style.setStyleLayerProperty(l.id, "text-field", v.value!!); n++ }
+            }
+            NovaLog.info("MAP", "Map labels in $lang: $n layers")
+        } catch (e: Throwable) {
+            NovaLog.warn("MAP", "Map language not applied: ${e.message}")
         }
     }
 

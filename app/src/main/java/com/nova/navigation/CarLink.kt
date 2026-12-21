@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
 /**
  * Car link: phones in the same car share their positions over Bluetooth (no internet). One phone waits (host), the other
  * joins. Each phone sends its own fix once a second; [LocationHub.onRemote] picks the better one or averages them.
- * Runs only while the app is open and the switch (Settings 19) is on.
+ * Runs only while the app is open and the switch (Settings 11) is on.
  */
 object CarLink {
     private val ID: UUID = UUID.fromString("7b0c2f64-5d1e-4c6a-9a43-4f0a6e1d2b90")

@@ -160,6 +160,34 @@ class NavSession(
     private lateinit var bottom: LinearLayout
     private lateinit var rightColView: LinearLayout
     private var satBadge: SatBadge? = null
+    private var robotBtn: View? = null
+    private var searchBtn: View? = null
+
+    /** The round buttons share the height between the satellite badge and the speed sign: 38 to 50 dp each. */
+    private fun fitRightButtons(topLimit: Int) {
+        val h = root.height
+        if (h <= 0 || !::rightColView.isInitialized) return
+        val lift = (rightColView.layoutParams as FrameLayout.LayoutParams).bottomMargin
+        val avail = h - lift - topLimit
+        val gap = dp(8)
+        var count = rightColView.childCount
+        var size = (avail - gap * (count - 1)) / count
+        searchBtn?.visibility = View.VISIBLE
+        if (size < dp(38)) {
+            searchBtn?.visibility = View.GONE
+            count = rightColView.childCount - 1
+            size = (avail - gap * (count - 1)) / count
+        }
+        size = size.coerceIn(dp(34), dp(50))
+        var changed = false
+        for (i in 0 until rightColView.childCount) {
+            val v = rightColView.getChildAt(i)
+            if (v.visibility == View.GONE) continue
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            if (lp.width != size || lp.height != size || lp.bottomMargin != gap) { lp.width = size; lp.height = size; lp.bottomMargin = gap; v.layoutParams = lp; changed = true }
+        }
+        if (changed) NovaLog.info("NAV", "Right buttons fitted: ${size / act.resources.displayMetrics.density} dp, search ${if (searchBtn?.visibility == View.GONE) "in the AI menu" else "shown"}")
+    }
     private lateinit var thenRow: LinearLayout
     private lateinit var junctionBox: LinearLayout
     private lateinit var junctionView: JunctionView
@@ -655,11 +683,14 @@ class NavSession(
             topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, ob ->
                 val want = bt + dp(8)
                 if (lp.topMargin != want && bt > 0) { lp.topMargin = want; b.view.layoutParams = lp }
+                if (bt > 0) fitRightButtons(want + dp(62))
             }
         }
-        rightCol.addView(circleText("🤖", pal.card).apply { setOnClickListener { act.startActivity(android.content.Intent(act, AskActivity::class.java)) } },
+        robotBtn = circleText("🤖", pal.card).apply { setOnClickListener { if (searchBtn?.visibility == View.GONE) TBuilder(act).setItems(T.arr(arrayOf("🤖  Ask AI", "🔍  Search")), { _, i -> if (i == 0) act.startActivity(android.content.Intent(act, AskActivity::class.java)) else openSearch() }).show() else act.startActivity(android.content.Intent(act, AskActivity::class.java)) } }
+        rightCol.addView(robotBtn!!,
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
-        rightCol.addView(circleText("🔍", pal.card).apply { setOnClickListener { openSearch() } },
+        searchBtn = circleText("🔍", pal.card).apply { setOnClickListener { openSearch() } }
+        rightCol.addView(searchBtn!!,
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("＋", pal.card).apply { textSize = 26f; setOnClickListener { zoomBy(0.8) } },
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })

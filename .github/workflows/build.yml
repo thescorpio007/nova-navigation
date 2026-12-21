@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (base maps and traffic layers)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: choose the base map (Mapbox Streets, Satellite, Satellite with streets, Dark, TomTom, OpenStreetMap) and switch on TomTom traffic flow and incidents layers, from the Layers button on the map or Settings 20; traffic layers also show on the driving screen. If a base map fails Nova goes back to Mapbox and says so. Includes build 35 junction picture and key tests. Android phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (settings order, map language, better search)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Settings reordered and renumbered 1 to 20 (Map provider & keys is now 1; the old number of every page is in the project notes); map labels follow the app language (English, Arabic, French); search narrows word by word, ranks all-word matches first, puts places you used before higher, then the nearest with the distance in km; voice search shows the top 3 results to tap; the round buttons on the driving screen are resized to fit under the satellite badge. Android phone."

@@ -82,14 +82,14 @@ object Prefs {
         secure(c)?.edit()?.putString("relay_token", v.trim())?.apply()
     }
 
-    /** App language chosen in Settings 1.1: auto, en, ar or fr. An older build kept one language for everything. */
+    /** App language chosen in Settings 16.1: auto, en, ar or fr. An older build kept one language for everything. */
     fun appLangRaw(c: Context): String = sp(c).getString("app_lang", null) ?: sp(c).getString("guide_lang", null) ?: "auto"
     fun setAppLang(c: Context, v: String) = sp(c).edit().putString("app_lang", v).apply()
 
     /** The language of the screens, tutorials, search results and Ask AI. */
     fun guideLang(c: Context): String = T.resolve(c)
 
-    /** Spoken directions (and the banner texts that come with them): set in Settings 3.3, otherwise the phone language if it is English, Arabic or French. */
+    /** Spoken directions (and the banner texts that come with them): set in Settings 9.3, otherwise the phone language if it is English, Arabic or French. */
     fun voiceLangRaw(c: Context): String = sp(c).getString("voice_lang", null) ?: sp(c).getString("guide_lang", null) ?: ""
     fun setVoiceLang(c: Context, v: String) = sp(c).edit().putString("voice_lang", v).apply()
     fun voiceLang(c: Context): String = when (val s = voiceLangRaw(c)) { "en", "ar", "fr" -> s; else -> T.phoneLang() }
@@ -300,7 +300,7 @@ object Prefs {
         return if (t == 0L) "never" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(t))
     }
 
-    // ---- base map and layers (Settings 20)
+    // ---- base map and layers (Settings 2)
     fun baseMap(c: Context): String = sp(c).getString("base_map", "auto") ?: "auto"
     fun setBaseMap(c: Context, v: String) = sp(c).edit().putString("base_map", v).apply()
     fun ttFlow(c: Context): Boolean = sp(c).getBoolean("tt_flow", false)

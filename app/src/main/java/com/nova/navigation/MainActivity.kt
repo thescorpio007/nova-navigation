@@ -109,6 +109,31 @@ class MainActivity : NovaActivity() {
             expand()
             searchBox.setText(t)
             searchBox.setSelection(searchBox.text.length)
+            voiceTop3(t)
+        }
+    }
+
+    /** After a spoken search: the three best places as big buttons to tap. */
+    private fun voiceTop3(t: String) {
+        val near = lastPoint
+        val lang = Prefs.guideLang(this)
+        thread {
+            val (places, _) = Providers.search(this, t, near, lang)
+            val top = places.orEmpty().take(3)
+            runOnUiThread {
+                if (isFinishing || top.isEmpty()) return@runOnUiThread
+                val items = top.map { it.name + "\n" + it.detail }
+                val ad = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items) {
+                    override fun getView(i: Int, v: View?, parent: android.view.ViewGroup): View {
+                        val tv = super.getView(i, v, parent) as TextView
+                        tv.textSize = 20f; tv.setPadding(dp(20), dp(18), dp(20), dp(18)); tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+                        return tv
+                    }
+                }
+                TBuilder(this).setTitle(T.t("Which one?"))
+                    .setAdapter(ad) { _, i -> chooseDestination(top[i]) }
+                    .setNegativeButton("Cancel", null).show()
+            }
         }
     }
 
@@ -171,7 +196,7 @@ class MainActivity : NovaActivity() {
         reloadMapIfChanged()
     }
 
-    /** The base map or layers were changed (Settings 20 or the Layers button): load the map style again. */
+    /** The base map or layers were changed (Settings 2 or the Layers button): load the map style again. */
     private fun reloadMapIfChanged() {
         val mv = mapView ?: return
         val sig = BaseMaps.signature(this, pal.night)
@@ -242,7 +267,7 @@ class MainActivity : NovaActivity() {
             NovaLog.error("MAP", "Could not build the map screen", e)
             root.removeAllViews()
             mapView = null
-            message("The map could not start.\nThe problem was recorded in Settings › 7 · Issues & history.\n\nTap to retry.")
+            message("The map could not start.\nThe problem was recorded in Settings › 1 · Issues & history.\n\nTap to retry.")
             root.setOnClickListener { root.setOnClickListener(null); buildScreen() }
             addMenuButton()
         }
@@ -262,7 +287,7 @@ class MainActivity : NovaActivity() {
 
         val token = Prefs.mapboxToken(this)
         if (token.isEmpty()) {
-            message("Enter your Mapbox public token in Settings › 7.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)")
+            message("Enter your Mapbox public token in Settings › 1.2 to show the map. (The map picture is always Mapbox; search and routes can use another provider.)")
         } else {
             MapboxOptions.accessToken = token
             val mv = MapView(this)

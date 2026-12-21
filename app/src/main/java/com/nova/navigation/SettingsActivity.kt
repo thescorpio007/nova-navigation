@@ -45,26 +45,26 @@ class SettingsActivity : NovaActivity() {
     private class Group(val num: String, val id: String, val title: String, val icon: String, val color: String, val keywords: String)
 
     private val groups = listOf(
-        Group("1", "general", "General", "⚙", "#29B6D6", "language units name help tutorial"),
-        Group("2", "map", "Map display", "🗺", "#34A853", "map day night dark light colour theme"),
-        Group("3", "voice", "Voice and sound", "🔊", "#1E9BFF", "voice sound speak directions test"),
-        Group("4", "navigation", "Navigation", "🧭", "#4C7DF0", "navigation avoid toll ferry freeway motorway unpaved roundabout screen faster"),
-        Group("5", "vehicle", "Vehicle details", "🚗", "#1EA7E8", "vehicle car taxi motorcycle type"),
-        Group("6", "alerts", "Alerts and reports", "📣", "#FF8A00", "alerts speed limit camera radar over-speed"),
-        Group("7", "providers", "Map provider & keys", "🔑", "#8E44AD", "provider mapbox tomtom google openstreetmap key token"),
-        Group("8", "gps", "Location & GPS", "📡", "#26A69A", "location gps satellite accuracy permission"),
-        Group("9", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
-        Group("10", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
-        Group("11", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
-        Group("12", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo"),
+        Group("16", "general", "General", "⚙", "#29B6D6", "language units name help tutorial"),
+        Group("3", "map", "Map display", "🗺", "#34A853", "map day night dark light colour theme"),
+        Group("9", "voice", "Voice and sound", "🔊", "#1E9BFF", "voice sound speak directions test"),
+        Group("6", "navigation", "Navigation", "🧭", "#4C7DF0", "navigation avoid toll ferry freeway motorway unpaved roundabout screen faster"),
+        Group("7", "vehicle", "Vehicle details", "🚗", "#1EA7E8", "vehicle car taxi motorcycle type"),
+        Group("8", "alerts", "Alerts and reports", "📣", "#FF8A00", "alerts speed limit camera radar over-speed"),
+        Group("1", "providers", "Map provider & keys", "🔑", "#8E44AD", "provider mapbox tomtom google openstreetmap key token"),
+        Group("10", "gps", "Location & GPS", "📡", "#26A69A", "location gps satellite accuracy permission"),
+        Group("18", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
+        Group("19", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
+        Group("20", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
+        Group("17", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo"),
         Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals"),
         Group("14", "ai", "Ask AI", "🤖", "#7E57C2", "ai ask gemini groq mistral key keys model assistant rotation speak"),
-        Group("15", "offline", "Offline maps", "🗺", "#1EA7E8", "offline maps download area region storage delete"),
-        Group("16", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock"),
-        Group("17", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
-        Group("18", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report"),
-        Group("19", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join"),
-        Group("20", "mapbase", "Map base & layers", "🗺", "#5C6BC0", "map base layers satellite dark tomtom openstreetmap traffic flow incidents opacity style")
+        Group("5", "offline", "Offline maps", "🗺", "#1EA7E8", "offline maps download area region storage delete"),
+        Group("15", "backup", "Backup & restore", "🔒", "#D9534F", "backup restore password share export import lock"),
+        Group("12", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
+        Group("4", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report"),
+        Group("11", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join"),
+        Group("2", "mapbase", "Map base & layers", "🗺", "#5C6BC0", "map base layers satellite dark tomtom openstreetmap traffic flow incidents opacity style")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,10 +171,11 @@ class SettingsActivity : NovaActivity() {
             if (hv != null) content.addView(hv)
             content.addView(card)
         }
-        block(null, listOf("general", "map", "voice"))
-        block("Driving preferences", listOf("navigation", "vehicle", "alerts", "mapitems", "providers"))
-        block("Nova", listOf("gps", "connector", "issues", "about", "simulation"))
-        block("Data and tools", listOf("trips", "ai", "offline", "backup", "permissions", "carlink", "mapbase"))
+        block("Maps", listOf("providers", "mapbase", "map", "mapitems", "offline"))
+        block("Driving", listOf("navigation", "vehicle", "alerts", "voice"))
+        block("Location and connections", listOf("gps", "carlink", "permissions"))
+        block("Your data", listOf("trips", "ai", "backup"))
+        block("App", listOf("general", "simulation", "connector", "issues", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -317,14 +318,14 @@ class SettingsActivity : NovaActivity() {
         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     } catch (_: Throwable) {}
 
-    /** Settings 17: the strong permissions, each with its status and a button to the matching Android screen. */
+    /** Settings 12: the strong permissions, each with its status and a button to the matching Android screen. */
     private fun graceLabel(m: Int) = when (m) { 0 -> "Never stop while Nova is running"; 1 -> "1 minute"; else -> "$m minutes" }
 
     private fun buildCarLink() {
         val ctx = this
         val on = Prefs.carLinkOn(ctx)
         val host = Prefs.carLinkRole(ctx) == "host"
-        val r1 = Ui.row(ctx, p, "🚘", "#FF6F00", "19.1", "Car link", if (on) "On" else "Off (tap to switch on)") {
+        val r1 = Ui.row(ctx, p, "🚘", "#FF6F00", "11.1", "Car link", if (on) "On" else "Off (tap to switch on)") {
             if (!on) {
                 if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
                 TBuilder(ctx).setTitle("Switch on Car link?")
@@ -336,7 +337,7 @@ class SettingsActivity : NovaActivity() {
                 Prefs.setCarLinkOn(ctx, false); CarLink.stop(); recreate()
             }
         }
-        val r2 = Ui.row(ctx, p, "🔁", "#FF6F00", "19.2", "This phone is", if (host) "Host: waits for the other phone" else "Joiner: connects to the host") {
+        val r2 = Ui.row(ctx, p, "🔁", "#FF6F00", "11.2", "This phone is", if (host) "Host: waits for the other phone" else "Joiner: connects to the host") {
             choose("This phone is", listOf("Host: waits for the other phone", "Joiner: connects to the host"), if (host) 0 else 1) { i ->
                 Prefs.setCarLinkRole(ctx, if (i == 0) "host" else "join")
                 if (Prefs.carLinkOn(ctx)) CarLink.start(ctx)
@@ -346,7 +347,7 @@ class SettingsActivity : NovaActivity() {
         val rows = arrayListOf<View>(r1, r2)
         if (!host) {
             val nm = Prefs.carLinkName(ctx)
-            rows.add(Ui.row(ctx, p, "📱", "#FF6F00", "19.3", "Phone to join", if (nm.isEmpty()) "Not chosen (tap to choose a paired phone)" else nm) {
+            rows.add(Ui.row(ctx, p, "📱", "#FF6F00", "11.3", "Phone to join", if (nm.isEmpty()) "Not chosen (tap to choose a paired phone)" else nm) {
                 if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
                 val dev = CarLink.pairedDevices(ctx)
                 if (dev.isEmpty()) { T.toast(ctx, "No paired phone. Pair the phones in Android Bluetooth settings first.", Toast.LENGTH_LONG).show(); return@row }
@@ -358,7 +359,7 @@ class SettingsActivity : NovaActivity() {
             })
         }
         val names = CarLink.connectedNames()
-        rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "19.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + "\n(tap to refresh)") { recreate() })
+        rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "11.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + "\n(tap to refresh)") { recreate() })
         addCard(rows)
         addNote("Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. One phone is the Host, the other joins it. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
     }
@@ -366,30 +367,30 @@ class SettingsActivity : NovaActivity() {
     private fun buildMapBase() {
         val ctx = this
         val cur = BaseMaps.bases.indexOfFirst { it.id == Prefs.baseMap(ctx) }.coerceAtLeast(0)
-        val r1 = Ui.row(ctx, p, "🗺", "#5C6BC0", "20.1", "Base map", BaseMaps.title(ctx)) {
+        val r1 = Ui.row(ctx, p, "🗺", "#5C6BC0", "2.1", "Base map", BaseMaps.title(ctx)) {
             choose("Base map", BaseMaps.bases.map { it.title }, cur) { i -> Prefs.setBaseMap(ctx, BaseMaps.bases[i].id); recreate() }
         }
-        val r2 = Ui.switchRow(ctx, p, "🚦", "#5C6BC0", "20.2", "TomTom traffic flow", Prefs.ttFlow(ctx)) { Prefs.setTtFlow(ctx, it) }
-        val r3 = Ui.switchRow(ctx, p, "⚠️", "#5C6BC0", "20.3", "TomTom traffic incidents", Prefs.ttIncidents(ctx)) { Prefs.setTtIncidents(ctx, it) }
+        val r2 = Ui.switchRow(ctx, p, "🚦", "#5C6BC0", "2.2", "TomTom traffic flow", Prefs.ttFlow(ctx)) { Prefs.setTtFlow(ctx, it) }
+        val r3 = Ui.switchRow(ctx, p, "⚠️", "#5C6BC0", "2.3", "TomTom traffic incidents", Prefs.ttIncidents(ctx)) { Prefs.setTtIncidents(ctx, it) }
         val ops = listOf(30, 50, 70, 100)
         val oi = ops.indexOf(Prefs.layerOpacity(ctx)).let { if (it < 0) 2 else it }
-        val r4 = Ui.row(ctx, p, "🌓", "#5C6BC0", "20.4", "Layer opacity", "${Prefs.layerOpacity(ctx)} %") {
+        val r4 = Ui.row(ctx, p, "🌓", "#5C6BC0", "2.4", "Layer opacity", "${Prefs.layerOpacity(ctx)} %") {
             choose("Layer opacity", ops.map { "$it %" }, oi) { i -> Prefs.setLayerOpacity(ctx, ops[i]); recreate() }
         }
         addCard(listOf(r1, r2, r3, r4))
-        addNote("The map changes the next time you open the map screen, and also from the Layers button on the map. Mapbox styles are the default. The TomTom base map and the two traffic layers need the TomTom key (Settings 7.3), internet, and count against your TomTom free allowance (tiles are limited per day). OpenStreetMap standard tiles are free but only for light use. Offline maps stay Mapbox only, and only the Mapbox and TomTom base maps have a dark version. If a base map fails to load Nova goes back to Mapbox and tells you. Traffic layers are drawn under your route, also on the driving screen.")
+        addNote("The map changes the next time you open the map screen, and also from the Layers button on the map. Mapbox styles are the default. The TomTom base map and the two traffic layers need the TomTom key (Settings 1.3), internet, and count against your TomTom free allowance (tiles are limited per day). OpenStreetMap standard tiles are free but only for light use. Offline maps stay Mapbox only, and only the Mapbox and TomTom base maps have a dark version. If a base map fails to load Nova goes back to Mapbox and tells you. Traffic layers are drawn under your route, also on the driving screen.")
     }
 
     private fun buildMapItems() {
         val ctx = this
         val rows = ArrayList<View>()
         PoiMap.cats.forEachIndexed { i, c ->
-            rows.add(Ui.switchRow(ctx, p, c.emoji, "#26A69A", "18.${i + 1}", c.title, PoiMap.on(ctx, c.key)) { Prefs.setPoiOn(ctx, c.key, it); PoiMap.changed() })
+            rows.add(Ui.switchRow(ctx, p, c.emoji, "#26A69A", "4.${i + 1}", c.title, PoiMap.on(ctx, c.key)) { Prefs.setPoiOn(ctx, c.key, it); PoiMap.changed() })
         }
         addCard(rows)
         val n = PoiMap.userCams(ctx).size
         addCard(listOf(
-            Ui.row(ctx, p, "➕", "#8E44AD", "18.${PoiMap.cats.size + 1}", "Report a camera at my position", "Saved on this phone ($n so far), included in the backup") {
+            Ui.row(ctx, p, "➕", "#8E44AD", "4.${PoiMap.cats.size + 1}", "Report a camera at my position", "Saved on this phone ($n so far), included in the backup") {
                 val l = LocationHub.lastLoc
                 if (l == null) { T.toast(ctx, "Waiting for your GPS position…", android.widget.Toast.LENGTH_SHORT).show(); return@row }
                 TBuilder(ctx).setTitle("Report a camera here?")
@@ -400,7 +401,7 @@ class SettingsActivity : NovaActivity() {
                         recreate()
                     }.show()
             },
-            Ui.row(ctx, p, "🗑", "#D9534F", "18.${PoiMap.cats.size + 2}", "Remove my cameras", "Deletes the cameras I added") {
+            Ui.row(ctx, p, "🗑", "#D9534F", "4.${PoiMap.cats.size + 2}", "Remove my cameras", "Deletes the cameras I added") {
                 confirmClear("Remove my cameras?") { Prefs.setMyCams(ctx, "[]"); PoiMap.changed(); recreate() }
             }
         ))
@@ -414,7 +415,7 @@ class SettingsActivity : NovaActivity() {
         val sdk = android.os.Build.VERSION.SDK_INT
 
         val overlay = android.provider.Settings.canDrawOverlays(ctx)
-        val r1 = Ui.row(ctx, p, "🪟", "#4C7DF0", "17.1", "Display over other apps", st(overlay) + "\nFor a small floating window above other apps") {
+        val r1 = Ui.row(ctx, p, "🪟", "#4C7DF0", "12.1", "Display over other apps", st(overlay) + "\nFor a small floating window above other apps") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             } catch (_: Throwable) { appSettings() }
@@ -422,7 +423,7 @@ class SettingsActivity : NovaActivity() {
 
         val fine = granted(android.Manifest.permission.ACCESS_FINE_LOCATION)
         val bg = if (sdk < 29) fine else granted(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        val r2 = Ui.row(ctx, p, "📍", "#26A69A", "17.2", "Location: Allow all the time", st(bg) + "\nSo navigation can keep working with the screen off") {
+        val r2 = Ui.row(ctx, p, "📍", "#26A69A", "12.2", "Location: Allow all the time", st(bg) + "\nSo navigation can keep working with the screen off") {
             when {
                 !fine -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 17)
                 sdk == 29 -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 17)
@@ -434,7 +435,7 @@ class SettingsActivity : NovaActivity() {
         }
 
         val notif = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
-        val r3 = Ui.row(ctx, p, "🔔", "#FF8A00", "17.3", "Notifications", st(notif) + "\nFor the navigation notice and alerts") {
+        val r3 = Ui.row(ctx, p, "🔔", "#FF8A00", "12.3", "Notifications", st(notif) + "\nFor the navigation notice and alerts") {
             if (sdk >= 33 && !granted(android.Manifest.permission.POST_NOTIFICATIONS)) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 17)
             } else try {
@@ -444,7 +445,7 @@ class SettingsActivity : NovaActivity() {
 
         val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
         val free = pm.isIgnoringBatteryOptimizations(packageName)
-        val r4 = Ui.row(ctx, p, "🔋", "#3DBE6E", "17.4", "Battery: Unrestricted", st(free) + "\nStops Android from putting Nova to sleep") {
+        val r4 = Ui.row(ctx, p, "🔋", "#3DBE6E", "12.4", "Battery: Unrestricted", st(free) + "\nStops Android from putting Nova to sleep") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             } catch (_: Throwable) {
@@ -453,11 +454,11 @@ class SettingsActivity : NovaActivity() {
         }
 
         val mic = granted(android.Manifest.permission.RECORD_AUDIO)
-        val r5 = Ui.row(ctx, p, "🎤", "#8E44AD", "17.5", "Microphone", st(mic) + "\nFor voice search") {
+        val r5 = Ui.row(ctx, p, "🎤", "#8E44AD", "12.5", "Microphone", st(mic) + "\nFor voice search") {
             if (!mic) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 17) else appSettings()
         }
         addCard(listOf(r1, r2, r3, r4, r5))
-        addNote("Android never lets an app give itself these permissions: you switch each one on, and the status here updates when you come back. Allowing them changes nothing yet: the floating window and navigation with the screen off are not built, so nothing in Nova uses 17.1 to 17.4 today. Voice search uses Android's own voice screen and works with or without 17.5. On the Ulefone the Android screens may look different from the description.")
+        addNote("Android never lets an app give itself these permissions: you switch each one on, and the status here updates when you come back. Allowing them changes nothing yet: the floating window and navigation with the screen off are not built, so nothing in Nova uses 12.1 to 12.4 today. Voice search uses Android's own voice screen and works with or without 12.5. On the Ulefone the Android screens may look different from the description.")
     }
 
     private fun buildPage(id: String) {
@@ -466,7 +467,7 @@ class SettingsActivity : NovaActivity() {
             "general" -> {
                 val langs = listOf("auto" to "Automatic (follows the phone)", "en" to "English", "ar" to "العربية", "fr" to "Français")
                 fun langLabel(v: String) = langs.firstOrNull { it.first == v }?.second ?: langs[0].second
-                val langRow = Ui.row(ctx, p, "🌐", "#29B6D6", "1.1", "App language", langLabel(Prefs.appLangRaw(ctx)))
+                val langRow = Ui.row(ctx, p, "🌐", "#29B6D6", "16.1", "App language", langLabel(Prefs.appLangRaw(ctx)))
                 langRow.setOnClickListener {
                     choose("App language", langs.map { it.second }, langs.indexOfFirst { it.first == Prefs.appLangRaw(ctx) }.coerceAtLeast(0)) { i ->
                         Prefs.setAppLang(ctx, langs[i].first)
@@ -474,19 +475,19 @@ class SettingsActivity : NovaActivity() {
                         recreate()
                     }
                 }
-                val units = Ui.row(ctx, p, "📏", "#4C7DF0", "1.2", "Units", "Kilometres, km/h, 24-hour clock (fixed)")
-                val help = Ui.row(ctx, p, "📖", "#34A853", "1.4", "Help & tutorials", "How it works and a guide for each provider") {
+                val units = Ui.row(ctx, p, "📏", "#4C7DF0", "16.2", "Units", "Kilometres, km/h, 24-hour clock (fixed)")
+                val help = Ui.row(ctx, p, "📖", "#34A853", "16.4", "Help & tutorials", "How it works and a guide for each provider") {
                     startActivity(Intent(ctx, GuideActivity::class.java).putExtra("guide", "overview"))
                 }
                 addCard(listOf(langRow, units))
-                addNote("1.3  Your name (shown in the menu)")
+                addNote("16.3  Your name (shown in the menu)")
                 content.addView(field(Prefs.userName(ctx), "Name", false) { Prefs.setUserName(ctx, it) })
                 addCard(listOf(help))
-                addNote("1.1 is the language of the screens, the tutorials, the search results and Ask AI. Automatic follows the phone (English, Arabic or French; English for any other phone language). Arabic reads right to left. The spoken directions have their own language in 3.3. Digits stay 0-9 and distances stay in km and km/h.")
+                addNote("16.1 is the language of the screens, the tutorials, the search results and Ask AI. Automatic follows the phone (English, Arabic or French; English for any other phone language). Arabic reads right to left. The spoken directions have their own language in 9.3. Digits stay 0-9 and distances stay in km and km/h.")
             }
             "map" -> {
                 val modes = listOf("auto", "day", "night")
-                val row = Ui.row(ctx, p, "🌗", "#34A853", "2.1", "Colour scheme", Theme.label(Prefs.themeMode(ctx)))
+                val row = Ui.row(ctx, p, "🌗", "#34A853", "3.1", "Colour scheme", Theme.label(Prefs.themeMode(ctx)))
                 row.setOnClickListener {
                     choose("Colour scheme", modes.map { Theme.label(it) }, modes.indexOf(Prefs.themeMode(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setThemeMode(ctx, modes[i])
@@ -494,7 +495,7 @@ class SettingsActivity : NovaActivity() {
                         recreate()
                     }
                 }
-                val dirRow = Ui.row(ctx, p, "🧭", "#34A853", "2.2", "Map direction", if (Prefs.northUp(ctx)) "North up" else "Heading up (follows your drive)")
+                val dirRow = Ui.row(ctx, p, "🧭", "#34A853", "3.2", "Map direction", if (Prefs.northUp(ctx)) "North up" else "Heading up (follows your drive)")
                 dirRow.setOnClickListener {
                     choose("Map direction", listOf("Heading up (follows your drive)", "North up"), if (Prefs.northUp(ctx)) 1 else 0) { i ->
                         Prefs.setNorthUp(ctx, i == 1)
@@ -502,7 +503,7 @@ class SettingsActivity : NovaActivity() {
                     }
                 }
                 val iconKeys = VehicleIcon.all.map { it.first }
-                val iconRow = Ui.row(ctx, p, "🚗", "#34A853", "2.3", "Vehicle icon", VehicleIcon.label(Prefs.vehicleIcon(ctx)))
+                val iconRow = Ui.row(ctx, p, "🚗", "#34A853", "3.3", "Vehicle icon", VehicleIcon.label(Prefs.vehicleIcon(ctx)))
                 iconRow.setOnClickListener {
                     choose("Vehicle icon", VehicleIcon.all.map { it.second }, iconKeys.indexOf(Prefs.vehicleIcon(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setVehicleIcon(ctx, iconKeys[i])
@@ -510,7 +511,7 @@ class SettingsActivity : NovaActivity() {
                     }
                 }
                 val sizes = listOf("small" to "Small", "normal" to "Normal", "large" to "Large")
-                val sizeRow = Ui.row(ctx, p, "🔎", "#34A853", "2.4", "Icon size", sizes.first { it.first == Prefs.iconSize(ctx) }.second)
+                val sizeRow = Ui.row(ctx, p, "🔎", "#34A853", "3.4", "Icon size", sizes.first { it.first == Prefs.iconSize(ctx) }.second)
                 sizeRow.setOnClickListener {
                     choose("Icon size", sizes.map { it.second }, sizes.indexOfFirst { it.first == Prefs.iconSize(ctx) }.coerceAtLeast(0)) { i ->
                         Prefs.setIconSize(ctx, sizes[i].first)
@@ -518,19 +519,19 @@ class SettingsActivity : NovaActivity() {
                     }
                 }
                 addCard(listOf(row, dirRow, iconRow, sizeRow))
-                addNote("2.3 and 2.4 change the vehicle on the map from the next trip. The default is the arrow. The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
+                addNote("3.3 and 3.4 change the vehicle on the map from the next trip. The default is the arrow. The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
             }
             "voice" -> {
                 val vls = listOf("en" to "English", "ar" to "العربية", "fr" to "Français")
                 fun vLabel() = vls.first { it.first == Prefs.voiceLang(ctx) }.second
-                val vRow = Ui.row(ctx, p, "🗣", "#1E9BFF", "3.3", "Voice language", vLabel() + if (Prefs.voiceLangRaw(ctx).isBlank()) " (follows the phone)" else "")
+                val vRow = Ui.row(ctx, p, "🗣", "#1E9BFF", "9.3", "Voice language", vLabel() + if (Prefs.voiceLangRaw(ctx).isBlank()) " (follows the phone)" else "")
                 vRow.setOnClickListener {
                     choose("Voice language", vls.map { it.second }, vls.indexOfFirst { it.first == Prefs.voiceLang(ctx) }.coerceAtLeast(0)) { i ->
                         Prefs.setVoiceLang(ctx, vls[i].first)
                         Ui.setSub(vRow, vls[i].second)
                     }
                 }
-                val test = Ui.row(ctx, p, "🔊", "#1E9BFF", "3.2", "Hear a sample", "Plays a short sentence in the voice language") {
+                val test = Ui.row(ctx, p, "🔊", "#1E9BFF", "9.2", "Hear a sample", "Plays a short sentence in the voice language") {
                     val l = Prefs.voiceLang(ctx)
                     val vg = VoiceGuide(ctx, l)
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -548,24 +549,24 @@ class SettingsActivity : NovaActivity() {
                     }, 1200)
                 }
                 addCard(listOf(
-                    Ui.switchRow(ctx, p, "🗣", "#1E9BFF", "3.1", "Speak the directions", Prefs.voiceOn(ctx)) { Prefs.setVoiceOn(ctx, it) },
+                    Ui.switchRow(ctx, p, "🗣", "#1E9BFF", "9.1", "Speak the directions", Prefs.voiceOn(ctx)) { Prefs.setVoiceOn(ctx, it) },
                     test,
                     vRow,
-                    Ui.switchRow(ctx, p, "🧭", "#34A853", "3.4", "Say the compass direction", Prefs.compassVoice(ctx)) { Prefs.setCompassVoice(ctx, it) }
+                    Ui.switchRow(ctx, p, "🧭", "#34A853", "9.4", "Say the compass direction", Prefs.compassVoice(ctx)) { Prefs.setCompassVoice(ctx, it) }
                 ))
-                addNote("3.3 is only for the voice and the banner and Next turns texts during a trip; the screens keep the app language (1.1). Before you choose, it follows the phone if the phone is English, Arabic or French, otherwise English. A new language is used from the next trip. 3.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.")
+                addNote("9.3 is only for the voice and the banner and Next turns texts during a trip; the screens keep the app language (16.1). Before you choose, it follows the phone if the phone is English, Arabic or French, otherwise English. A new language is used from the next trip. 9.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.")
             }
             "navigation" -> {
                 val autoVals = listOf(0, 10, 15, 30, 60)
                 fun autoLabel(v: Int) = if (v == 0) "Off" else "$v seconds"
-                val autoRow = Ui.row(ctx, p, "↩", "#4C7DF0", "4.9", "Return to navigation automatically", autoLabel(Prefs.autoReturn(ctx)))
+                val autoRow = Ui.row(ctx, p, "↩", "#4C7DF0", "6.9", "Return to navigation automatically", autoLabel(Prefs.autoReturn(ctx)))
                 autoRow.setOnClickListener {
                     choose("After no touch for", autoVals.map { autoLabel(it) }, autoVals.indexOf(Prefs.autoReturn(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setAutoReturn(ctx, autoVals[i])
                         Ui.setSub(autoRow, autoLabel(autoVals[i]))
                     }
                 }
-                val unpaved = Ui.row(ctx, p, "🛞", "#C0651E", "4.4", "Unpaved roads", if (Prefs.allowUnpaved(ctx)) "Allow" else "Don't allow")
+                val unpaved = Ui.row(ctx, p, "🛞", "#C0651E", "6.4", "Unpaved roads", if (Prefs.allowUnpaved(ctx)) "Allow" else "Don't allow")
                 unpaved.setOnClickListener {
                     choose("Unpaved roads", listOf("Don't allow", "Allow"), if (Prefs.allowUnpaved(ctx)) 1 else 0) { i ->
                         Prefs.setAllowUnpaved(ctx, i == 1)
@@ -574,25 +575,25 @@ class SettingsActivity : NovaActivity() {
                 }
                 content.addView(Ui.header(ctx, p, "Preferences"))
                 addCard(listOf(
-                    Ui.switchRow(ctx, p, "🚧", "#F25C5C", "4.1", "Avoid toll roads", Prefs.avoidToll(ctx)) { Prefs.setAvoidToll(ctx, it) },
-                    Ui.switchRow(ctx, p, "⛴", "#1EB5F0", "4.2", "Avoid ferries", Prefs.avoidFerry(ctx)) { Prefs.setAvoidFerry(ctx, it) },
-                    Ui.switchRow(ctx, p, "🛣", "#3DBE6E", "4.3", "Avoid freeways", Prefs.avoidMotorway(ctx)) { Prefs.setAvoidMotorway(ctx, it) },
+                    Ui.switchRow(ctx, p, "🚧", "#F25C5C", "6.1", "Avoid toll roads", Prefs.avoidToll(ctx)) { Prefs.setAvoidToll(ctx, it) },
+                    Ui.switchRow(ctx, p, "⛴", "#1EB5F0", "6.2", "Avoid ferries", Prefs.avoidFerry(ctx)) { Prefs.setAvoidFerry(ctx, it) },
+                    Ui.switchRow(ctx, p, "🛣", "#3DBE6E", "6.3", "Avoid freeways", Prefs.avoidMotorway(ctx)) { Prefs.setAvoidMotorway(ctx, it) },
                     unpaved
                 ))
                 addNote("Applied to the next route you search. Unpaved roads: Mapbox and TomTom only. OpenStreetMap may ignore these choices.")
                 content.addView(Ui.header(ctx, p, "While driving"))
                 addCard(listOf(
-                    Ui.switchRow(ctx, p, "⟳", "#4C7DF0", "4.5", "Roundabout diagram", Prefs.roundaboutOn(ctx)) { Prefs.setRoundaboutOn(ctx, it) },
-                    Ui.switchRow(ctx, p, "📱", "#26A69A", "4.6", "Keep the screen on", Prefs.keepScreen(ctx)) { Prefs.setKeepScreen(ctx, it) },
-                    Ui.switchRow(ctx, p, "⏱", "#FF8A00", "4.7", "Suggest a faster route", Prefs.fasterRoute(ctx)) { Prefs.setFasterRoute(ctx, it) },
-                    Ui.row(ctx, p, "🚗", "#1EA7E8", "4.8", "Vehicle details", "Open page 5") { open("vehicle") },
+                    Ui.switchRow(ctx, p, "⟳", "#4C7DF0", "6.5", "Roundabout diagram", Prefs.roundaboutOn(ctx)) { Prefs.setRoundaboutOn(ctx, it) },
+                    Ui.switchRow(ctx, p, "📱", "#26A69A", "6.6", "Keep the screen on", Prefs.keepScreen(ctx)) { Prefs.setKeepScreen(ctx, it) },
+                    Ui.switchRow(ctx, p, "⏱", "#FF8A00", "6.7", "Suggest a faster route", Prefs.fasterRoute(ctx)) { Prefs.setFasterRoute(ctx, it) },
+                    Ui.row(ctx, p, "🚗", "#1EA7E8", "6.8", "Vehicle details", "Open page 5") { open("vehicle") },
                     autoRow
                 ))
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
             }
             "simulation" -> {
                 val speeds = listOf(1, 2, 5, 10)
-                val row = Ui.row(ctx, p, "⏩", "#FF8A00", "12.1", "Start speed", "×${Prefs.simSpeed(ctx)}")
+                val row = Ui.row(ctx, p, "⏩", "#FF8A00", "17.1", "Start speed", "×${Prefs.simSpeed(ctx)}")
                 row.setOnClickListener {
                     choose("Start speed", speeds.map { "×$it" }, speeds.indexOf(Prefs.simSpeed(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setSimSpeed(ctx, speeds[i])
@@ -600,7 +601,7 @@ class SettingsActivity : NovaActivity() {
                     }
                 }
                 addCard(listOf(
-                    Ui.row(ctx, p, "🎬", "#FF8A00", "12.2", "How to use", "Menu › Simulation: pick the start and the end, then Simulate"),
+                    Ui.row(ctx, p, "🎬", "#FF8A00", "17.2", "How to use", "Menu › Simulation: pick the start and the end, then Simulate"),
                     row
                 ))
                 addNote("The car drives the chosen route at the posted speed limit, with the same screens, voice, cameras, roundabout view and traffic colours as a real drive. Where no limit is known it uses the road's average speed. The voice is silent at ×5 and ×10. Simulated drives are marked in Issues & history.")
@@ -668,7 +669,7 @@ class SettingsActivity : NovaActivity() {
                 val kms = listOf(10, 25, 50)
                 fun startDownload(label: String, centre: com.mapbox.geojson.Point?) {
                     if (centre == null) { T.toast(ctx, "No position yet. Open the map first.", Toast.LENGTH_LONG).show(); return }
-                    if (Prefs.mapboxToken(ctx).isBlank()) { T.toast(ctx, "Add the Mapbox token first (Settings 7).", Toast.LENGTH_LONG).show(); return }
+                    if (Prefs.mapboxToken(ctx).isBlank()) { T.toast(ctx, "Add the Mapbox token first (Settings 1).", Toast.LENGTH_LONG).show(); return }
                     choose("Radius around $label", kms.map { "$it km" }, 1) { i ->
                         val dlg = TBuilder(ctx).setTitle("Downloading $label").setMessage("0 %").setCancelable(false).show()
                         OfflineMaps.download(ctx, label, centre, kms[i].toDouble(), { pc ->
@@ -681,15 +682,15 @@ class SettingsActivity : NovaActivity() {
                         }
                     }
                 }
-                val here = Ui.row(ctx, p, "📍", "#1EA7E8", "15.1", "Download around me", "Map of the area where you are now")
+                val here = Ui.row(ctx, p, "📍", "#1EA7E8", "5.1", "Download around me", "Map of the area where you are now")
                 here.setOnClickListener { startDownload("my position", lastKnown()) }
-                val home = Ui.row(ctx, p, "🏠", "#1EA7E8", "15.2", "Download around Home", Saved.home(ctx)?.name ?: "Set Home first")
+                val home = Ui.row(ctx, p, "🏠", "#1EA7E8", "5.2", "Download around Home", Saved.home(ctx)?.name ?: "Set Home first")
                 home.setOnClickListener {
                     val h = Saved.home(ctx)
                     if (h == null) T.toast(ctx, "Set Home on the main screen first.", Toast.LENGTH_LONG).show()
                     else startDownload("Home", com.mapbox.geojson.Point.fromLngLat(h.lon, h.lat))
                 }
-                val mine = Ui.row(ctx, p, "🗂", "#1EA7E8", "15.3", "Downloaded areas", "Tap to see, tap an area to delete")
+                val mine = Ui.row(ctx, p, "🗂", "#1EA7E8", "5.3", "Downloaded areas", "Tap to see, tap an area to delete")
                 mine.setOnClickListener {
                     OfflineMaps.list(ctx) { areas ->
                         runOnUiThread {
@@ -705,43 +706,43 @@ class SettingsActivity : NovaActivity() {
                         }
                     }
                 }
-                val country = Ui.row(ctx, p, "🌍", "#1EA7E8", "15.4", "Download a country", "Search a country, choose the detail, confirm")
+                val country = Ui.row(ctx, p, "🌍", "#1EA7E8", "5.4", "Download a country", "Search a country, choose the detail, confirm")
                 country.setOnClickListener { countrySearch() }
-                val managed = Ui.row(ctx, p, "🔄", "#1EA7E8", "15.5", "Countries and route areas", "Update or delete what you downloaded")
+                val managed = Ui.row(ctx, p, "🔄", "#1EA7E8", "5.5", "Countries and route areas", "Update or delete what you downloaded")
                 managed.setOnClickListener { managedList() }
-                val widthRow = Ui.row(ctx, p, "↔", "#1EA7E8", "15.6", "Route update width", "${Prefs.offlineRouteKm(ctx)} km each side of the route")
+                val widthRow = Ui.row(ctx, p, "↔", "#1EA7E8", "5.6", "Route update width", "${Prefs.offlineRouteKm(ctx)} km each side of the route")
                 widthRow.setOnClickListener {
                     val v = listOf(2, 5, 10)
                     choose("Route update width", v.map { "$it km each side" }, v.indexOf(Prefs.offlineRouteKm(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setOfflineRouteKm(ctx, v[i]); Ui.setSub(widthRow, "${v[i]} km each side of the route")
                     }
                 }
-                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "15.7", "Offline map space", "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
+                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "5.7", "Offline map space", "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
                 space.setOnClickListener {
                     TBuilder(ctx).setTitle("Offline map space")
-                        .setMessage("Mapbox allows ${OfflineMaps.QUOTA} offline map tiles in total. About ${OfflineMaps.packsUsed(ctx)} are used by the areas Nova knows about (an estimate; areas downloaded before build 22 are not counted). One tile covers roughly 100 km², so a whole country usually does not fit. Delete areas in 15.5 or 15.3 to free space.")
+                        .setMessage("Mapbox allows ${OfflineMaps.QUOTA} offline map tiles in total. About ${OfflineMaps.packsUsed(ctx)} are used by the areas Nova knows about (an estimate; areas downloaded before build 22 are not counted). One tile covers roughly 100 km², so a whole country usually does not fit. Delete areas in 5.5 or 5.3 to free space.")
                         .setPositiveButton("Close", null).show()
                 }
                 addCard(listOf(here, home, mine, country, managed, widthRow, space))
-                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 15.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 15.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (15.6).")
+                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 5.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 5.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (5.6).")
             }
             "permissions" -> buildPermissions()
             "mapitems" -> buildMapItems()
             "carlink" -> buildCarLink()
             "mapbase" -> buildMapBase()
             "backup" -> {
-                val make = Ui.row(ctx, p, "💾", "#D9534F", "16.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
+                val make = Ui.row(ctx, p, "💾", "#D9534F", "15.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
                 make.setOnClickListener { askPassword(true) { pw -> createBackup(pw) } }
-                val share = Ui.row(ctx, p, "📤", "#D9534F", "16.2", "Share the last backup", "Send it with any app")
+                val share = Ui.row(ctx, p, "📤", "#D9534F", "15.2", "Share the last backup", "Send it with any app")
                 share.setOnClickListener { shareLastBackup() }
-                val restore = Ui.row(ctx, p, "♻", "#D9534F", "16.3", "Restore from a backup file", "Replaces what is on this phone")
+                val restore = Ui.row(ctx, p, "♻", "#D9534F", "15.3", "Restore from a backup file", "Replaces what is on this phone")
                 restore.setOnClickListener { pickBackup.launch(arrayOf("*/*")) }
                 addCard(listOf(make, share, restore))
                 addNote("The file is saved in Download/NovaNavigation/Backups and only this app, with your password, can open it. There is no way to recover the password, so keep it safe. A backup is made only when you press the button. Restoring replaces every setting, key, saved place and trip here.")
             }
             "vehicle" -> buildVehicle()
             "alerts" -> {
-                val tol = Ui.row(ctx, p, "⚡", "#E5484D", "6.3", "Allowed over the limit", "+${Prefs.tolerance(ctx)} km/h")
+                val tol = Ui.row(ctx, p, "⚡", "#E5484D", "8.3", "Allowed over the limit", "+${Prefs.tolerance(ctx)} km/h")
                 tol.setOnClickListener {
                     val v = listOf(0, 5, 10)
                     choose("Allowed over the limit", v.map { "+$it km/h" }, v.indexOf(Prefs.tolerance(ctx)).coerceAtLeast(0)) { i ->
@@ -749,42 +750,42 @@ class SettingsActivity : NovaActivity() {
                     }
                 }
                 addCard(listOf(
-                    Ui.switchRow(ctx, p, "🚸", "#FF8A00", "6.1", "Show the speed limit sign", Prefs.speedSign(ctx)) { Prefs.setSpeedSign(ctx, it) },
-                    Ui.switchRow(ctx, p, "🔔", "#E5484D", "6.2", "Warn me when I go over the limit", Prefs.overspeed(ctx)) { Prefs.setOverspeed(ctx, it) },
+                    Ui.switchRow(ctx, p, "🚸", "#FF8A00", "8.1", "Show the speed limit sign", Prefs.speedSign(ctx)) { Prefs.setSpeedSign(ctx, it) },
+                    Ui.switchRow(ctx, p, "🔔", "#E5484D", "8.2", "Warn me when I go over the limit", Prefs.overspeed(ctx)) { Prefs.setOverspeed(ctx, it) },
                     tol,
-                    Ui.switchRow(ctx, p, "📷", "#8E44AD", "6.4", "Warn me about speed cameras", Prefs.cameras(ctx)) { Prefs.setCameras(ctx, it) },
-                    Ui.switchRow(ctx, p, "⚠", "#E5484D", "6.5", "Early warning: accidents and jams ahead", Prefs.earlyWarning(ctx)) { Prefs.setEarlyWarning(ctx, it) }
+                    Ui.switchRow(ctx, p, "📷", "#8E44AD", "8.4", "Warn me about speed cameras", Prefs.cameras(ctx)) { Prefs.setCameras(ctx, it) },
+                    Ui.switchRow(ctx, p, "⚠", "#E5484D", "8.5", "Early warning: accidents and jams ahead", Prefs.earlyWarning(ctx)) { Prefs.setEarlyWarning(ctx, it) }
                 ))
-                addNote("6.5  During a trip Nova looks at the next 30 minutes of the route every 2 minutes. If an accident, a closure or heavy traffic would cost you 5 minutes or more, and a different road leaves before it and saves time, Nova speaks and shows Switch or Keep for 30 seconds (Keep is the default). Accidents and closures need a TomTom key (Settings 7.3); without it Nova uses traffic colours only. There are no reports from other drivers, and it works only while the app is open.")
+                addNote("8.5  During a trip Nova looks at the next 30 minutes of the route every 2 minutes. If an accident, a closure or heavy traffic would cost you 5 minutes or more, and a different road leaves before it and saves time, Nova speaks and shows Switch or Keep for 30 seconds (Keep is the default). Accidents and closures need a TomTom key (Settings 1.3); without it Nova uses traffic colours only. There are no reports from other drivers, and it works only while the app is open.")
                 addNote("Speed limits come from Mapbox and are missing on some roads or with other providers. Cameras come from OpenStreetMap: some are missing and some are on the other side of the road. Never rely on this alone. Traffic colours: amber = slow, red = heavy, dark red = stopped.")
             }
             "providers" -> buildProviders()
             "gps" -> {
                 val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 addCard(listOf(
-                    Ui.row(ctx, p, "📡", "#26A69A", "8.1", "GPS status", "Satellites per system, accuracy, speed") {
+                    Ui.row(ctx, p, "📡", "#26A69A", "10.1", "GPS status", "Satellites per system, accuracy, speed") {
                         startActivity(Intent(ctx, GpsActivity::class.java))
                     },
-                    Ui.row(ctx, p, "📍", "#4C7DF0", "8.2", "Location permission", if (fine) "✓ Allowed" else "✗ Not allowed (tap to open Android settings)") {
+                    Ui.row(ctx, p, "📍", "#4C7DF0", "10.2", "Location permission", if (fine) "✓ Allowed" else "✗ Not allowed (tap to open Android settings)") {
                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     },
-                    Ui.switchRow(ctx, p, "🧭", "#26A69A", "8.3", "Use phone motion sensors when the position is lost", Prefs.motionAssist(ctx)) { Prefs.setMotionAssist(ctx, it) },
-                    Ui.row(ctx, p, "⏳", "#26A69A", "8.4", "Keep GPS running after leaving Nova", graceLabel(Prefs.gpsGraceMin(ctx))) {
+                    Ui.switchRow(ctx, p, "🧭", "#26A69A", "10.3", "Use phone motion sensors when the position is lost", Prefs.motionAssist(ctx)) { Prefs.setMotionAssist(ctx, it) },
+                    Ui.row(ctx, p, "⏳", "#26A69A", "10.4", "Keep GPS running after leaving Nova", graceLabel(Prefs.gpsGraceMin(ctx))) {
                         val opts = listOf(1, 5, 30, 0)
                         choose("Keep GPS running after leaving Nova", opts.map { graceLabel(it) }, opts.indexOf(Prefs.gpsGraceMin(ctx)).coerceAtLeast(0)) { i ->
                             Prefs.setGpsGraceMin(ctx, opts[i]); recreate()
                         }
                     }
                 ))
-                addNote("8.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.")
-                addNote("8.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
+                addNote("10.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.")
+                addNote("10.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
             }
             "connector" -> {
                 Prefs.connectorCheckExpiry(ctx)
                 var guard = false
                 val dfmt = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
                 lateinit var swRow: LinearLayout
-                swRow = Ui.switchRow(ctx, p, "⏱", "#7E57C2", "9.0", "Connector on / off", Prefs.connectorActive(ctx)) { v ->
+                swRow = Ui.switchRow(ctx, p, "⏱", "#7E57C2", "18.0", "Connector on / off", Prefs.connectorActive(ctx)) { v ->
                     if (guard) return@switchRow
                     val sw = swRow.getChildAt(swRow.childCount - 1) as androidx.appcompat.widget.SwitchCompat
                     if (v) {
@@ -805,25 +806,25 @@ class SettingsActivity : NovaActivity() {
                 }
                 Ui.setSub(swRow, if (Prefs.connectorActive(ctx)) "On until ${dfmt.format(java.util.Date(Prefs.connectorUntil(ctx)))}" else "Off")
                 addCard(listOf(swRow))
-                addNote("9.0  The connector switches itself off 24 hours after you switch it on. While it is off, Nova sends nothing to the relay and checks nothing.")
-                addNote("9.1  Connector token (GitHub, relay repo only)")
+                addNote("18.0  The connector switches itself off 24 hours after you switch it on. While it is off, Nova sends nothing to the relay and checks nothing.")
+                addNote("18.1  Connector token (GitHub, relay repo only)")
                 val f = field(Prefs.relayToken(ctx), "github_pat_…", true) { Prefs.setRelayToken(ctx, it) }
                 content.addView(f)
                 content.addView(keyRow(f, "github", Guides.github.url) { KeyTest.github(it) })
-                addNote("9.2  Claude can ask for 3 things only: report, errors, devices. The app asks Accept / No first (no answer = No) and only checks while it is open.")
+                addNote("18.2  Claude can ask for 3 things only: report, errors, devices. The app asks Accept / No first (no answer = No) and only checks while it is open.")
             }
             "issues" -> addCard(listOf(
-                Ui.row(ctx, p, "🧾", "#D9534F", "10.1", "Issues & history", "Everything the app recorded (share it to get help)") {
+                Ui.row(ctx, p, "🧾", "#D9534F", "19.1", "Issues & history", "Everything the app recorded (share it to get help)") {
                     startActivity(Intent(ctx, LogActivity::class.java))
                 },
-                Ui.row(ctx, p, "📁", "#4C7DF0", "10.2", "Files", "Log, reports and updates are kept in Download/NovaNavigation"),
-                Ui.row(ctx, p, "🌐", "#7E57C2", "10.3", "Report a wrong translation", "Writes the wrong text and your correction in Issues & history") {
+                Ui.row(ctx, p, "📁", "#4C7DF0", "19.2", "Files", "Log, reports and updates are kept in Download/NovaNavigation"),
+                Ui.row(ctx, p, "🌐", "#7E57C2", "19.3", "Report a wrong translation", "Writes the wrong text and your correction in Issues & history") {
                     reportTranslation()
                 }
             ))
             "about" -> addCard(listOf(
-                Ui.row(ctx, p, "ℹ", "#1CA3DC", "11.1", "Nova Navigation", BuildInfo.footer(ctx)),
-                Ui.row(ctx, p, "⬇", "#34A853", "11.2", "Check for updates", "Last check: ${Prefs.lastUpdateCheckText(ctx)} (also once a day)") {
+                Ui.row(ctx, p, "ℹ", "#1CA3DC", "20.1", "Nova Navigation", BuildInfo.footer(ctx)),
+                Ui.row(ctx, p, "⬇", "#34A853", "20.2", "Check for updates", "Last check: ${Prefs.lastUpdateCheckText(ctx)} (also once a day)") {
                     UpdateFlow.run(ctx, manual = true)
                 }
             ))
@@ -869,13 +870,13 @@ class SettingsActivity : NovaActivity() {
         content.addView(hs)
         paint()
         content.addView(desc)
-        addNote("5.1  Vehicle type. The map providers used here route cars only, so Taxi and Motorcycle give the same routes as Private for now. The choice is kept for when a provider supports it.")
+        addNote("7.1  Vehicle type. The map providers used here route cars only, so Taxi and Motorcycle give the same routes as Private for now. The choice is kept for when a provider supports it.")
     }
 
     private fun buildProviders() {
         val ctx = this
         val cur = providers.indexOfFirst { it.first == Prefs.provider(ctx) }.coerceAtLeast(0)
-        val prov = Ui.row(ctx, p, "🧭", "#8E44AD", "7.1", "Search & route provider", providers[cur].second)
+        val prov = Ui.row(ctx, p, "🧭", "#8E44AD", "1.1", "Search & route provider", providers[cur].second)
         prov.setOnClickListener {
             choose("Search & route provider", providers.map { it.second }, providers.indexOfFirst { it.first == Prefs.provider(ctx) }.coerceAtLeast(0)) { i ->
                 Prefs.setProvider(ctx, providers[i].first)
@@ -885,22 +886,22 @@ class SettingsActivity : NovaActivity() {
         addCard(listOf(prov))
         addNote("The map picture is always Mapbox. If the chosen provider fails, Nova tries the others that have a key, and OpenStreetMap last.")
 
-        addNote("7.2  Mapbox public token (starts with pk.)")
+        addNote("1.2  Mapbox public token (starts with pk.)")
         val mb = field(Prefs.mapboxToken(ctx), "pk.…", false) { Prefs.setMapboxToken(ctx, it) }
         content.addView(mb)
         content.addView(keyRow(mb, "mapbox", Guides.mapbox.url) { KeyTest.mapbox(it) })
 
-        addNote("7.3  TomTom key")
+        addNote("1.3  TomTom key")
         val tt = field(Prefs.tomtomKey(ctx), "TomTom key", false) { Prefs.setTomtomKey(ctx, it) }
         content.addView(tt)
         content.addView(keyRow(tt, "tomtom", Guides.tomtom.url) { KeyTest.tomtom(it) })
 
-        addNote("7.4  Google key (Places API New + Routes API)")
+        addNote("1.4  Google key (Places API New + Routes API)")
         val gg = field(Prefs.googleKey(ctx), "Google key", false) { Prefs.setGoogleKey(ctx, it) }
         content.addView(gg)
         content.addView(keyRow(gg, "google", Guides.google.url) { KeyTest.google(it) })
 
-        addNote("7.5  OpenStreetMap needs no key. It has no live traffic or speed limits, and its free servers are for light use.")
+        addNote("1.5  OpenStreetMap needs no key. It has no live traffic or speed limits, and its free servers are for light use.")
         content.addView(NButton(ctx).apply {
             text = "OpenStreetMap guide"
             setOnClickListener { startActivity(Intent(ctx, GuideActivity::class.java).putExtra("guide", "osm")) }
@@ -914,7 +915,7 @@ class SettingsActivity : NovaActivity() {
     /** 15.4: search a country, choose the detail, confirm, download inside the border. */
     private fun countrySearch() {
         val ctx = this
-        if (Prefs.mapboxToken(ctx).isBlank()) { T.toast(ctx, "Add the Mapbox token first (Settings 7).", Toast.LENGTH_LONG).show(); return }
+        if (Prefs.mapboxToken(ctx).isBlank()) { T.toast(ctx, "Add the Mapbox token first (Settings 1).", Toast.LENGTH_LONG).show(); return }
         val field = NEditText(ctx).apply { hint = "Country (for example Oman, UAE, Tunisia, Saudi)"; setSingleLine(true) }
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0); addView(field) }
         TBuilder(ctx).setTitle("Download a country").setView(box)
@@ -941,7 +942,7 @@ class SettingsActivity : NovaActivity() {
         val need = OfflineMaps.packsFor(c.areaKm2)
         if (need + OfflineMaps.packsUsed(ctx) > OfflineMaps.QUOTA) {
             TBuilder(ctx).setTitle("Too big for the Mapbox limit")
-                .setMessage("${c.name} needs about $need of the ${OfflineMaps.QUOTA} offline map tiles Mapbox allows, and about ${OfflineMaps.packsUsed(ctx)} are already used. Delete an old area (15.5) or use 15.1 and 15.2 for the area around you or Home. Roads-only detail does not save tiles.")
+                .setMessage("${c.name} needs about $need of the ${OfflineMaps.QUOTA} offline map tiles Mapbox allows, and about ${OfflineMaps.packsUsed(ctx)} are already used. Delete an old area (5.5) or use 5.1 and 5.2 for the area around you or Home. Roads-only detail does not save tiles.")
                 .setPositiveButton("Close", null).show()
             return
         }

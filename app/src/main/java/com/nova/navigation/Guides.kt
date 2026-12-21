@@ -116,9 +116,9 @@ object Guides {
               "عد إلى Nova والصق المفتاح هنا واضغط اختبار المفتاح. العلامة الخضراء تعني أن البحث والمسارات تعمل.",
               "Revenez dans Nova, collez la clé ici et touchez Tester la clé. Une coche verte signifie que la recherche et les itinéraires fonctionnent.")
         ),
-        T("TomTom gives live traffic for search and routes. Paste the key in Settings 7.3 and tap Test key.",
-          "يوفر TomTom حركة المرور المباشرة للبحث والمسارات. الصق المفتاح في الإعدادات 7.3 واضغط اختبار المفتاح.",
-          "TomTom fournit le trafic en direct pour la recherche et les itinéraires. Collez la clé dans Réglages 7.3 et touchez Tester la clé.")
+        T("TomTom gives live traffic for search and routes. Paste the key in Settings 1.3 and tap Test key.",
+          "يوفر TomTom حركة المرور المباشرة للبحث والمسارات. الصق المفتاح في الإعدادات 1.3 واضغط اختبار المفتاح.",
+          "TomTom fournit le trafic en direct pour la recherche et les itinéraires. Collez la clé dans Réglages 1.3 et touchez Tester la clé.")
     )
 
     val google = Guide(
@@ -140,7 +140,7 @@ object Guides {
               "قيّد المفتاح بهذا التطبيق وحدّد سقفاً للإنفاق.",
               "Limitez la clé à cette appli et fixez un plafond de dépenses.")
         ),
-        T("Paste the key in Settings 7.4. Google is the only provider that needs a payment card on file: set a budget alert. Enable Places API (New) and Routes API.",
+        T("Paste the key in Settings 1.4. Google is the only provider that needs a payment card on file: set a budget alert. Enable Places API (New) and Routes API.",
           "الصق المفتاح في الإعدادات 7.4. Google هو المزوّد الوحيد الذي يتطلب بطاقة دفع: فعّل تنبيه الميزانية. فعّل Places API (New) وRoutes API.",
           "Collez la clé dans Réglages 7.4. Seul fournisseur qui demande une carte bancaire : activez une alerte de budget. Activez Places API (New) et Routes API.")
     )
@@ -158,7 +158,7 @@ object Guides {
               "مجاني لكنه يحتاج إلى الإنترنت، وبلا حركة مرور مباشرة أو حدود سرعة. الخوادم المجانية للاستخدام الخفيف.",
               "Gratuit mais nécessite internet, sans trafic en direct ni limites de vitesse. Les serveurs gratuits sont pour un usage léger.")
         ),
-        T("Choose it in Settings 7.1. It is also the last fallback if the others fail.", "اختره من الإعدادات 7.1. وهو أيضاً الخيار الأخير إذا فشلت البقية.", "Choisissez-le dans Réglages 7.1. C'est aussi le dernier recours si les autres échouent.")
+        T("Choose it in Settings 1.1. It is also the last fallback if the others fail.", "اختره من الإعدادات 1.1. وهو أيضاً الخيار الأخير إذا فشلت البقية.", "Choisissez-le dans Réglages 1.1. C'est aussi le dernier recours si les autres échouent.")
     )
 
     val gemini = Guide(

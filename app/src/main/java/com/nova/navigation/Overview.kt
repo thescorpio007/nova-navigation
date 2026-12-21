@@ -94,7 +94,7 @@ class Overview(private val m: MainActivity) {
         return m.lastPoint
     }
 
-    /** The vehicle icon (Settings 2.3) on the map while the overview is open, turned to the driving direction. */
+    /** The vehicle icon (Settings 3.3) on the map while the overview is open, turned to the driving direction. */
     private fun placeCar() {
         val mv = m.mapView ?: return
         val pt = carPoint()

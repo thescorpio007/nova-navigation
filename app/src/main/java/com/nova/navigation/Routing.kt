@@ -146,7 +146,7 @@ object Routing {
         if (r.json == null || r.code !in 200..299) {
             return null to Failure(
                 when {
-                    r.code == 401 -> "Mapbox refused the token. Check it in Settings › 7.2."
+                    r.code == 401 -> "Mapbox refused the token. Check it in Settings › 1.2."
                     r.code == -1 -> "No internet connection. Try again."
                     else -> "Search is not available now (HTTP ${r.code})."
                 }
@@ -183,7 +183,7 @@ object Routing {
         if (r.json == null) {
             return null to Failure(if (r.code == -1) "No internet connection. Try again." else "Routing is not available now (HTTP ${r.code}).")
         }
-        if (r.code == 401) return null to Failure("Mapbox refused the token. Check it in Settings › 7.2.")
+        if (r.code == 401) return null to Failure("Mapbox refused the token. Check it in Settings › 1.2.")
         val code = r.json.optString("code")
         if (code != "Ok") {
             NovaLog.warn("ROUTE", "Directions code=$code ${r.json.optString("message")}")
