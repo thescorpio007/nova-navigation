@@ -340,6 +340,13 @@ object Prefs {
     fun updateSeen(c: Context): Int = sp(c).getInt("update_seen", 0)
     fun setUpdateSeen(c: Context, v: Int) { sp(c).edit().putInt("update_seen", v).apply() }
 
+    fun autoMapOn(c: Context): Boolean = sp(c).getBoolean("auto_map_on", true)
+    fun setAutoMapOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("auto_map_on", v).apply() }
+    fun autoMapNet(c: Context): String = sp(c).getString("auto_map_net", "any").let { if (it == "wifi") "wifi" else "any" }
+    fun setAutoMapNet(c: Context, v: String) { sp(c).edit().putString("auto_map_net", v).apply() }
+    fun autoMapState(c: Context): String = sp(c).getString("auto_map_state", "") ?: ""
+    fun setAutoMapState(c: Context, v: String) { sp(c).edit().putString("auto_map_state", v).apply() }
+
     fun routeMax(c: Context) = sp(c).getInt("route_max", 6)
     fun setRouteMax(c: Context, v: Int) = sp(c).edit().putInt("route_max", v).apply()
     fun routeSrc(c: Context, p: String) = sp(c).getBoolean("route_src_$p", true)

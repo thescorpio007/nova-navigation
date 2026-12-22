@@ -248,6 +248,8 @@ class MainActivity : NovaActivity() {
         handler.postDelayed(pollTask, 5_000)
         handler.postDelayed(gpsTask, 1_000)
         UpdateWatcher.foreground = this
+        handler.removeCallbacks(autoMapTask)
+        handler.postDelayed(autoMapTask, 20_000)
         if (intent?.getBooleanExtra("update", false) == true) {
             intent.removeExtra("update")
             Prefs.setUpdateSnoozeUntil(this, 0L)
@@ -1354,8 +1356,20 @@ class MainActivity : NovaActivity() {
         }
     }
 
+    private val autoMapTask = object : Runnable {
+        override fun run() {
+            try {
+                val l = LocationHub.lastLoc
+                val fresh = l != null && System.currentTimeMillis() - l.time < 10 * 60_000L
+                AutoMap.check(applicationContext, if (fresh) Point.fromLngLat(l!!.longitude, l.latitude) else null, nav != null || simMode)
+            } catch (_: Throwable) {}
+            handler.postDelayed(this, 5 * 60_000L)
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(autoMapTask)
         handler.removeCallbacks(hubStopTask)
         if (hubOn) { hubOn = false; LocationHub.stop() }
         nav?.end(false)

@@ -48,14 +48,15 @@ object OfflineMaps {
     }
 
     /** Downloads the style and the tiles up to zoom 14 around a point. */
-    fun download(c: Context, label: String, centre: Point, km: Double, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+    fun download(c: Context, label: String, centre: Point, km: Double, onProgress: (Int) -> Unit, netMode: String? = null, onDone: (String?) -> Unit) {
         val ts = System.currentTimeMillis()
         val id = "${label.replace('|', ' ')}|${km.toInt()}|$ts"
         val g = box(centre, km)
         val need = packsFor((2 * km) * (2 * km))
         if (need + packsUsed(c) > QUOTA) { onDone(overQuotaMessage(c, need)); return }
-        load(c, id, g, 14, false, onProgress, { h -> h }) { err ->
+        load(c, id, g, 14, false, onProgress, { h -> h }, netMode) { err ->
             if (err == null) {
+                lastId = id
                 val ring = g.coordinates()[0]
                 addMeta(c, Meta(id, label, "area", 14, ts, ts, ring.minOf { it.longitude() }, ring.minOf { it.latitude() }, ring.maxOf { it.longitude() }, ring.maxOf { it.latitude() }, packsFor((2 * km) * (2 * km))))
                 saveGeo(c, ts, g.toJson())
@@ -69,11 +70,13 @@ object OfflineMaps {
      * acceptExpired false asks the server again for tiles that expired, so an update fetches what changed.
      * onHandle receives the cancel handle once the tile download has started.
      */
+    @Volatile var lastId: String = ""
+
     fun load(
         c: Context, id: String, geometry: Geometry, maxZoom: Int, acceptExpired: Boolean,
-        onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit
+        onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, netMode: String? = null, onDone: (String?) -> Unit
     ) {
-        NetPick.acquire(c) { err ->
+        NetPick.acquire(c, netMode) { err ->
             if (err != null) { onDone(err); return@acquire }
             loadInner(c, id, geometry, maxZoom, acceptExpired, onProgress, onHandle) { e -> NetPick.release(c); onDone(e) }
         }

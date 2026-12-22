@@ -23,9 +23,9 @@ object NetPick {
         else -> "any connection"
     }
 
-    fun acquire(c: Context, done: (String?) -> Unit) {
+    fun acquire(c: Context, modeOverride: String? = null, done: (String?) -> Unit) {
         release(c)
-        val mode = Prefs.dlNet(c)
+        val mode = modeOverride ?: Prefs.dlNet(c)
         if (mode == "any") { done(null); return }
         val cm = c.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val order = when (mode) { "wifi" -> listOf(NetworkCapabilities.TRANSPORT_WIFI); "bt" -> listOf(NetworkCapabilities.TRANSPORT_BLUETOOTH); else -> listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_BLUETOOTH) }

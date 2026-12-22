@@ -1000,7 +1000,26 @@ class SettingsActivity : NovaActivity() {
                         .setMessage("Mapbox allows ${OfflineMaps.QUOTA} offline map tiles in total. About ${OfflineMaps.packsUsed(ctx)} are used by the areas Nova knows about (an estimate; areas downloaded before build 22 are not counted). One tile covers roughly 100 km², so a whole country usually does not fit. Delete areas in 5.5 or 5.3 to free space.")
                         .setPositiveButton("Close", null).show()
                 }
+                fun autoSub(): String {
+                    val s = AutoMap.state(ctx)
+                    return if (s == null) "Not downloaded yet" else "Updated " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US).format(java.util.Date(s.at)) + " · centre " + String.format(java.util.Locale.US, "%.2f, %.2f", s.lat, s.lon)
+                }
+                val autoRow = Ui.row(ctx, p, "🛰", "#1EA7E8", "5.10", "Area status", autoSub())
+                autoRow.setOnClickListener { Ui.setSub(autoRow, autoSub()) }
+                val netLabels = listOf("Any network", "Wi-Fi only")
+                val netRow = Ui.row(ctx, p, "📶", "#1EA7E8", "5.9", "Automatic map: connection", netLabels[if (Prefs.autoMapNet(ctx) == "wifi") 1 else 0])
+                netRow.setOnClickListener {
+                    choose("Automatic map: connection", netLabels, if (Prefs.autoMapNet(ctx) == "wifi") 1 else 0) { i ->
+                        Prefs.setAutoMapNet(ctx, if (i == 1) "wifi" else "any"); Ui.setSub(netRow, netLabels[i])
+                    }
+                }
                 addCard(listOf(here, home, mine, country, managed, widthRow, space))
+                content.addView(Ui.header(ctx, p, "Automatic map around me"))
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "🗺", "#1EA7E8", "5.8", "Keep the map around me up to date", Prefs.autoMapOn(ctx)) { Prefs.setAutoMapOn(ctx, it) },
+                    netRow, autoRow
+                ))
+                addNote("While Nova is open it keeps one area, 25 km each side of you (Around me (auto)), downloaded without asking: at the first start, when you are more than 5 km from its centre, and when it is older than 7 days. A new area replaces the old automatic one; areas you download yourself are not touched. A small notice shows the progress for 3 seconds at a time. It never starts during a trip or a simulation. With Any network it also uses mobile data (about tens of MB each time); choose Wi-Fi only in 5.9 to save data. If it fails it tries again later; see Issues & history (AUTOMAP lines).")
                 addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 5.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 5.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (5.6).")
             }
             "permissions" -> buildPermissions()
