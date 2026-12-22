@@ -114,15 +114,15 @@ class ArrowView(c: Context) : View(c) {
         val len = s * 0.46f
         val ex = fx + sign * sin(rad).toFloat() * len
         val ey = fy - cos(rad).toFloat() * len
-        val dim = color and 0x00FFFFFF or 0x30000000
+        val dim = color and 0x00FFFFFF or 0x38000000
         line.color = dim; fillP.color = dim
         val fullW = line.strokeWidth
-        line.strokeWidth = fullW * 0.55f
+        line.strokeWidth = fullW * 0.38f
         val ox = if (type == "off ramp") fx else fx - sign * sin(rad).toFloat() * len
         val oy = if (type == "off ramp") s * 0.1f else ey
         val lx = if (type == "off ramp") ox else ox + sign * sin(rad).toFloat() * k * 1.1f
         cv.drawLine(fx, fy, lx, oy + (if (type == "off ramp") 1f else cos(rad).toFloat()) * k * 1.1f, line)
-        head(cv, ox, oy, if (type == "off ramp") 0f else -sign * a, k * 0.8f)
+        head(cv, ox, oy, if (type == "off ramp") 0f else -sign * a, k * 0.5f)
         line.strokeWidth = fullW
         line.color = color; fillP.color = color
         cv.drawLine(cx, s * 0.94f, fx, fy, line)
@@ -266,5 +266,32 @@ class ReturnArrowView(c: Context) : View(c) {
             lineTo(X(0.36f), Y(0.28f)); lineTo(X(0.36f), Y(0.48f)); lineTo(X(0.78f), Y(0.48f)); close()
         }
         cv.drawPath(path, p)
+    }
+}
+
+/** Small traffic-light sign with a distance underneath (banner, build 70). */
+class SignalSignView(c: Context) : View(c) {
+    private var dist = ""
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF222222.toInt() }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF8A8A8A.toInt() }
+    private val lamp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+
+    fun setDistance(d: String) { if (d != dist) { dist = d; invalidate() } }
+
+    override fun onDraw(cv: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val bw = w * 0.78f
+        val bh = h * 0.66f
+        val x0 = (w - bw) / 2
+        edge.strokeWidth = w * 0.06f
+        cv.drawRoundRect(RectF(x0, 0f, x0 + bw, bh), bw * 0.3f, bw * 0.3f, body)
+        cv.drawRoundRect(RectF(x0, 0f, x0 + bw, bh), bw * 0.3f, bw * 0.3f, edge)
+        val r = bw * 0.27f
+        val cx = w / 2
+        val colors = intArrayOf(0xFFE53935.toInt(), 0xFF6B5B1E.toInt(), 0xFF1E5B2E.toInt())
+        for (i in 0..2) { lamp.color = colors[i]; cv.drawCircle(cx, bh * (0.2f + 0.3f * i), r, lamp) }
+        txt.textSize = h * 0.15f
+        cv.drawText(dist, cx, h * 0.93f, txt)
     }
 }

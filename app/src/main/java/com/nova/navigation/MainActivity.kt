@@ -422,6 +422,22 @@ class MainActivity : NovaActivity() {
         handler.removeCallbacks(dotTask)
     }
 
+    /** Build 70: leaving Nova during a trip turns it into a small floating window (picture-in-picture). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        try {
+            if (nav != null && Prefs.pipOn(this) && android.os.Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode) {
+                enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4)).build())
+                NovaLog.info("NAV", "Floating window started")
+            }
+        } catch (e: Throwable) { NovaLog.warn("NAV", "Floating window not started: ${e.javaClass.simpleName} ${e.message}") }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        try { nav?.setPip(isInPictureInPictureMode) } catch (_: Throwable) {}
+    }
+
     override fun onStop() {
         super.onStop()
         unlistenHub()

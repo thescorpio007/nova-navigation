@@ -19,6 +19,7 @@ class RoundaboutView(ctx: Context) : View(ctx) {
     class Arm(val angle: Double, val number: Int, val chosen: Boolean)
 
     private var arms: List<Arm> = emptyList()
+    private var realArms: List<Arm> = emptyList()
     private var title = ""
     private var approx = false
     var compact = false
@@ -45,7 +46,7 @@ class RoundaboutView(ctx: Context) : View(ctx) {
     private var numApprox = false
 
     /** What was drawn, for the test log. */
-    val chosenAngleDeg: Int get() = Math.round(arms.firstOrNull { it.chosen }?.angle ?: 0.0).toInt()
+    val chosenAngleDeg: Int get() = Math.round(realArms.firstOrNull { it.chosen }?.angle ?: 0.0).toInt()
     val realAngles: Boolean get() = !approx
     val ringMetres: Int get() = Math.round(ringM).toInt()
     val armCount: Int get() = arms.size
@@ -58,12 +59,40 @@ class RoundaboutView(ctx: Context) : View(ctx) {
     /** Where the drawn arms came from: "osm", "provider" or "own exit only". For the test log. */
     var armSource = ""
         private set
-    val armsText: String get() = arms.sortedBy { it.number }.joinToString("; ") { "#${it.number} ${Math.round(it.angle)}°" + if (it.chosen) " (yours)" else "" }
+    val armsText: String get() = realArms.sortedBy { it.number }.joinToString("; ") { r ->
+        val d = arms.firstOrNull { it.number == r.number }
+        "#${r.number} ${Math.round(r.angle)}°" + (if (d != null) " drawn ${Math.round(d.angle)}°" else "") + if (r.chosen) " (yours)" else ""
+    }
 
     fun show(step: Routing.Step, entryBearing: Double? = null, exitBearing: Double? = null, osm: RoundOsm.Result? = null) {
         if (!(osm != null && computeFromOsm(step, entryBearing, exitBearing, osm))) computeArms(step, entryBearing, exitBearing)
+        realArms = arms
+        arms = snapArms(arms)
         title = if (step.exit < 1) "Roundabout" else "Take exit ${step.exit}"
         invalidate()
+    }
+
+    /**
+     * Build 70: the entry road is at the bottom and every exit is drawn at an orthogonal slot (left 270, ahead 0,
+     * right 90). Extra roads sit exactly in the middle of a gap (45 degrees), one per gap, up to 7 exits in all.
+     * Your exit gets its slot first, then the roads closest to a slot.
+     */
+    private fun snapArms(src: List<Arm>): List<Arm> {
+        if (src.isEmpty()) return src
+        val ortho = doubleArrayOf(-90.0, 0.0, 90.0)
+        val all = doubleArrayOf(-135.0, -90.0, -45.0, 0.0, 45.0, 90.0, 135.0)
+        fun near(a: Double) = ortho.minByOrNull { Math.abs(it - a) }!!
+        val order = src.sortedWith(compareBy<Arm>({ if (it.chosen) 0 else 1 }, { Math.abs(it.angle - near(it.angle)) }))
+        val used = HashSet<Double>()
+        val out = ArrayList<Arm>()
+        for (a in order) {
+            val prim = near(a.angle)
+            val slot = if (prim !in used) prim
+                else all.filter { it !in used }.minByOrNull { Math.abs(it - a.angle) } ?: prim
+            used.add(slot)
+            out.add(Arm(slot, a.number, a.chosen))
+        }
+        return out
     }
 
     private fun max1(x: Int) = if (x < 1) 1 else x

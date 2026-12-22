@@ -843,7 +843,8 @@ open class SettingsActivity : NovaActivity() {
                     autoRow,
                     Ui.switchRow(ctx, p, "〰", "#8E6CF0", "6.10", "Smooth car movement", Prefs.smoothMove(ctx)) { Prefs.setSmoothMove(ctx, it) },
                     Ui.switchRow(ctx, p, "🚇", "#5C6BC0", "6.18", "Tunnel mode (keep my place, dark screen)", Prefs.tunnelMode(ctx)) { Prefs.setTunnelMode(ctx, it) },
-                    Ui.switchRow(ctx, p, "🚦", "#E53935", "6.19", "Traffic lights ahead (bigger, with a warning)", Prefs.trafficLights(ctx)) { Prefs.setTrafficLights(ctx, it) }
+                    Ui.switchRow(ctx, p, "🚦", "#E53935", "6.19", "Traffic lights ahead (bigger, with a warning)", Prefs.trafficLights(ctx)) { Prefs.setTrafficLights(ctx, it) },
+                    Ui.switchRow(ctx, p, "🪟", "#1CA3DC", "6.20", "Floating window while driving (when I leave Nova)", Prefs.pipOn(ctx)) { Prefs.setPipOn(ctx, it) }
                 ))
                 val maxVals = listOf(1, 2, 3, 4, 6, 8)
                 val maxRow = Ui.row(ctx, p, "🧭", "#1EA7E8", "6.11", "Maximum routes", "${Prefs.routeMax(ctx)}")
@@ -1138,7 +1139,8 @@ open class SettingsActivity : NovaActivity() {
                 Ui.row(ctx, p, "ℹ", "#1CA3DC", "20.1", "Nova Navigation", BuildInfo.footer(ctx)),
                 Ui.row(ctx, p, "⬇", "#34A853", "20.2", "Check for updates", "Last check: ${Prefs.lastUpdateCheckText(ctx)} (also once a day)") {
                     UpdateFlow.run(ctx, manual = true)
-                }
+                },
+                Ui.switchRow(ctx, p, "📶", "#34A853", "20.3", "Download updates on Wi-Fi automatically (you still tap Install)", Prefs.autoWifiUpdate(ctx)) { Prefs.setAutoWifiUpdate(ctx, it) }
             ))
         }
     }

@@ -168,6 +168,7 @@ class NavSession(
     private lateinit var gpsBanner: TextView
     private lateinit var bannerBox: LinearLayout
     private lateinit var arrowView: ArrowView
+    private lateinit var signalSign: SignalSignView
     private lateinit var markerView: ImageView
     private var markerSize = 0
     private lateinit var bannerRef: TextView
@@ -512,6 +513,7 @@ class NavSession(
     @SuppressLint("MissingPermission")
     fun start() {
         Supervisor.reset()
+        if (Prefs.pipOn(act)) NavService.start(act)
         LocationHub.jumpBaseM = if (Brain.on(act, "gps_jump")) Brain.num(act, "gps_jump") else 0.0
         lastJumps = LocationHub.jumpsIgnored
         if (Prefs.keepScreen(act)) act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -595,6 +597,7 @@ class NavSession(
     fun end(arrived: Boolean) {
         if (ended) return
         ended = true
+        NavService.stop(act)
         handler.removeCallbacksAndMessages(null)
         try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
         try {
@@ -950,7 +953,22 @@ class NavSession(
 
     // ------------------------------------------------------------------ UI
 
+    private val ownViews = ArrayList<View>()
+    private val pipSaved = HashMap<View, Int>()
+
+    /** Build 70: in the floating window only the banner and the map stay; everything else is hidden and comes back after. */
+    fun setPip(on: Boolean) {
+        if (on) {
+            pipSaved.clear()
+            for (v in ownViews) { if (v === topBox) continue; pipSaved[v] = v.visibility; v.visibility = View.GONE }
+        } else {
+            for ((v, vis) in pipSaved) v.visibility = vis
+            pipSaved.clear()
+        }
+    }
+
     private fun add(v: View, lp: FrameLayout.LayoutParams) {
+        ownViews.add(v)
         root.addView(v, lp)
         views.add(v)
         if (tunnelDark && !pal.night && v !== markerView) darken(v, true)
@@ -1012,15 +1030,17 @@ class NavSession(
         }
         val arrowSlot = FrameLayout(act)
         arrowView = ArrowView(act).apply { color = pal.text; weight = 1.8f }
-        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
+        signalSign = SignalSignView(act).apply { visibility = View.GONE }
+        arrowSlot.addView(signalSign, FrameLayout.LayoutParams(dp(34), dp(74), Gravity.START or Gravity.CENTER_VERTICAL))
+        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.END or Gravity.CENTER_VERTICAL))
         roundabout = RoundaboutView(act).apply {
             compact = true
             style(pal.text, pal.sub, pal.accent)
             visibility = View.GONE
             setOnClickListener { showBigRoundabout() }
         }
-        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER))
-        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(8) })
+        arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.END or Gravity.CENTER_VERTICAL))
+        bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(110), dp(84)).apply { marginEnd = dp(6) })
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         bannerDist = NTextView(act).apply { textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -1344,25 +1364,27 @@ class NavSession(
     }
 
     private fun buildSimBar() {
+        // build 70: the simulation controls are a vertical bar on the left edge, centred in the free area
         val bar = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Ui.round(pal.card, dp(26).toFloat())
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = Ui.round(pal.card, dp(18).toFloat())
             elevation = dp(8).toFloat()
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(4), dp(6), dp(4), dp(6))
         }
+        val w = dp(54)
         bar.addView(NTextView(act).apply {
-            text = "SIMULATION"; textSize = 11f
+            text = "SIMU-\nLATION"; textSize = 9f; gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK)
-            background = Ui.round(Color.parseColor("#FFB300"), dp(10).toFloat())
-            setPadding(dp(8), dp(3), dp(8), dp(3))
-        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+            background = Ui.round(Color.parseColor("#FFB300"), dp(9).toFloat())
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+        }, LinearLayout.LayoutParams(w, -2).apply { bottomMargin = dp(4) })
         bar.addView(NTextView(act).apply {
             text = "⏮"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener { rewind(false) }
             setOnLongClickListener { rewind(true); true }
-        }, LinearLayout.LayoutParams(dp(44), dp(40)))
+        }, LinearLayout.LayoutParams(w, dp(38)))
         val play = NTextView(act).apply {
             text = "⏸"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener {
@@ -1371,28 +1393,28 @@ class NavSession(
             }
         }
         simPlay = play
-        bar.addView(play, LinearLayout.LayoutParams(dp(44), dp(40)))
+        bar.addView(play, LinearLayout.LayoutParams(w, dp(38)))
         for (k in listOf(1, 2, 5, 10)) {
             val tv = NTextView(act).apply {
-                text = "×$k"; textSize = 16f; gravity = Gravity.CENTER
+                text = "×$k"; textSize = 15f; gravity = Gravity.CENTER
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setPadding(0, dp(6), 0, dp(6))
                 setOnClickListener { setSimMult(k) }
             }
             paintChip(tv, k == simMult)
             simChips.add(k to tv)
-            bar.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
+            bar.addView(tv, LinearLayout.LayoutParams(w, dp(36)).apply { topMargin = dp(3) })
         }
         bar.addView(NTextView(act).apply {
             text = "🧪"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener { simPanel?.let { it.visibility = if (it.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(w, dp(38)).apply { topMargin = dp(3) })
         bar.addView(NTextView(act).apply {
             text = "⏭"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(pal.text)
             setOnClickListener { engine.advance(max(0.0, engine.remainingInStep() - 150.0)); simSyncAfterSeek(); spoken.clear(); refresh() }
-        }, LinearLayout.LayoutParams(dp(44), dp(40)).apply { marginStart = dp(6) })
+        }, LinearLayout.LayoutParams(w, dp(38)))
         simBar = bar
-        add(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(112)) })
+        add(bar, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { setMargins(dp(4), 0, 0, dp(40)) })
         buildSimPanel()
     }
 
@@ -2872,6 +2894,15 @@ class NavSession(
             val h = hazList.firstOrNull { it.first - along in 0.0..800.0 }
             if (h != null) { stripText = "⚠ ${h.second} · ${Units.distanceShort(h.first - along)}"; stripBg = "#FF8A65" }
         }
+        // build 70: a traffic-light sign beside the banner arrow, about 12 s of driving before the signal (100 to 500 m)
+        try {
+            if (Prefs.trafficLights(act) && lightAl.isNotEmpty()) {
+                val signD = (speed * 12.0).coerceIn(100.0, 500.0)
+                val sl = lightAl.firstOrNull { it - along in -5.0..signD }
+                if (sl != null) { signalSign.setDistance(Units.distanceShort(max(0.0, sl - along))); signalSign.visibility = View.VISIBLE }
+                else signalSign.visibility = View.GONE
+            } else signalSign.visibility = View.GONE
+        } catch (_: Throwable) {}
         if (stripText == null && Prefs.trafficLights(act) && speed > 3.0) {
             val warnD = max(80.0, speed * 10.0)
             val li = lightAl.indexOfFirst { it - along in 0.0..warnD }

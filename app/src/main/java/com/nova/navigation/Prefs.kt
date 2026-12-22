@@ -187,6 +187,12 @@ object Prefs {
     /** Tunnel mode: keep the place on the route up to 10 minutes without GPS and dim the screen (Settings 6.18). */
     fun tunnelMode(c: Context) = sp(c).getBoolean("tunnel_mode", true)
     fun setTunnelMode(c: Context, v: Boolean) = sp(c).edit().putBoolean("tunnel_mode", v).apply()
+    /** Build 70: download updates by itself on Wi-Fi (Settings 20.3); the install always asks. */
+    fun autoWifiUpdate(c: Context) = sp(c).getBoolean("auto_wifi_update", true)
+    fun setAutoWifiUpdate(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_wifi_update", v).apply()
+    /** Build 70: floating picture-in-picture window while driving (Settings 6.20). */
+    fun pipOn(c: Context) = sp(c).getBoolean("pip_on", true)
+    fun setPipOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("pip_on", v).apply()
     /** Traffic lights ahead (Settings 6.19): drawn bigger and announced about 10 seconds before. */
     fun trafficLights(c: Context) = sp(c).getBoolean("traffic_lights", true)
     fun setTrafficLights(c: Context, v: Boolean) = sp(c).edit().putBoolean("traffic_lights", v).apply()
