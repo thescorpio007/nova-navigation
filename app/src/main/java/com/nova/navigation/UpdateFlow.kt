@@ -23,8 +23,8 @@ object UpdateFlow {
                 TBuilder(a)
                     .setTitle("Update available: build ${info.build}")
                     .setMessage("Download and install now? You are on build ${BuildInfo.label(a)}.")
-                    .setNegativeButton("Later") { _, _ -> UpdateWatcher.snooze(a) }
-                    .setPositiveButton("Download") { _, _ -> download(a, info) }
+                    .setNegativeButton(if (manual) "Cancel" else "Later") { _, _ -> if (!manual) UpdateWatcher.snooze(a) }
+                    .setPositiveButton(if (manual) "Install" else "Download") { _, _ -> download(a, info) }
                     .show()
             }
         }

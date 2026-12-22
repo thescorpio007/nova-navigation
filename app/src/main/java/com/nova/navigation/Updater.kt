@@ -35,6 +35,7 @@ object Updater {
                 val j = JSONObject(r.body?.string() ?: "{}")
                 val tag = j.optString("tag_name")
                 val build = tag.removePrefix("build-").toIntOrNull() ?: 0
+                Prefs.setUpdateSeen(c, build)
                 var apk = ""
                 var sha = ""
                 val assets = j.optJSONArray("assets")

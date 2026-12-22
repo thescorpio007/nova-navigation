@@ -337,6 +337,9 @@ object Prefs {
     fun setTtsPitch(c: Context, v: Int) = sp(c).edit().putInt("tts_pitch", v).apply()
     fun arNames(c: Context) = sp(c).getString("ar_names", "script") ?: "script"
     fun setArNames(c: Context, v: String) = sp(c).edit().putString("ar_names", v).apply()
+    fun updateSeen(c: Context): Int = sp(c).getInt("update_seen", 0)
+    fun setUpdateSeen(c: Context, v: Int) { sp(c).edit().putInt("update_seen", v).apply() }
+
     fun routeMax(c: Context) = sp(c).getInt("route_max", 6)
     fun setRouteMax(c: Context, v: Int) = sp(c).edit().putInt("route_max", v).apply()
     fun routeSrc(c: Context, p: String) = sp(c).getBoolean("route_src_$p", true)

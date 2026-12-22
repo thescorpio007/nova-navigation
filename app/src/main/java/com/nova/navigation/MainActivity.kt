@@ -620,7 +620,9 @@ class MainActivity : NovaActivity() {
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
         item("🧾", "Issues & history") { startActivity(Intent(this, LogActivity::class.java)) }
-        item("🔴", "Shut off") { nav?.end(false); NovaApp.shutDown(this) }
+        item("⬆️", "Update") { UpdateFlow.run(this, manual = true) }
+        updateRow = panelV.getChildAt(panelV.childCount - 1) as? TextView
+        item("🔴", "Quit / Off") { nav?.end(false); NovaApp.shutDown(this) }
         panelV.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         panelV.addView(NTextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
         val menuScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(pal.card) }
@@ -630,9 +632,23 @@ class MainActivity : NovaActivity() {
         menuLayer = layer
     }
 
+    private var updateRow: TextView? = null
+
+    private fun refreshUpdateRow() {
+        val seen = Prefs.updateSeen(this)
+        val cur = Updater.currentBuild(this)
+        updateRow?.text = "⬆️   " + T.t("Update") + " · " + (if (seen > cur) T.t("build") + " $seen" else T.t("up to date"))
+    }
+
     private fun showMenu(on: Boolean) {
         menuLayer?.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) menuLayer?.bringToFront()
+        if (on) {
+            menuLayer?.bringToFront()
+            refreshUpdateRow()
+            if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 10 * 60_000L) {
+                Thread { try { Updater.check(applicationContext) } catch (_: Throwable) {}; runOnUiThread { refreshUpdateRow() } }.start()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- bottom sheet: search, chips, recent
