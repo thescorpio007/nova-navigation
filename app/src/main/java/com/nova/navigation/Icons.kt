@@ -31,7 +31,7 @@ class ArrowView(c: Context) : View(c) {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.BUTT       // build 69: crisp, sharp-edged arrows
         strokeJoin = Paint.Join.MITER
-        strokeMiter = 4f
+        strokeMiter = 6f
     }
     private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
@@ -78,28 +78,40 @@ class ArrowView(c: Context) : View(c) {
         cv.drawPath(p, fillP)
     }
 
-    /** Stem, rounded bend and a run at [ang] degrees (0 up, 90 right). */
+    /** Build 71: one solid shape, thick stem, sharp corner, big flat-based head (like a road sign). */
     private fun bend(cv: Canvas, s: Float, ang: Float) {
         val cx = s / 2
-        val k = s * 0.19f
+        val w = line.strokeWidth
+        val hl = w * 1.6f           // head length
+        val hh = w * 1.35f          // head half width
         val rad = Math.toRadians(ang.toDouble())
         val dx = sin(rad).toFloat()
         val dy = -cos(rad).toFloat()
-        val bottom = s * 0.94f
-        val corner = if (ang == 0f) s * 0.5f else s * 0.58f
-        val tipLen = if (ang == 0f) 0f else s * 0.4f
-        val tx = cx + dx * tipLen
-        val ty = if (ang == 0f) s * 0.06f else corner + dy * tipLen
+        val bottom = s * 0.96f
         val p = Path()
-        p.moveTo(cx, bottom)
         if (ang == 0f) {
-            p.lineTo(cx, ty + k * 1.2f)
-        } else {
-            p.lineTo(cx, corner)
-            p.lineTo(tx - dx * k * 1.2f, ty - dy * k * 1.2f)
+            val tipY = s * 0.03f
+            p.moveTo(cx - w / 2, bottom); p.lineTo(cx - w / 2, tipY + hl); p.lineTo(cx - hh, tipY + hl)
+            p.lineTo(cx, tipY); p.lineTo(cx + hh, tipY + hl); p.lineTo(cx + w / 2, tipY + hl); p.lineTo(cx + w / 2, bottom); p.close()
+            cv.drawPath(p, fillP)
+            return
         }
-        cv.drawPath(p, line)
-        head(cv, tx, ty, ang, k)
+        val corner = s * 0.56f
+        val tipLen = s * 0.42f
+        val tx = cx + dx * tipLen
+        val ty = corner + dy * tipLen
+        // centre line: (cx,bottom) -> (cx,corner) -> tip; stroke it with a sharp miter, then add the head
+        val body = Path().apply {
+            moveTo(cx, bottom); lineTo(cx, corner)
+            lineTo(tx - dx * (hl - 1f), ty - dy * (hl - 1f))
+        }
+        cv.drawPath(body, line)
+        cv.save()
+        cv.translate(tx, ty)
+        cv.rotate(ang)
+        val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
+        cv.drawPath(hp, fillP)
+        cv.restore()
     }
 
     private fun fork(cv: Canvas, s: Float) {

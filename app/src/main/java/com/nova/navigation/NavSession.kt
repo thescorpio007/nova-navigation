@@ -167,6 +167,7 @@ class NavSession(
     private lateinit var topBox: LinearLayout
     private lateinit var gpsBanner: TextView
     private lateinit var bannerBox: LinearLayout
+    private lateinit var arrowSlotV: FrameLayout
     private lateinit var arrowView: ArrowView
     private lateinit var signalSign: SignalSignView
     private lateinit var markerView: ImageView
@@ -956,13 +957,68 @@ class NavSession(
     private val ownViews = ArrayList<View>()
     private val pipSaved = HashMap<View, Int>()
 
-    /** Build 70: in the floating window only the banner and the map stay; everything else is hidden and comes back after. */
+    @Volatile private var pipMode = false
+    private val pipTick = object : Runnable {
+        override fun run() {
+            if (!pipMode || ended) return
+            pipEnforce()
+            handler.postDelayed(this, 400)
+        }
+    }
+    private val pipLayoutL = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pipMode) pipEnforce() }
+
+    /** Build 71: floating window = slim banner (20 %) + map (80 %), everything scales with the window. */
+    private fun pipEnforce() {
+        try {
+            for (v in ownViews) if (v !== topBox && v.visibility != View.GONE) v.visibility = View.GONE
+            for (i in 0 until topBox.childCount) { val c = topBox.getChildAt(i); if (c !== bannerBox && c.visibility != View.GONE) c.visibility = View.GONE }
+            thenRow.visibility = View.GONE; nowOn.visibility = View.GONE; bannerRef.visibility = View.GONE; signalSign.visibility = View.GONE
+            val h = root.height
+            if (h <= 0) return
+            val bh = (h * 0.20f).toInt()
+            val lp = topBox.layoutParams as FrameLayout.LayoutParams
+            if (lp.height != bh) { lp.height = bh; topBox.layoutParams = lp }
+            topBox.setPadding(0, 0, 0, 0)
+            bannerBox.setPadding(bh / 8, 0, bh / 8, 0)
+            val a = (bh * 0.86f).toInt()
+            fun fix(v: View, w: Int, hh: Int) { val l = v.layoutParams; if (l.width != w || l.height != hh) { l.width = w; l.height = hh; v.layoutParams = l } }
+            fix(arrowView, a, a); fix(roundabout, a, a)
+            val sl = arrowSlotV.layoutParams as LinearLayout.LayoutParams
+            if (sl.width != a || sl.height != a) { sl.width = a; sl.height = a; sl.marginEnd = bh / 10; arrowSlotV.layoutParams = sl }
+            bannerDist.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, bh * 0.38f)
+            TextViewCompat.setAutoSizeTextTypeWithDefaults(bannerText, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+            bannerText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, bh * 0.2f)
+        } catch (_: Throwable) {}
+    }
+
     fun setPip(on: Boolean) {
+        if (on == pipMode) return
         if (on) {
             pipSaved.clear()
-            for (v in ownViews) { if (v === topBox) continue; pipSaved[v] = v.visibility; v.visibility = View.GONE }
+            for (v in ownViews) { if (v === topBox) continue; pipSaved[v] = v.visibility }
+            pipMode = true
+            root.addOnLayoutChangeListener(pipLayoutL)
+            pipEnforce()
+            handler.post(pipTick)
         } else {
+            pipMode = false
+            root.removeOnLayoutChangeListener(pipLayoutL)
+            handler.removeCallbacks(pipTick)
+            try {
+                val lp = topBox.layoutParams as FrameLayout.LayoutParams
+                lp.height = -2; topBox.layoutParams = lp
+                topBox.setPadding(0, 0, 0, 0)
+                bannerBox.setPadding(dp(12), 0, dp(12), dp(4))
+                fun fix(v: View, w: Int, hh: Int) { val l = v.layoutParams; l.width = w; l.height = hh; v.layoutParams = l }
+                fix(arrowView, dp(72), dp(72)); fix(roundabout, dp(84), dp(84))
+                val sl = arrowSlotV.layoutParams as LinearLayout.LayoutParams
+                sl.width = dp(110); sl.height = dp(84); sl.marginEnd = dp(6); arrowSlotV.layoutParams = sl
+                bannerDist.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 28f)
+                bannerText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            } catch (_: Throwable) {}
             for ((v, vis) in pipSaved) v.visibility = vis
+            for (i in 0 until topBox.childCount) { val c = topBox.getChildAt(i); if (c !== bannerBox && c !== gpsBanner && c !== turnsPanel) c.visibility = View.VISIBLE }
             pipSaved.clear()
         }
     }
@@ -1029,6 +1085,7 @@ class NavSession(
             setOnClickListener { toggleTurns() }
         }
         val arrowSlot = FrameLayout(act)
+        arrowSlotV = arrowSlot
         arrowView = ArrowView(act).apply { color = pal.text; weight = 1.8f }
         signalSign = SignalSignView(act).apply { visibility = View.GONE }
         arrowSlot.addView(signalSign, FrameLayout.LayoutParams(dp(34), dp(74), Gravity.START or Gravity.CENTER_VERTICAL))
@@ -1908,7 +1965,7 @@ class NavSession(
                     .zoom(curZoom)
                     .bearing(bearing)
                     .pitch(if (northUp) 0.0 else 50.0)
-                    .padding(EdgeInsets(mv.height * (if (northUp) 0.28 else 0.42), 0.0, 0.0, 0.0))
+                    .padding(EdgeInsets(mv.height * (if (pipMode) 0.42 else if (northUp) 0.28 else 0.42), 0.0, 0.0, 0.0))
                     .build()
             )
             camBearingApplied = bearing

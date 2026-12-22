@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (vertical simulation bar, signal sign, Wi-Fi updates, floating window)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: vertical simulation bar, roundabout always 4 orthogonal arms, traffic-light sign, hourly Wi-Fi-only update download, floating window (picture-in-picture). Earlier: lane notices removed, clearer sharp-edged arrows (banner, lanes, Then, Next turns), bold return arrow, new Settings sheet button on the driving screen, yellow Layers button shows Map items only. Untested on a phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (clean solid turn arrows, slim floating window)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: clean solid turn arrows, floating window with slim banner and 80% map. Earlier: vertical simulation bar, roundabout always 4 orthogonal arms, traffic-light sign, hourly Wi-Fi-only update download, floating window (picture-in-picture). Earlier: lane notices removed, clearer sharp-edged arrows (banner, lanes, Then, Next turns), bold return arrow, new Settings sheet button on the driving screen, yellow Layers button shows Map items only. Untested on a phone."
