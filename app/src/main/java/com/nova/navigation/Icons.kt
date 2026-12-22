@@ -29,8 +29,9 @@ class ArrowView(c: Context) : View(c) {
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.BUTT       // build 69: crisp, sharp-edged arrows
+        strokeJoin = Paint.Join.MITER
+        strokeMiter = 4f
     }
     private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
@@ -94,9 +95,7 @@ class ArrowView(c: Context) : View(c) {
         if (ang == 0f) {
             p.lineTo(cx, ty + k * 1.2f)
         } else {
-            val r = s * 0.12f
-            p.lineTo(cx, corner + r)
-            p.quadTo(cx, corner, cx + dx * r, corner + dy * r)
+            p.lineTo(cx, corner)
             p.lineTo(tx - dx * k * 1.2f, ty - dy * k * 1.2f)
         }
         cv.drawPath(p, line)
@@ -165,8 +164,8 @@ class ArrowView(c: Context) : View(c) {
         cv.save()
         cv.translate(x, y)
         cv.rotate(deg)
-        val kk = k * (1f + (weight - 1f) * 0.45f)
-        val p = Path().apply { moveTo(0f, 0f); lineTo(-kk, kk * 1.4f); lineTo(kk, kk * 1.4f); close() }
+        val kk = k * 1.15f * (1f + (weight - 1f) * 0.45f)
+        val p = Path().apply { moveTo(0f, 0f); lineTo(-kk, kk * 1.3f); lineTo(kk, kk * 1.3f); close() }
         cv.drawPath(p, fillP)
         cv.restore()
     }
@@ -240,5 +239,32 @@ class CompassView(c: Context) : View(c) {
             p.isFakeBoldText = true
             cv.drawText("N", w / 2, h - s * 0.1f, p)
         }
+    }
+}
+
+/** Blue circle with a bold black return arrow filling about half of it (build 69). */
+class ReturnArrowView(c: Context) : View(c) {
+    var fillColor = 0xFF2EC4F1.toInt()
+    var ink = 0xFF0B0B0B.toInt()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    override fun onDraw(cv: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val s = min(w, h)
+        p.color = fillColor
+        cv.drawCircle(w / 2, h / 2, s / 2, p)
+        p.color = ink
+        // arrow about 50% of the circle: shaft goes left to right, turns up at the right end, head points left
+        val a = s * 0.5f
+        val x0 = w / 2 - a / 2
+        val y0 = h / 2 - a / 2
+        fun X(v: Float) = x0 + v * a
+        fun Y(v: Float) = y0 + v * a
+        val path = Path().apply {
+            moveTo(X(0.78f), Y(0.02f)); lineTo(X(0.98f), Y(0.02f)); lineTo(X(0.98f), Y(0.70f))
+            lineTo(X(0.36f), Y(0.70f)); lineTo(X(0.36f), Y(0.92f)); lineTo(X(0.0f), Y(0.60f))
+            lineTo(X(0.36f), Y(0.28f)); lineTo(X(0.36f), Y(0.48f)); lineTo(X(0.78f), Y(0.48f)); close()
+        }
+        cv.drawPath(path, p)
     }
 }

@@ -93,5 +93,10 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="Settings" />
+        <activity
+            android:name=".SettingsSheetActivity"
+            android:exported="false"
+            android:theme="@style/SheetTheme"
+            android:label="Settings" />
     </application>
 </manifest>

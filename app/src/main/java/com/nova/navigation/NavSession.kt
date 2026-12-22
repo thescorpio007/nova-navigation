@@ -172,7 +172,7 @@ class NavSession(
     private var markerSize = 0
     private lateinit var bannerRef: TextView
     private lateinit var backBtn: TextView
-    private lateinit var backCircle: TextView
+    private lateinit var backCircle: View
     private lateinit var recBtn: TextView
     private lateinit var recTag: TextView
     private var lastRecAt = 0L
@@ -199,6 +199,7 @@ class NavSession(
     private var satBadge: SatBadge? = null
     private var robotBtn: View? = null
     private var searchBtn: View? = null
+    private var itemsBtn: View? = null
 
     private fun badgeDefaultLp() {
         val b = satBadge ?: return
@@ -322,9 +323,15 @@ class NavSession(
         var count = rightColView.childCount
         var size = (avail - gap * (count - 1)) / count
         searchBtn?.visibility = View.VISIBLE
+        itemsBtn?.visibility = View.VISIBLE
         if (size < dp(38)) {
             searchBtn?.visibility = View.GONE
             count = rightColView.childCount - 1
+            size = (avail - gap * (count - 1)) / count
+        }
+        if (size < dp(34)) {
+            itemsBtn?.visibility = View.GONE
+            count -= 1
             size = (avail - gap * (count - 1)) / count
         }
         size = size.coerceIn(dp(34), dp(50))
@@ -1005,7 +1012,7 @@ class NavSession(
         }
         val arrowSlot = FrameLayout(act)
         arrowView = ArrowView(act).apply { color = pal.text; weight = 1.8f }
-        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+        arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
         roundabout = RoundaboutView(act).apply {
             compact = true
             style(pal.text, pal.sub, pal.accent)
@@ -1166,11 +1173,8 @@ class NavSession(
             setOnClickListener { recenter() }
         }
         // build 66: the Back button lives in this circle: crosshair while following, ↩ after the map was moved
-        backCircle = NTextView(act).apply {
-            text = "↩"; textSize = 28f; gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.BLACK)
-            background = Ui.round(pal.accent, dp(27).toFloat())
+        backCircle = ReturnArrowView(act).apply {
+            fillColor = pal.accent
             visibility = View.GONE
             setOnClickListener { recenter() }
         }
@@ -1236,6 +1240,12 @@ class NavSession(
         rightCol.addView(muteBtn, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("✕", Color.parseColor("#C62828"), Color.WHITE).apply {
             setOnClickListener { confirmEnd() }
+        }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
+        itemsBtn = circleText("🗂", pal.card).apply { setOnClickListener { MapItemsPanel.show(act) } }
+        rightCol.addView(itemsBtn!!, 4, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
+        rightCol.addView(circleText("☰", pal.card).apply {
+            textSize = 24f
+            setOnClickListener { act.startActivity(android.content.Intent(act, SettingsSheetActivity::class.java)) }
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         val lift = if (sim) 176 else 116
         liftPx = dp(lift)
@@ -2528,29 +2538,19 @@ class NavSession(
             lanesRow.addView(box, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(if (k == 0) 0 else dp(3), 0, if (k == list.size - 1) 0 else dp(3), 0) })
         }
         lanesRow.visibility = View.VISIBLE
+        // build 69: the notices under the lane row are gone; the voice advice stays
         if (info.estimated) {
-            lanePill.text = T.t("Estimated lanes: no lane data for this road")
-            lanePill.setTextColor(pal.text)
-            lanePill.background = Ui.round(pal.chip, dp(16).toFloat())
-            lanePill.visibility = View.VISIBLE
+            lanePill.visibility = View.GONE
         } else if (info.inferred) {
             val text = VoiceGuide.laneProbably(lang, info.inferFam, info.inferN)
-            lanePill.text = text
-            lanePill.setTextColor(Color.BLACK)
-            lanePill.background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
-            lanePill.visibility = View.VISIBLE
-            laneChip.text = T.t("Likely lanes")
-            laneChip.setTextColor(pal.text)
-            laneChip.visibility = View.VISIBLE
+            lanePill.visibility = View.GONE
+            laneChip.visibility = View.GONE
             if (remain < 1200.0 && "ln$idx" !in spoken) { spoken.add("ln$idx"); say(text) }
         } else {
             val stay = Lanes.stayIn(all)
             if (stay.isNotEmpty()) {
                 val text = Lanes.advice(lang, stay, all.size)
-                lanePill.text = text
-                lanePill.setTextColor(Color.BLACK)
-                lanePill.background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
-                lanePill.visibility = View.VISIBLE
+                lanePill.visibility = View.GONE
                 if (remain < 1200.0 && "ln$idx" !in spoken) { spoken.add("ln$idx"); say(text) }
             }
         }

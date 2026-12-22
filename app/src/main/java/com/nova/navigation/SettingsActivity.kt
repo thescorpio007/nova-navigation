@@ -32,7 +32,7 @@ import kotlin.concurrent.thread
  *  8 Location & GPS   9 Claude connector   10 Issues & history   11 About
  * Changes are saved as soon as you make them.
  */
-class SettingsActivity : NovaActivity() {
+open class SettingsActivity : NovaActivity() {
 
     private lateinit var p: Theme.Pal
     private lateinit var content: LinearLayout
@@ -137,7 +137,7 @@ class SettingsActivity : NovaActivity() {
         return bar
     }
 
-    private fun open(id: String) = startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", id))
+    private fun open(id: String) = startActivity(Intent(this, this::class.java).putExtra("page", id))
 
     private fun addCard(rows: List<View>): LinearLayout {
         val c = Ui.card(this, p)

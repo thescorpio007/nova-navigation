@@ -586,7 +586,7 @@ class MainActivity : NovaActivity() {
             col.addView(comp, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(roundBtn("＋", 26f) { zoomMap(1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
             col.addView(roundBtn("－", 26f) { zoomMap(-1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
-            col.addView(roundBtn("🗂") { layersPanel() }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
+            col.addView(roundBtn("🗂") { MapItemsPanel.show(this) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(roundBtn("🤖") { openAi() }, LinearLayout.LayoutParams(dp(50), dp(50)))
             root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(40), dp(12), 0) })
             chrome.add(col)
