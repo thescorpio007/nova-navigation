@@ -14,7 +14,9 @@ object Trips {
         val id: Long, val sim: Boolean, val from: String, val to: String, val startedAt: Long,
         val durationS: Double, val distanceM: Double, val maxKmh: Double, val avgKmh: Double,
         val overspeed: Int, val cameras: Int, val reroutes: Int, val arrived: Boolean,
-        val plannedS: Double, val plannedM: Double
+        val plannedS: Double, val plannedM: Double,
+        /** build 66: what the live supervisor corrected, e.g. "3 (GPS jump ignored x2, ...)"; empty on older trips */
+        val corrections: String = ""
     )
 
     private fun file(c: Context) = File(c.filesDir, "trips.json")
@@ -31,7 +33,7 @@ object Trips {
                     o.getLong("id"), o.optBoolean("sim"), o.optString("from"), o.optString("to"), o.optLong("at"),
                     o.optDouble("dur"), o.optDouble("dist"), o.optDouble("max"), o.optDouble("avg"),
                     o.optInt("over"), o.optInt("cams"), o.optInt("rer"), o.optBoolean("arr"),
-                    o.optDouble("pS"), o.optDouble("pM")
+                    o.optDouble("pS"), o.optDouble("pM"), o.optString("fx")
                 ))
             }
         } catch (e: Throwable) {
@@ -46,7 +48,7 @@ object Trips {
             a.put(JSONObject().put("id", it.id).put("sim", it.sim).put("from", it.from).put("to", it.to).put("at", it.startedAt)
                 .put("dur", it.durationS).put("dist", it.distanceM).put("max", it.maxKmh).put("avg", it.avgKmh)
                 .put("over", it.overspeed).put("cams", it.cameras).put("rer", it.reroutes).put("arr", it.arrived)
-                .put("pS", it.plannedS).put("pM", it.plannedM))
+                .put("pS", it.plannedS).put("pM", it.plannedM).put("fx", it.corrections))
         }
         try { file(c).writeText(a.toString()) } catch (e: Throwable) { NovaLog.warn("TRIPS", "Could not save the trip history: ${e.message}") }
     }
@@ -56,9 +58,9 @@ object Trips {
         NovaLog.info("TRIPS", "Trip saved${if (t.sim) " (simulation)" else ""}: ${Units.distance(t.distanceM)}")
     }
 
-    fun remove(c: Context, id: Long) = write(c, list(c).filter { it.id != id })
+    fun remove(c: Context, id: Long) { write(c, list(c).filter { it.id != id }); TripReview.deleteLog(c, id) }
 
-    fun clear(c: Context) { try { file(c).delete() } catch (_: Throwable) {} }
+    fun clear(c: Context) { try { file(c).delete() } catch (_: Throwable) {}; TripReview.deleteAll(c) }
 
     private fun date(t: Long) = SimpleDateFormat("EEE d MMM yyyy HH:mm", Locale.US).format(Date(t))
 
@@ -82,6 +84,7 @@ object Trips {
         append("Over-speed alerts: ").append(t.overspeed).append('\n')
         append("Speed cameras passed: ").append(t.cameras).append('\n')
         append("Route recalculations: ").append(t.reroutes).append('\n')
+        if (t.corrections.isNotEmpty()) append("Supervisor corrections: ").append(t.corrections).append('\n')
         append("Planned: ").append(km(t.plannedM)).append(", ").append(Units.hm(t.plannedS)).append('\n')
         append("Finished: ").append(if (t.arrived) "arrived" else "ended before arrival")
     }
@@ -107,6 +110,7 @@ object Trips {
                 append("${t.from} → ${t.to}\n")
                 append("- ${km(t.distanceM)} in ${Units.hm(t.durationS)}, average ${String.format(Locale.US, "%.0f", t.avgKmh)} km/h, top ${String.format(Locale.US, "%.0f", t.maxKmh)} km/h\n")
                 append("- Over-speed alerts ${t.overspeed}, cameras passed ${t.cameras}, recalculations ${t.reroutes}, ${if (t.arrived) "arrived" else "ended early"}\n")
+                if (t.corrections.isNotEmpty()) append("- Supervisor corrections: ${t.corrections}\n")
             }
         }
     }

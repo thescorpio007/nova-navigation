@@ -34,6 +34,7 @@ object Backup {
             .put("data", Prefs.exportAll(c))
         val tf = File(c.filesDir, "trips.json")
         j.put("trips", if (tf.exists()) tf.readText() else "[]")
+        j.put("brain", Brain.export(c))
         val raw = ByteArrayOutputStream()
         GZIPOutputStream(raw).use { it.write(j.toString().toByteArray()) }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -62,6 +63,7 @@ object Backup {
     fun restore(c: Context, j: JSONObject) {
         Prefs.importAll(c, j.getJSONObject("data"))
         File(c.filesDir, "trips.json").writeText(j.optString("trips", "[]"))
+        if (j.has("brain")) Brain.import(c, j.optString("brain"))
         NovaLog.info("BACKUP", "Restored from a backup made with build ${j.optString("build")}")
     }
 }

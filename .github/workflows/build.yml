@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (position dot, tunnel mode, traffic lights, reliable speed)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: own position dot and following on the main map; tunnel mode with dark screen (6.18); traffic lights with warning (6.19); camera icons that cover the map icons; one alert strip above the bottom bar; reliable speed with accuracy; zoom buttons never auto-return; big red X on place pickers; automatic route area update (5.11). Untested on a phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (supervisor, Brain, roundabout, banner)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: live supervisor (false off-route held, GPS jumps, lanes, banner re-sync, map following) with Corrections in reports; Brain (Settings 22) with history, revert, reset and Review this trip; roundabout drawn from OpenStreetMap with all exits numbered; bigger entry and exit arrows; thicker banner arrow and one-line street name; speed chip in the bottom-left corner; Back button moved into the bottom-bar circle. Untested on a phone."

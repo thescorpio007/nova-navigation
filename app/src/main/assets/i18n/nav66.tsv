@@ -1,0 +1,54 @@
+A position that jumps further than this (the basic limit; it grows with speed and accuracy) is ignored and counted as a correction.	الموقع الذي يقفز أبعد من هذا (الحد الأساسي؛ ويزداد مع السرعة والدقة) يُتجاهل ويُحتسب تصحيحاً.	Une position qui saute plus loin que cette limite (la limite de base ; elle grandit avec la vitesse et la précision) est ignorée et comptée comme une correction.
+A single bad fix or a short wander does not start a new route. Leaving the route must last this long before Nova recalculates.	موقع سيئ واحد أو ابتعاد قصير لا يبدأ مساراً جديداً. يجب أن يستمر الخروج عن المسار هذه المدة قبل أن يعيد Nova الحساب.	Une seule mauvaise position ou un court écart ne lance pas un nouvel itinéraire. La sortie doit durer ce temps avant que Nova recalcule.
+Allowed	المسموح	Autorisé
+Applied. You can undo it in Settings 22.	تم التطبيق. يمكنك التراجع عنه في الإعدادات 22.	Appliqué. Vous pouvez l'annuler dans les Réglages 22.
+Average	المتوسط	Moyenne
+Brain	الدماغ	Cerveau
+Change the number	تغيير الرقم	Changer le nombre
+Changes	التغييرات	Modifications
+Default	الافتراضي	Par défaut
+Every rule back to its default	كل قاعدة تعود إلى قيمتها الافتراضية	Chaque règle revient à sa valeur par défaut
+Fix contradicting lanes	تصحيح المسارات المتناقضة	Corriger les voies contradictoires
+GPS silent while moving faster than this on the route starts tunnel mode (Settings 6.18 must be on).	صمت GPS أثناء التحرك بأسرع من هذا على المسار يبدأ وضع النفق (يجب تشغيل الإعداد 6.18).	Un GPS muet en roulant plus vite que cette vitesse sur l'itinéraire lance le mode tunnel (le réglage 6.18 doit être activé).
+History of changes	سجل التغييرات	Historique des modifications
+Hold a false off-route	تجاهل الخروج الكاذب عن المسار	Retenir une fausse sortie d'itinéraire
+If the banner has not been refreshed for this long while driving, it is rebuilt from the route position.	إذا لم تُحدَّث اللافتة طوال هذه المدة أثناء القيادة تُعاد بناؤها من موقعك على المسار.	Si le bandeau n'est pas actualisé pendant ce temps en roulant, il est reconstruit à partir de la position sur l'itinéraire.
+If the map is not following the car (the car is further than this from the screen centre while following), it is recentred.	إذا لم تتبع الخريطة السيارة (السيارة أبعد من هذا عن مركز الشاشة أثناء التتبع) يُعاد توسيطها.	Si la carte ne suit pas la voiture (elle est plus loin que cela du centre de l'écran en suivi), elle est recentrée.
+If the painted lane arrows do not lead to the manoeuvre, Nova shows the likely lanes instead and says so.	إذا كانت أسهم المسارات المرسومة لا تؤدي إلى المناورة، يعرض Nova المسارات المحتملة بدلاً منها ويقول ذلك.	Si les flèches peintes ne mènent pas à la manœuvre, Nova affiche les voies probables et le signale.
+Ignore GPS jumps	تجاهل قفزات GPS	Ignorer les sauts GPS
+Longest time Nova keeps the car on the route without GPS.	أطول مدة يبقي فيها Nova السيارة على المسار دون GPS.	Durée maximale pendant laquelle Nova garde la voiture sur l'itinéraire sans GPS.
+Next	التالي	Suivant
+No change is proposed.	لا يُقترح أي تغيير.	Aucune modification n'est proposée.
+No change yet.	لا تغيير بعد.	Aucune modification.
+No log was kept for this trip, so it cannot be reviewed.	لم يُحفظ سجل لهذه الرحلة، لذلك لا يمكن مراجعتها.	Aucun journal n'a été conservé pour ce trajet : il ne peut pas être analysé.
+Nothing to undo.	لا شيء للتراجع عنه.	Rien à annuler.
+Nova sends the assistant only its own log lines for this trip and the rule numbers (no keys, no saved places). It can only propose number or on/off changes; nothing changes unless you approve each one.	يرسل Nova إلى المساعد أسطر سجله الخاصة بهذه الرحلة وأرقام القواعد فقط (بلا مفاتيح ولا أماكن محفوظة). يمكنه اقتراح تغيير الأرقام أو التشغيل/الإيقاف فقط؛ ولا يتغير شيء دون موافقتك على كل تغيير.	Nova envoie à l'assistant seulement ses lignes de journal de ce trajet et les nombres des règles (ni clés ni lieux enregistrés). Il ne peut proposer que des changements de nombre ou d'activation ; rien ne change sans votre accord pour chacun.
+Re-sync banner, Then row and voice	إعادة مزامنة اللافتة وصف «ثم» والصوت	Resynchroniser bandeau, ligne Ensuite et voix
+Repair map following	إصلاح تتبّع الخريطة	Réparer le suivi de la carte
+Reset every rule to its default?	إعادة كل قاعدة إلى قيمتها الافتراضية؟	Rétablir toutes les règles par défaut ?
+Reset to defaults	إعادة الضبط إلى الافتراضي	Rétablir les valeurs par défaut
+Revert last change	التراجع عن آخر تغيير	Annuler la dernière modification
+Review	مراجعة	Analyser
+Review failed	فشلت المراجعة	Échec de l'analyse
+Review this trip	راجع هذه الرحلة	Analyser ce trajet
+Review this trip?	مراجعة هذه الرحلة؟	Analyser ce trajet ?
+Reviewing the trip…	جارٍ مراجعة الرحلة…	Analyse du trajet…
+Saved. You can undo it with Revert last change.	تم الحفظ. يمكنك التراجع بزر التراجع عن آخر تغيير.	Enregistré. Vous pouvez l'annuler avec Annuler la dernière modification.
+Supervisor corrections	تصحيحات المشرف	Corrections du superviseur
+The Brain holds the rules the live supervisor follows while you drive: it ignores a GPS jump, holds a false off-route, fixes lane arrows that contradict the turn, re-syncs the banner and repairs a map that stops following. It uses fixed rules, not an assistant, and never shows a popup while you drive; the number of corrections is shown in each trip report. After a trip, Review this trip (Trips & reports, or the end-of-trip card) can ask your Ask AI assistant (Settings 14) to read Nova's log lines for that trip and propose number or on/off changes to these rules; each proposal needs your Apply (Cancel is the default). Nothing else changes. The Brain is part of the password-locked backup and is also saved as a text file in Download/NovaNavigation/Brain.	يحتفظ الدماغ بالقواعد التي يتبعها المشرف المباشر أثناء قيادتك: يتجاهل قفزة GPS، ويمسك الخروج الكاذب عن المسار، ويصحح أسهم المسارات المتناقضة مع المنعطف، ويعيد مزامنة اللافتة ويصلح خريطة توقفت عن التتبع. يستخدم قواعد ثابتة لا مساعداً ذكياً، ولا يعرض نافذة أثناء القيادة؛ ويظهر عدد التصحيحات في تقرير كل رحلة. بعد الرحلة يمكن لـ «راجع هذه الرحلة» (الرحلات والتقارير أو بطاقة نهاية الرحلة) أن يطلب من مساعدك (الإعدادات 14) قراءة أسطر سجل Nova لتلك الرحلة واقتراح تغييرات على الأرقام أو التشغيل/الإيقاف؛ كل اقتراح يحتاج إلى «تطبيق» منك (الإلغاء هو الافتراضي). لا يتغير شيء آخر. الدماغ جزء من النسخة الاحتياطية المحمية بكلمة مرور ويُحفظ أيضاً كملف نصي في Download/NovaNavigation/Brain.	Le Cerveau contient les règles que le superviseur en direct suit pendant que vous roulez : il ignore un saut GPS, retient une fausse sortie d'itinéraire, corrige les flèches de voie qui contredisent le virage, resynchronise le bandeau et répare une carte qui ne suit plus. Il utilise des règles fixes, pas un assistant, et n'affiche jamais de fenêtre en roulant ; le nombre de corrections figure dans chaque rapport de trajet. Après un trajet, Analyser ce trajet (Trajets et rapports, ou la carte de fin de trajet) peut demander à votre assistant (Réglages 14) de lire les lignes de journal de ce trajet et de proposer des changements de nombre ou d'activation ; chaque proposition demande votre Appliquer (Annuler par défaut). Rien d'autre ne change. Le Cerveau fait partie de la sauvegarde protégée par mot de passe et est aussi enregistré en fichier texte dans Download/NovaNavigation/Brain.
+The newest change goes back to what it was.	يعود أحدث تغيير إلى ما كان عليه.	La modification la plus récente revient à l'état précédent.
+Trip ended	أُنهيت الرحلة	Trajet arrêté
+Trip finished	انتهت الرحلة	Trajet terminé
+Trip review	مراجعة الرحلة	Analyse du trajet
+Tunnel mode: longest estimate	وضع النفق: أطول تقدير	Mode tunnel : estimation la plus longue
+Tunnel mode: speed to start	وضع النفق: السرعة للبدء	Mode tunnel : vitesse de départ
+Turn off	إيقاف	Désactiver
+Turn on	تشغيل	Activer
+Type a number.	اكتب رقماً.	Saisissez un nombre.
+Undo the last change?	التراجع عن آخر تغيير؟	Annuler la dernière modification ?
+Undo the newest change	إلغاء أحدث تغيير	Annuler la modification la plus récente
+What changed, when, by whom, and why	ما الذي تغيّر، ومتى، ومن، ولماذا	Quoi, quand, par qui et pourquoi
+Yes, reset	نعم، أعد الضبط	Oui, rétablir
+Yes, undo	نعم، تراجع	Oui, annuler
+Your changes are kept in the history.	تبقى تغييراتك في السجل.	Vos modifications restent dans l'historique.
+top	الأقصى	max

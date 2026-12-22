@@ -55,8 +55,13 @@ class RoundaboutView(ctx: Context) : View(ctx) {
      * [entryBearing] and [exitBearing] come from the route line itself (a short stretch before and after the
      * roundabout). They make your exit exact whatever the provider sends.
      */
-    fun show(step: Routing.Step, entryBearing: Double? = null, exitBearing: Double? = null) {
-        computeArms(step, entryBearing, exitBearing)
+    /** Where the drawn arms came from: "osm", "provider" or "own exit only". For the test log. */
+    var armSource = ""
+        private set
+    val armsText: String get() = arms.sortedBy { it.number }.joinToString("; ") { "#${it.number} ${Math.round(it.angle)}°" + if (it.chosen) " (yours)" else "" }
+
+    fun show(step: Routing.Step, entryBearing: Double? = null, exitBearing: Double? = null, osm: RoundOsm.Result? = null) {
+        if (!(osm != null && computeFromOsm(step, entryBearing, exitBearing, osm))) computeArms(step, entryBearing, exitBearing)
         title = if (step.exit < 1) "Roundabout" else "Take exit ${step.exit}"
         invalidate()
     }
@@ -105,6 +110,38 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         return if (r in 4.0..90.0) r else null
     }
 
+    /** Every real road that leaves the ring, numbered in driving order (right-hand traffic: first exit on the right). */
+    private fun computeFromOsm(step: Routing.Step, entryBearing: Double?, exitBearing: Double?, osm: RoundOsm.Result): Boolean {
+        val before = entryBearing ?: step.bearingBefore.toDouble()
+        val lastX = step.intersections.lastOrNull()
+        val provExit = if (lastX != null && lastX.outIdx in lastX.bearings.indices) lastX.bearings[lastX.outIdx].toDouble() else step.bearingAfter.toDouble()
+        val chosenAngle = rel(exitBearing ?: provExit, before)
+        val cand = ArrayList<Double>()
+        for (a in osm.arms) {
+            if (!a.exitOk) continue
+            val r = rel(a.bearing, before)
+            if (Math.abs(Math.abs(r) - 180.0) < 25.0) continue     // the road you came in on
+            cand.add(r)
+        }
+        if (cand.isEmpty()) return false
+        var best = -1
+        var bd = 30.0
+        for (i in cand.indices) { val d = Math.abs(cand[i] - chosenAngle); if (d < bd) { bd = d; best = i } }
+        val list = ArrayList<Pair<Double, Boolean>>()
+        cand.forEachIndexed { i, a -> if (i != best) list.add(a to false) }
+        list.add((if (best >= 0) cand[best] else chosenAngle) to true)
+        val right = step.drivingSide != "left"
+        val ordered = if (right) list.sortedByDescending { it.first } else list.sortedBy { it.first }
+        val out = ArrayList<Arm>()
+        ordered.forEachIndexed { i, p -> out.add(Arm(p.first, i + 1, p.second)) }
+        arms = out
+        ringM = osm.ringM.coerceIn(6.0, 70.0)
+        approx = false
+        numApprox = step.exit > 0 && out.first { it.chosen }.number != step.exit
+        armSource = "osm"
+        return true
+    }
+
     private fun computeArms(step: Routing.Step, entryBearing: Double?, exitBearing: Double?) {
         val before = entryBearing ?: step.bearingBefore.toDouble()
         val n = max1(step.exit)
@@ -136,6 +173,7 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             approx = true
         }
         arms = out
+        armSource = if (approx) "own exit only" else "provider"
     }
 
     override fun onDraw(c: Canvas) {
@@ -164,10 +202,11 @@ class RoundaboutView(ctx: Context) : View(ctx) {
 
         // entry road from the bottom
         c.drawLine(cx, h - 4f, cx, cy + r, dark)
+        // build 66: big entry arrow (black) on the road you come in on, pointing up into the ring
         val ap = Path().apply {
-            moveTo(cx, cy + r + s * 0.03f)
-            lineTo(cx - s * 0.05f, cy + r + s * 0.12f)
-            lineTo(cx + s * 0.05f, cy + r + s * 0.12f)
+            moveTo(cx, cy + r + s * 0.02f)
+            lineTo(cx - s * 0.12f, cy + r + s * 0.22f)
+            lineTo(cx + s * 0.12f, cy + r + s * 0.22f)
             close()
         }
         c.drawPath(ap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark.color })
@@ -181,6 +220,21 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             val ex = cx + ((r + len) * sin(rad)).toFloat()
             val ey = cy - ((r + len) * cos(rad)).toFloat()
             c.drawLine(sx, sy, ex, ey, if (a.chosen) blue else grey)
+            if (a.chosen) {
+                // build 66: big blue exit arrow on your exit
+                val tipD = r + len * 0.5f
+                val tx = cx + (tipD * sin(rad)).toFloat(); val ty = cy - (tipD * cos(rad)).toFloat()
+                val hw = s * 0.12f; val hl = s * 0.2f
+                val ux = sin(rad).toFloat(); val uy = -cos(rad).toFloat()
+                val px = -uy; val py = ux
+                val ar = Path().apply {
+                    moveTo(tx + ux * hl * 0.5f, ty + uy * hl * 0.5f)
+                    lineTo(tx - ux * hl * 0.5f + px * hw, ty - uy * hl * 0.5f + py * hw)
+                    lineTo(tx - ux * hl * 0.5f - px * hw, ty - uy * hl * 0.5f - py * hw)
+                    close()
+                }
+                c.drawPath(ar, fillBlue)
+            }
             val lr = r + len + labelR * 0.6f
             val lx = cx + (lr * sin(rad)).toFloat()
             val ly = cy - (lr * cos(rad)).toFloat()

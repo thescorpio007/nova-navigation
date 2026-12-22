@@ -59,6 +59,7 @@ class SettingsActivity : NovaActivity() {
         Group("18", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
         Group("19", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
         Group("20", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
+        Group("22", "brain", "Brain", "🧠", "#7E57C2", "brain supervisor rules corrections ai review revert reset history numbers tunnel lanes jump off-route"),
         Group("17", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo"),
         Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals"),
         Group("14", "ai", "Ask AI", "🤖", "#7E57C2", "ai ask gemini groq mistral key keys model assistant rotation speak"),
@@ -178,7 +179,7 @@ class SettingsActivity : NovaActivity() {
         block("Driving", listOf("navigation", "vehicle", "alerts", "voice"))
         block("Location and connections", listOf("gps", "carlink", "permissions"))
         block("Your data", listOf("trips", "ai", "backup"))
-        block("App", listOf("general", "simulation", "connector", "issues", "about"))
+        block("App", listOf("general", "simulation", "brain", "connector", "issues", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -196,12 +197,12 @@ class SettingsActivity : NovaActivity() {
     // ------------------------------------------------------------------ pages
 
     /** Confirmation with Cancel as the default (the safe button). */
-    private fun confirmClear(title: String, onYes: () -> Unit) {
+    private fun confirmClear(title: String, msg: String = "This cannot be undone.", yes: String = "Yes, clear", onYes: () -> Unit) {
         TBuilder(this)
             .setTitle(title)
-            .setMessage("This cannot be undone.")
+            .setMessage(msg)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Yes, clear") { _, _ -> onYes() }
+            .setPositiveButton(yes) { _, _ -> onYes() }
             .show()
     }
 
@@ -1130,6 +1131,7 @@ class SettingsActivity : NovaActivity() {
                     reportTranslation()
                 }
             ))
+            "brain" -> buildBrain()
             "about" -> addCard(listOf(
                 Ui.row(ctx, p, "ℹ", "#1CA3DC", "20.1", "Nova Navigation", BuildInfo.footer(ctx)),
                 Ui.row(ctx, p, "⬇", "#34A853", "20.2", "Check for updates", "Last check: ${Prefs.lastUpdateCheckText(ctx)} (also once a day)") {
@@ -1137,6 +1139,64 @@ class SettingsActivity : NovaActivity() {
                 }
             ))
         }
+    }
+
+    /** Settings 22: the Brain. The supervisor's rules as numbers you can read, change, undo and reset. */
+    private fun buildBrain() {
+        val ctx = this
+        val rows = ArrayList<View>()
+        Brain.RULES.forEachIndexed { i, r ->
+            lateinit var row: View
+            row = Ui.row(ctx, p, "🧠", "#7E57C2", "22.${i + 1}", r.name, Brain.valueText(ctx, r)) {
+                val msg = r.desc + "\n\n" + T.t("Default") + ": " + (if (r.defOn) T.t("On") else T.t("Off")) + (if (r.hasNum) " · ${Brain.fmt(r.defNum)} ${r.unit}" else "") +
+                    (if (r.hasNum) "\n" + T.t("Allowed") + ": ${Brain.fmt(r.min)} – ${Brain.fmt(r.max)} ${r.unit}" else "")
+                val b = TBuilder(ctx).setTitle(r.name).setMessage(msg).setNegativeButton("Close", null)
+                b.setNeutralButton(if (Brain.on(ctx, r.id)) "Turn off" else "Turn on") { _, _ ->
+                    val err = Brain.change(ctx, r.id, !Brain.on(ctx, r.id), null, "You", "Switched by hand")
+                    if (err != null) T.toast(ctx, err, android.widget.Toast.LENGTH_LONG).show()
+                    Ui.setSub(row, Brain.valueText(ctx, r))
+                }
+                if (r.hasNum) b.setPositiveButton("Change the number") { _, _ ->
+                    val et = NEditText(ctx).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        setText(Brain.fmt(Brain.num(ctx, r.id))); setSelectAllOnFocus(true)
+                    }
+                    TBuilder(ctx).setTitle(r.name + " (" + r.unit + ")").setView(et)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save") { _, _ ->
+                            val v = et.text.toString().trim().replace(',', '.').toDoubleOrNull()
+                            val err = if (v == null) "Type a number." else Brain.change(ctx, r.id, null, v, "You", "Changed by hand")
+                            T.toast(ctx, err ?: "Saved. You can undo it with Revert last change.", android.widget.Toast.LENGTH_LONG).show()
+                            Ui.setSub(row, Brain.valueText(ctx, r))
+                        }.show()
+                }
+                b.show()
+            }
+            rows.add(row)
+        }
+        addCard(rows)
+        content.addView(Ui.header(ctx, p, "Changes"))
+        addCard(listOf(
+            Ui.row(ctx, p, "🕘", "#7E57C2", "22.${Brain.RULES.size + 1}", "History of changes", "What changed, when, by whom, and why") {
+                val h = Brain.history(ctx).reversed()
+                val text = if (h.isEmpty()) "No change yet." else h.take(30).joinToString("\n\n") { c ->
+                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US).format(java.util.Date(c.at)) + " · " +
+                        (Brain.RULES.firstOrNull { it.id == c.id }?.name ?: c.id) + "\n" + c.what + " · " + c.who + "\n" + c.why
+                }
+                TBuilder(ctx).setTitle("History of changes").setMessage(text).setNegativeButton("Close", null).show()
+            },
+            Ui.row(ctx, p, "↩", "#FF8A00", "22.${Brain.RULES.size + 2}", "Revert last change", "Undo the newest change") {
+                confirmClear("Undo the last change?", "The newest change goes back to what it was.", "Yes, undo") {
+                    val n = Brain.revertLast(ctx)
+                    T.toast(ctx, if (n == null) "Nothing to undo." else "Undone: $n", android.widget.Toast.LENGTH_LONG).show()
+                    recreate()
+                }
+            },
+            Ui.row(ctx, p, "♻", "#D9534F", "22.${Brain.RULES.size + 3}", "Reset to defaults", "Every rule back to its default") {
+                confirmClear("Reset every rule to its default?", "Your changes are kept in the history.", "Yes, reset") { Brain.resetAll(ctx); recreate() }
+            }
+        ))
+        addNote("The Brain holds the rules the live supervisor follows while you drive: it ignores a GPS jump, holds a false off-route, fixes lane arrows that contradict the turn, re-syncs the banner and repairs a map that stops following. It uses fixed rules, not an assistant, and never shows a popup while you drive; the number of corrections is shown in each trip report. After a trip, Review this trip (Trips & reports, or the end-of-trip card) can ask your Ask AI assistant (Settings 14) to read Nova's log lines for that trip and propose number or on/off changes to these rules; each proposal needs your Apply (Cancel is the default). Nothing else changes. The Brain is part of the password-locked backup and is also saved as a text file in Download/NovaNavigation/Brain.")
     }
 
     private fun buildVehicle() {

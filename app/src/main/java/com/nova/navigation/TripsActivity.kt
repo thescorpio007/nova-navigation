@@ -150,7 +150,7 @@ class TripsActivity : NovaActivity() {
         TBuilder(this)
             .setTitle("Trip")
             .setMessage(Trips.detail(t))
-            .setNegativeButton("Close", null)
+            .setNegativeButton("Review this trip") { _, _ -> TripReview.start(this, t) }
             .setNeutralButton("Delete") { _, _ ->
                 TBuilder(this)
                     .setTitle("Delete this trip?")

@@ -21,6 +21,9 @@ class ArrowView(c: Context) : View(c) {
     var modifier = ""
     /** Roundabout icon: the exact exit angle in degrees from straight ahead (+ right); null = from the modifier. */
     var exitAngle: Float? = null
+    /** build 66: 1 = normal; the banner arrow uses 1.8 (about twice as thick, bigger head). */
+    var weight = 1f
+        set(v) { field = v; invalidate() }
     var color = 0xFFFFFFFF.toInt()
         set(v) { field = v; invalidate() }
 
@@ -53,7 +56,7 @@ class ArrowView(c: Context) : View(c) {
         val oy = (h - s) / 2
         cv.save()
         cv.translate(ox, oy)
-        line.strokeWidth = s * 0.115f
+        line.strokeWidth = s * 0.115f * weight
         line.color = color
         fillP.color = color
         when {
@@ -162,7 +165,8 @@ class ArrowView(c: Context) : View(c) {
         cv.save()
         cv.translate(x, y)
         cv.rotate(deg)
-        val p = Path().apply { moveTo(0f, 0f); lineTo(-k, k * 1.4f); lineTo(k, k * 1.4f); close() }
+        val kk = k * (1f + (weight - 1f) * 0.45f)
+        val p = Path().apply { moveTo(0f, 0f); lineTo(-kk, kk * 1.4f); lineTo(kk, kk * 1.4f); close() }
         cv.drawPath(p, fillP)
         cv.restore()
     }

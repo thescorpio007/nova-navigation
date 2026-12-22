@@ -101,6 +101,12 @@ class NavSession(
     private var lastFixAt = 0L
     private val startedAt = SystemClock.elapsedRealtime()
     private var offCount = 0
+    private var offSince = 0L
+    private var offHeld = false
+    private var lastJumps = 0
+    private var lastRefreshAt = 0L
+    private var lastFollowCheck = 0L
+    private var followFar = 0
     private var offM = 0.0
     private var rawPos: Point? = null
     private var rawBearing: Double? = null
@@ -165,6 +171,8 @@ class NavSession(
     private var markerSize = 0
     private lateinit var bannerRef: TextView
     private lateinit var backBtn: TextView
+    private lateinit var backCircle: TextView
+    private lateinit var targetView: View
     private lateinit var bannerDist: TextView
     private lateinit var bannerText: TextView
     private lateinit var nowOn: TextView
@@ -404,6 +412,9 @@ class NavSession(
 
     @SuppressLint("MissingPermission")
     fun start() {
+        Supervisor.reset()
+        LocationHub.jumpBaseM = if (Brain.on(act, "gps_jump")) Brain.num(act, "gps_jump") else 0.0
+        lastJumps = LocationHub.jumpsIgnored
         if (Prefs.keepScreen(act)) act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         try {
             mv.scalebar.updateSettings { enabled = false }
@@ -505,7 +516,7 @@ class NavSession(
         MapFit.reset(mv)
         NovaLog.info(if (sim) "SIM" else "NAV", if (arrived) "Arrived" else "Ended by the user")
         onEnd()
-        if (sim) showSimReport(arrived || arrivedAt != 0L)
+        if (sim) showSimReport(arrived || arrivedAt != 0L) else showTripEnd(arrived || arrivedAt != 0L)
     }
 
     fun speakTest() = voice.speak(VoiceGuide.phrase(lang, "test"))
@@ -549,8 +560,15 @@ class NavSession(
         val need = if (wide) 6 else 4
         if (gapFixes < 2 || acc > 40.0) {
             // ignore: first fixes after a gap and weak fixes do not count towards leaving the route
-        } else if (offM > offLimit) offCount++ else offCount = 0
-        if (offCount >= need) tryReroute(Point.fromLngLat(l.longitude, l.latitude))
+        } else if (offM > offLimit) { if (offCount == 0) offSince = SystemClock.elapsedRealtime(); offCount++ } else {
+            if (offHeld) { offHeld = false; Supervisor.note("False off-route held", "the car was ${offM.toInt()} m from the route for a short time and came back; no new route was made") }
+            offCount = 0
+        }
+        if (offCount >= need) {
+            val hold = if (Brain.on(act, "false_offroute")) Brain.num(act, "false_offroute") * 1000.0 else 0.0
+            if (SystemClock.elapsedRealtime() - offSince < hold) offHeld = true
+            else { offHeld = false; tryReroute(Point.fromLngLat(l.longitude, l.latitude)) }
+        }
         activeS += 1.0
         refresh()
     }
@@ -585,7 +603,34 @@ class NavSession(
     /** Between fixes, keep moving along the route so the screen does not freeze for a second. */
     private var lastSpeedWarn = 0L
 
+    /** Build 66: the live supervisor's small checks (rules and numbers come from the Brain, Settings 22). No popups. */
+    private fun supervise() {
+        if (ended || arrivedAt != 0L) return
+        val now = SystemClock.elapsedRealtime()
+        LocationHub.jumpBaseM = if (Brain.on(act, "gps_jump")) Brain.num(act, "gps_jump") else 0.0
+        val j = LocationHub.jumpsIgnored
+        if (j > lastJumps) { Supervisor.note("GPS jump ignored", "${j - lastJumps} position(s) that jumped were not used"); lastJumps = j }
+        if (Brain.on(act, "resync") && lastRefreshAt != 0L && !tunnel && LocationHub.ageS() < 2.0 && now - lastRefreshAt > Brain.num(act, "resync") * 1000.0) {
+            Supervisor.note("Banner re-synced", "the banner was not refreshed for ${(now - lastRefreshAt) / 1000} s while positions kept arriving", 20_000L)
+            refresh()
+        }
+        if (Brain.on(act, "follow_repair") && follow && !overviewMode && !zoomHold && userZoom == null && !tunnel && now - lastFollowCheck > 2000L) {
+            lastFollowCheck = now
+            try {
+                val c = mv.mapboxMap.cameraState.center
+                val d = NavEngine.dist(c, engine.currentFix().snapped)
+                if (d > Brain.num(act, "follow_repair")) followFar++ else followFar = 0
+                if (followFar >= 2) {
+                    followFar = 0
+                    Supervisor.note("Map following repaired", "the map centre was ${d.toInt()} m from the car while following; recentred", 15_000L)
+                    recenter()
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
     private fun tick() {
+        try { supervise() } catch (e: Throwable) { NovaLog.warn("SUPERVISOR", "Check failed: ${e.message}") }
         updateSpeedChip()
         if (LocationHub.speedState() == 0 && LocationHub.ageS() < 3.0 && SystemClock.elapsedRealtime() - lastSpeedWarn > 30000) {
             lastSpeedWarn = SystemClock.elapsedRealtime()
@@ -598,7 +643,7 @@ class NavSession(
         }
         val age = SystemClock.elapsedRealtime() - lastFixAt
         updateTunnel(age)
-        if (lastFixAt != 0L && age in 1500..(if (tunnel) 600_000L else 60_000L) && speed > 1.5) {
+        if (lastFixAt != 0L && age in 1500..(if (tunnel) tunnelMaxMs() else 60_000L) && speed > 1.5) {
             // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead (not in a tunnel: up to 10 minutes at the last speed)
             val f = if (tunnel) 1.0 else if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
             var sp = speed * f
@@ -864,7 +909,7 @@ class NavSession(
             setOnClickListener { toggleTurns() }
         }
         val arrowSlot = FrameLayout(act)
-        arrowView = ArrowView(act).apply { color = pal.text }
+        arrowView = ArrowView(act).apply { color = pal.text; weight = 1.8f }
         arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
         roundabout = RoundaboutView(act).apply {
             compact = true
@@ -878,17 +923,18 @@ class NavSession(
         bannerDist = NTextView(act).apply { textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bannerRef = NTextView(act).apply {
-            textSize = 13f
+            textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            background = Ui.round(Color.parseColor("#1B6E3C"), dp(5).toFloat())
-            setPadding(dp(6), dp(1), dp(6), dp(1))
+            background = Ui.round(Color.parseColor("#1B6E3C"), dp(6).toFloat())
+            setPadding(dp(7), dp(1), dp(7), dp(1))
             visibility = View.GONE
         }
         bannerText = NTextView(act).apply {
             textSize = 17f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
-            maxLines = 2
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         nowOn = NTextView(act).apply { textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
         streetRow.addView(bannerRef, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
@@ -1006,7 +1052,20 @@ class NavSession(
             ink = Color.parseColor("#202124")
             setOnClickListener { recenter() }
         }
-        bottom.addView(target, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(14) })
+        // build 66: the Back button lives in this circle: crosshair while following, ↩ after the map was moved
+        backCircle = NTextView(act).apply {
+            text = "↩"; textSize = 28f; gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.BLACK)
+            background = Ui.round(pal.accent, dp(27).toFloat())
+            visibility = View.GONE
+            setOnClickListener { recenter() }
+        }
+        val circleBox = FrameLayout(act)
+        circleBox.addView(target, FrameLayout.LayoutParams(-1, -1))
+        circleBox.addView(backCircle, FrameLayout.LayoutParams(-1, -1))
+        bottom.addView(circleBox, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(14) })
+        targetView = target
         val tcol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setOnClickListener { recenter() } }
         barTitle = NTextView(act).apply { textSize = 24f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         barSub = NTextView(act).apply { textSize = 17f; setTextColor(pal.text); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -1025,7 +1084,7 @@ class NavSession(
         }
         bottom.addView(overviewPill)
         add(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeBadge() } catch (_: Throwable) {} }
+        bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeBadge(); placeStrip(stripExtra) } catch (_: Throwable) {} }
 
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -1089,7 +1148,7 @@ class NavSession(
             setTypeface(typeface, Typeface.BOLD)
             visibility = View.GONE
         }
-        add(signView, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(lift)) })
+        add(signView, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(78), 0, 0, dp(lift)) })
         speedChip = NTextView(act).apply {
             textSize = 22f
             gravity = Gravity.CENTER
@@ -1098,7 +1157,7 @@ class NavSession(
             background = Ui.round(pal.card, dp(14).toFloat())
             elevation = dp(4).toFloat()
         }
-        add(speedChip, FrameLayout.LayoutParams(dp(66), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(82), 0, 0, dp(lift)) })
+        add(speedChip, FrameLayout.LayoutParams(dp(66), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(4), 0, 0, dp(lift)) })
 
         camChip = NTextView(act).apply {
             textSize = 17f
@@ -1309,6 +1368,23 @@ class NavSession(
     }
 
     /** At the end of a simulation: what each feature did, pass or fail, from what the simulation counted. */
+    /** Build 66: a short end-of-trip card for real drives: totals, supervisor corrections, and "Review this trip". */
+    private fun showTripEnd(arrived: Boolean) {
+        val id = lastSavedTripId
+        if (id == 0L) return
+        val t = Trips.list(act).firstOrNull { it.id == id } ?: return
+        val text = Trips.km(t.distanceM) + " · " + Units.hm(t.durationS) + "\n" +
+            T.t("Average") + " " + String.format(Locale.US, "%.0f", t.avgKmh) + " km/h · " + T.t("top") + " " + String.format(Locale.US, "%.0f", t.maxKmh) + " km/h\n" +
+            T.t("Supervisor corrections") + ": " + Supervisor.summary()
+        try {
+            TBuilder(act).setTitle(if (arrived) "Trip finished" else "Trip ended")
+                .setMessage(text)
+                .setNegativeButton("Close", null)
+                .setPositiveButton("Review this trip") { _, _ -> (act as? androidx.appcompat.app.AppCompatActivity)?.let { TripReview.start(it, t) } }
+                .show()
+        } catch (_: Throwable) {}
+    }
+
     private fun showSimReport(arrived: Boolean) {
         val c = simCounts
         val inj = simInjected
@@ -1329,6 +1405,7 @@ class NavSession(
         add(if (simSkipVoice && (c["voice"] ?: 0) == 0) null else (c["voice"] ?: 0) > 0, "Voice: ${c["voice"] ?: 0} announcement(s) spoken${if (simSkipVoice) " (skipped at the end)" else ""}")
         add(null, "Ask AI / Health cards shown: ${c["aicard"] ?: 0}; offline route-area check ran: ${c["offline"] ?: 0}")
         add(null, "Test steps used: " + (if (inj.isEmpty()) "none" else inj.entries.joinToString { "${it.key} x${it.value}" }))
+        add(null, "Supervisor corrections: " + Supervisor.summary())
         val text = lines.joinToString("\n")
         NovaLog.info("SIM", "REPORT:\n$text")
         try {
@@ -1402,14 +1479,15 @@ class NavSession(
 
     /** Tunnel mode (build 65): GPS quiet while driving on the route: keep the car on the route, never say "off route", dim the screen. */
     private fun updateTunnel(age: Long) {
-        if (ended || !Prefs.tunnelMode(act)) return
+        if (ended || !Prefs.tunnelMode(act) || !Brain.on(act, "tunnel_speed")) return
         val now = SystemClock.elapsedRealtime()
         if (!tunnel) {
             if (lastFixAt != 0L && arrivedAt == 0L && offM <= offLimit) {
                 val idx = engine.stepIndex()
                 val known = engine.route.steps.getOrNull(idx)?.tunnel == true
                 val silent = age > (if (known) 1500L else 3000L)
-                val moving = speed * 3.6 > (if (known) 10.0 else 20.0)
+                val startKmh = Brain.num(act, "tunnel_speed")
+                val moving = speed * 3.6 > (if (known) max(8.0, startKmh / 2.0) else startKmh)
                 if (silent && moving) {
                     tunnel = true
                     tunnelStart = now
@@ -1420,14 +1498,16 @@ class NavSession(
                     NovaLog.info("TUNNEL", "Tunnel mode on: no GPS for ${age / 1000} s at ${"%.0f".format(Locale.US, speed * 3.6)} km/h, ${if (known) "the route says tunnel" else "no tunnel data on the route"}; keeping the car on the route")
                 }
             }
-        } else if (age > 600_000L) {
-            NovaLog.warn("TUNNEL", "No GPS for 10 minutes: tunnel mode off")
+        } else if (age > tunnelMaxMs()) {
+            NovaLog.warn("TUNNEL", "No GPS for ${tunnelMaxMs() / 60_000L} minutes: tunnel mode off")
             tunnel = false
             tunnelCap = null
             tunnelEndedAt = now
         }
         if (tunnelDark && !tunnel && tunnelEndedAt != 0L && now - tunnelEndedAt > 5000L) setDark(false)
     }
+
+    private fun tunnelMaxMs(): Long = (Brain.num(act, "tunnel_max") * 60_000.0).toLong()
 
     /** Dark screen: a veil over the map and a dark look for the controls; the car icon stays as it is. */
     private fun setDark(on: Boolean) {
@@ -1705,7 +1785,12 @@ class NavSession(
 
     private fun updateBackButton() {
         if (!::backBtn.isInitialized) return
-        backBtn.visibility = if (!follow || overviewMode || userZoom != null) View.VISIBLE else View.GONE
+        backBtn.visibility = View.GONE   // build 66: the floating Back button is gone; the bottom-bar circle does its job
+        if (::backCircle.isInitialized) {
+            val back = !follow || overviewMode || userZoom != null
+            backCircle.visibility = if (back) View.VISIBLE else View.GONE
+            targetView.visibility = if (back) View.INVISIBLE else View.VISIBLE
+        }
     }
 
     /** The vehicle icon is a view placed on the map; it is turned relative to the map direction. */
@@ -1809,20 +1894,48 @@ class NavSession(
         }
     }
 
+    private var lastSavedTripId = 0L
+
     private fun saveTrip(arrived: Boolean) {
         try {
             if (!Prefs.recordTrips(act)) return
             val driven = drivenBase + engine.along
             if (driven < 50.0) return
             val avg = if (activeS > 5) driven / activeS * 3.6 else 0.0
+            val id = System.currentTimeMillis()
+            val fx = if (Supervisor.total() > 0) Supervisor.summary() else ""
             Trips.add(act, Trips.Trip(
-                System.currentTimeMillis(), sim, fromName, destName, tripStart, activeS, driven, maxKmh, avg,
-                overspeedEvents, camAlerted.size, rerouteCount, arrived, engine.route.durationS, engine.totalM
+                id, sim, fromName, destName, tripStart, activeS, driven, maxKmh, avg,
+                overspeedEvents, camAlerted.size, rerouteCount, arrived, engine.route.durationS, engine.totalM, fx
             ))
+            TripReview.saveLog(act, id, tripStart)
+            lastSavedTripId = id
         } catch (e: Throwable) {
             NovaLog.error("TRIPS", "Could not save the trip", e)
         }
     }
+
+    private val osmAsked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Build 66: the real roads of this roundabout from OpenStreetMap (fetched once in the background; null until it arrives or if none). */
+    private fun osmFor(entryIdx: Int): RoundOsm.Result? = try {
+        val entryAt = if (entryIdx < 0) 0.0 else engine.stepEndAlong(entryIdx)
+        val exitAt = engine.stepEndAlong(entryIdx + 1)
+        val mid = engine.pointAt((entryAt + exitAt) / 2.0)
+        val la = mid.latitude(); val lo = mid.longitude()
+        if (RoundOsm.cached(la, lo)) RoundOsm.get(la, lo)
+        else {
+            val k = "%.4f,%.4f".format(java.util.Locale.US, la, lo)
+            if ((osmFailAt[k] ?: 0L).let { it != 0L && SystemClock.elapsedRealtime() - it < 60_000L }) null
+            else if (osmAsked.add(k)) thread {
+                val r = try { RoundOsm.fetch(la, lo) } catch (e: Throwable) { NovaLog.warn("ROUNDABOUT", "OSM lookup failed: ${e.message}"); null }
+                if (r == null) { osmAsked.remove(k); osmFailAt[k] = SystemClock.elapsedRealtime() }
+                act.runOnUiThread { if (!ended) refresh() }
+            }
+            null
+        }
+    } catch (_: Throwable) { null }
+    private val osmFailAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** Real roundabout geometry for [st]: the provider's own when it has road angles, otherwise Mapbox's (asked once). */
     private fun roundGeometry(st: Routing.Step, entryStepIdx: Int): Routing.Step {
@@ -1881,11 +1994,13 @@ class NavSession(
         if (!ready) { roundLogged.remove(entryIdx); return }
         try {
             val source = when {
+                roundabout.armSource == "osm" -> "all roads from OpenStreetMap map data"
                 st.intersections.size >= 2 -> "road angles from the route data"
                 real !== st -> "road angles from a Mapbox lookup"
                 else -> "your exit only (from the route line)"
             }
             val at = engine.pointAt(if (entryIdx < 0) 0.0 else engine.stepEndAlong(entryIdx))
+            NovaLog.info("ROUNDABOUT", "Exit ${st.exit}: source ${roundabout.armSource}, ring ${roundabout.ringMetres} m, arms ${roundabout.armsText}")
             RoundLog.add(act, RoundLog.Rec(
                 System.currentTimeMillis(), sim, fromName, destName, at.latitude(), at.longitude(),
                 st.exit, roundabout.chosenAngleDeg, source, roundabout.ringMetres, roundabout.armCount, roundabout.numbersApproximate
@@ -1914,7 +2029,7 @@ class NavSession(
             isClickable = true
             setOnClickListener { dismissBigRoundabout() }
         }
-        val v = RoundaboutView(act).apply { style(Color.WHITE, Color.parseColor("#8A8F96"), pal.accent); show(st, rb?.first, rb?.second) }
+        val v = RoundaboutView(act).apply { style(Color.WHITE, Color.parseColor("#8A8F96"), pal.accent); show(st, rb?.first, rb?.second, osmFor(entryIdx)) }
         val size = min(act.resources.displayMetrics.widthPixels - dp(24), (act.resources.displayMetrics.heightPixels * 0.7).toInt())
         box.addView(v, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         box.addView(NTextView(act).apply {
@@ -2203,9 +2318,18 @@ class NavSession(
 
     /** The best lane information for here: Mapbox, TomTom, OpenStreetMap, then a marked estimate. */
     private fun laneInfo(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?): Lanes.Info {
-        val base = laneInfoBase(steps, idx, remain, banner, ov)
+        var base = laneInfoBase(steps, idx, remain, banner, ov)
         val nxt = steps.getOrNull(idx + 1)
         val turnKind = nxt != null && !nxt.isRoundabout && nxt.type != "arrive" && nxt.type != "depart"
+        // build 66 supervisor: highlighted lanes whose painted arrows do not lead to the manoeuvre are not trusted
+        if (turnKind && ov == null && !base.estimated && !base.inferred && remain < rowGate() && Brain.on(act, "lanes_fix")) {
+            val fam = Lanes.family((banner?.modifier ?: nxt?.modifier ?: "").ifEmpty { "straight" })
+            val act2 = base.lanes.filter { it.active }
+            if (fam != "straight" && act2.isNotEmpty() && act2.size < base.lanes.size && act2.all { l -> l.directions.isNotEmpty() && l.directions.none { Lanes.family(it) == fam } }) {
+                Supervisor.note("Lane arrows contradicted the turn", "the highlighted lanes do not lead $fam; likely lanes are shown instead", 30_000L)
+                base = Lanes.Info(base.lanes.map { Routing.Lane(listOf("straight"), false) }, base.source, false)
+            }
+        }
         if (turnKind && ov == null && remain < rowGate()) {
             val mod = (banner?.modifier ?: nxt?.modifier ?: "").ifEmpty { "straight" }
             val typ = banner?.type ?: nxt?.type ?: ""
@@ -2418,6 +2542,7 @@ class NavSession(
 
     private fun refresh() {
         if (ended) return
+        lastRefreshAt = SystemClock.elapsedRealtime()
         val steps = engine.route.steps
         val idx = engine.stepIndex()
         val remain = engine.remainingInStep()
@@ -2456,10 +2581,10 @@ class NavSession(
             lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
             thenRow.visibility = View.GONE
         } else {
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
-            bannerText.maxLines = 2
+            bannerText.maxLines = 1
             val here = cur?.name.orEmpty()
             nowOn.text = if (here.isNotEmpty()) T.t("Now on") + " " + here else ""
             nowOn.visibility = View.GONE   // the compact banner has no room for a third line
@@ -2509,10 +2634,11 @@ class NavSession(
             val entryIdx = if (show === cur) idx - 1 else idx
             val real = roundGeometry(show, entryIdx)
             val rb = roundBearings(entryIdx)
-            roundabout.show(real, rb?.first, rb?.second)
+            val osm = osmFor(entryIdx)
+            roundabout.show(real, rb?.first, rb?.second, osm)
             roundabout.visibility = View.VISIBLE
             arrowView.visibility = View.INVISIBLE
-            bigRoundView?.show(real, rb?.first, rb?.second)
+            bigRoundView?.show(real, rb?.first, rb?.second, osm)
             logRound(show, real, entryIdx)
         } else {
             roundabout.visibility = View.GONE
@@ -2660,14 +2786,18 @@ class NavSession(
         val bh = if (::bottom.isInitialized && bottom.height > 0) bottom.height else dp(90)
         val lp = camChip.layoutParams as FrameLayout.LayoutParams
         if (lp.bottomMargin != bh) { lp.bottomMargin = bh; camChip.layoutParams = lp }
-        if (extra == stripExtra) return
+        if (extra == stripExtra && bh == lastBarH) return
         stripExtra = extra
-        for ((v, base) in listOf(signView to liftPx, speedChip to liftPx, backBtn to liftPx + dp(76))) {
+        lastBarH = bh
+        // build 66: speed chip and limit sign sit right above the bottom bar (bar height + 6 dp), at the left corner
+        val base = bh + dp(6)
+        for (v in listOf(signView, speedChip)) {
             val l = v.layoutParams as FrameLayout.LayoutParams
             l.bottomMargin = base + extra
             v.layoutParams = l
         }
     }
+    private var lastBarH = 0
 
     /** Camera and traffic-light icons on the map: only those still ahead (a little behind is kept so they do not blink away). */
     private fun syncIcons(force: Boolean) {

@@ -55,6 +55,8 @@ object LocationHub {
         private set
     /** How many jumps the filter has ignored since the app started (used by the simulation report). */
     @Volatile var jumpsIgnored = 0
+    /** build 66: the basic jump limit in metres; set from the Brain rule "gps_jump" (0 = the rule is off). */
+    @Volatile var jumpBaseM = 80.0
         private set
 
     // ---- speed (build 65): GPS speed first, then movement between fixes, then the other phone. The chip shows how old it is.
@@ -314,7 +316,7 @@ object LocationHub {
             if (dt < -0.5) return                   // older than what we already have
             val d = dist(prev, l)
             val sp = max(if (prev.hasSpeed()) prev.speed.toDouble() else 0.0, 8.0)
-            val limit = max(80.0, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
+            val limit = max(if (jumpBaseM > 0) jumpBaseM else 1e9, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
             if (dt < 10.0 && d > limit && rejects < 3) {
                 rejects++
                 jumpsIgnored++
