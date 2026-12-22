@@ -291,6 +291,16 @@ object Prefs {
         secure(c)?.let { load(it.edit(), o.getJSONObject("secure")) }
     }
 
+    // ---- trip recorder (build 68, Settings 21)
+    fun recShow(c: Context): Boolean = sp(c).getBoolean("rec_show", false)
+    fun setRecShow(c: Context, v: Boolean) = sp(c).edit().putBoolean("rec_show", v).apply()
+    fun recAll(c: Context): Boolean = sp(c).getBoolean("rec_all", true)
+    fun setRecAll(c: Context, v: Boolean) = sp(c).edit().putBoolean("rec_all", v).apply()
+    /** The checked items 1..9 (used when "Record everything" is off). */
+    fun recItems(c: Context): Set<Int> = sp(c).getString("rec_items", "1,2,3,4,5,6,7,8,9")!!.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..9 }.toSet()
+    fun setRecItems(c: Context, s: Set<Int>) = sp(c).edit().putString("rec_items", s.sorted().joinToString(",")).apply()
+    fun recChosen(c: Context): Set<Int> = if (recAll(c)) (1..9).toSet() else recItems(c)
+
     /** Claude connector switch: epoch ms when it switches itself off; 0 = off. Always off after a fresh install or update. */
     fun connectorUntil(c: Context): Long = sp(c).getLong("connector_until", 0L)
     fun connectorActive(c: Context): Boolean = connectorUntil(c) > System.currentTimeMillis()

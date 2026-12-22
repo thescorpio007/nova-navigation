@@ -73,4 +73,25 @@ object DownloadStore {
         write(c, "Reports", "trips-report.md", Trips.report(c).toByteArray(), "text/markdown")
         write(c, "Reports", "trips.csv", Trips.csv(c).toByteArray(), "text/csv")
     }
+
+    private fun find(c: Context, sub: String, name: String): android.net.Uri? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        var uri: android.net.Uri? = null
+        c.contentResolver.query(
+            coll, arrayOf(MediaStore.Downloads._ID),
+            "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+            arrayOf(name, "Download/$ROOT/$sub/"), null
+        )?.use { cur -> if (cur.moveToFirst()) uri = android.content.ContentUris.withAppendedId(coll, cur.getLong(0)) }
+        return uri
+    }
+
+    /** The content address of a file Nova wrote in Download/NovaNavigation/[sub], for sharing; null if it is gone. */
+    fun uriOf(c: Context, sub: String, name: String): android.net.Uri? = try { find(c, sub, name) } catch (_: Throwable) { null }
+
+    /** Deletes a file Nova wrote (only Nova's own files can be deleted this way). */
+    fun delete(c: Context, sub: String, name: String): Boolean = try {
+        val u = find(c, sub, name)
+        if (u == null) false else c.contentResolver.delete(u, null, null) > 0
+    } catch (e: Throwable) { NovaLog.warn("FILES", "Could not delete $sub/$name: ${e.message}"); false }
 }

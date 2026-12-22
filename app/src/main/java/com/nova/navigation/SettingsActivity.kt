@@ -59,6 +59,7 @@ class SettingsActivity : NovaActivity() {
         Group("18", "connector", "Claude connector", "🤖", "#7E57C2", "claude connector github token relay"),
         Group("19", "issues", "Issues & history", "🧾", "#D9534F", "issues history log error crash files"),
         Group("20", "about", "About", "ℹ", "#1CA3DC", "about build version update"),
+        Group("21", "recorder", "Recorder", "⏺", "#E53935", "recorder record trip button screen pictures pdf share log data zip"),
         Group("22", "brain", "Brain", "🧠", "#7E57C2", "brain supervisor rules corrections ai review revert reset history numbers tunnel lanes jump off-route"),
         Group("17", "simulation", "Simulation", "🎬", "#FF8A00", "simulation simulate drive test speed demo"),
         Group("13", "trips", "Saved places & trips", "🕘", "#3DBE6E", "saved places home work favourite trips history report record simulated totals"),
@@ -179,7 +180,7 @@ class SettingsActivity : NovaActivity() {
         block("Driving", listOf("navigation", "vehicle", "alerts", "voice"))
         block("Location and connections", listOf("gps", "carlink", "permissions"))
         block("Your data", listOf("trips", "ai", "backup"))
-        block("App", listOf("general", "simulation", "brain", "connector", "issues", "about"))
+        block("App", listOf("general", "simulation", "recorder", "brain", "connector", "issues", "about"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -1132,6 +1133,7 @@ class SettingsActivity : NovaActivity() {
                 }
             ))
             "brain" -> buildBrain()
+            "recorder" -> buildRecorder()
             "about" -> addCard(listOf(
                 Ui.row(ctx, p, "ℹ", "#1CA3DC", "20.1", "Nova Navigation", BuildInfo.footer(ctx)),
                 Ui.row(ctx, p, "⬇", "#34A853", "20.2", "Check for updates", "Last check: ${Prefs.lastUpdateCheckText(ctx)} (also once a day)") {
@@ -1139,6 +1141,38 @@ class SettingsActivity : NovaActivity() {
                 }
             ))
         }
+    }
+
+    private fun openRecords(act: androidx.appcompat.app.AppCompatActivity) = Recorder.openList(act)
+
+    /** Settings 21: the trip recorder (build 68). */
+    private fun buildRecorder() {
+        val ctx = this
+        val all = Prefs.recAll(ctx)
+        val sel = Prefs.recItems(ctx)
+        val rows = ArrayList<View>()
+        rows.add(Ui.switchRow(ctx, p, "⏺", "#E53935", "21.1", "Show the Record button", Prefs.recShow(ctx)) { Prefs.setRecShow(ctx, it) })
+        rows.add(Ui.switchRow(ctx, p, "✅", "#E53935", "21.2", "Record everything", all) { Prefs.setRecAll(ctx, it); recreate() })
+        addCard(rows)
+        content.addView(Ui.header(ctx, p, "What to record"))
+        val items = ArrayList<View>()
+        Recorder.ITEM_NAMES.forEachIndexed { i, n ->
+            val on = all || (i + 1) in sel
+            val row = Ui.row(ctx, p, if (on) "☑" else "☐", "#E53935", "21.${i + 3}", n, if (all) "Included in Record everything" else if (on) "Recorded" else "Not recorded") {
+                if (all) T.toast(ctx, "Record everything is on. Turn it off in 21.2 to choose items.", Toast.LENGTH_LONG).show()
+                else {
+                    val cur = Prefs.recItems(ctx).toMutableSet()
+                    if (!cur.add(i + 1)) cur.remove(i + 1)
+                    Prefs.setRecItems(ctx, cur); recreate()
+                }
+            }
+            items.add(row)
+        }
+        addCard(items)
+        content.addView(Ui.header(ctx, p, "Records"))
+        addCard(listOf(Ui.row(ctx, p, "🎞", "#E53935", "21.12", "Trip records", "${Recorder.records(ctx).size} kept (the last ${Recorder.KEEP}); tap to share or delete") { openRecords(this) }))
+        addNote("21.1: with the switch on, a small round Record button appears at the top left of the driving screen, under the lane row (driving screen only). Tap it, confirm Start, and a red REC tag replaces it; tap the tag and confirm to stop. A trip that ends while recording is saved by itself.")
+        addNote("What is saved (one ZIP per trip in Download/NovaNavigation/TripRecords): a data line every second, screen pictures of Nova's own window (every 5 seconds and at every important change: new manoeuvre, alert, off-route, reroute, tunnel), a contact-sheet PDF of the key moments, the spoken messages, the error and supervisor lines, and the Settings values (never keys or tokens). Nothing is sent by itself: you share the file with the Share button on the end-of-trip card or in Trips & reports. Limit 200 MB per trip (pictures slow down and then stop near the limit); Nova keeps the last 5 records and asks before deleting older ones. Recording uses more battery and storage. It does not record sound or the camera.")
     }
 
     /** Settings 22: the Brain. The supervisor's rules as numbers you can read, change, undo and reset. */

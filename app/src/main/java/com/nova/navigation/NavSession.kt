@@ -58,6 +58,7 @@ import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.scalebar.scalebar
 import java.text.SimpleDateFormat
 import java.util.Date
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -172,6 +173,11 @@ class NavSession(
     private lateinit var bannerRef: TextView
     private lateinit var backBtn: TextView
     private lateinit var backCircle: TextView
+    private lateinit var recBtn: TextView
+    private lateinit var recTag: TextView
+    private var lastRecAt = 0L
+    private var lastRecStrip: String? = null
+    private var lastRecOff = false
     private lateinit var targetView: View
     private lateinit var bannerDist: TextView
     private lateinit var bannerText: TextView
@@ -215,8 +221,93 @@ class NavSession(
             val lp = b.view.layoutParams as? FrameLayout.LayoutParams ?: return
             if (lp.topMargin != want) { lp.topMargin = want; b.view.layoutParams = lp }
         }
+        placeRec(want)
         fitRightButtons(want + dp(62))
     }
+
+    private fun placeRec(top: Int) {
+        if (!::recBtn.isInitialized) return
+        for ((v, extra) in listOf(recBtn to 0, recTag to dp(6))) {
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            if (lp.topMargin != top + extra) { lp.topMargin = top + extra; v.layoutParams = lp }
+        }
+    }
+
+    private fun updateRecUi() {
+        if (!::recBtn.isInitialized) return
+        val show = Prefs.recShow(act) && !ended
+        val rec = Recorder.active
+        recBtn.visibility = if (show && !rec) View.VISIBLE else View.GONE
+        recTag.visibility = if (show && rec) View.VISIBLE else View.GONE
+        if (rec) { val s = Recorder.elapsedS(); recTag.text = "● REC %d:%02d".format(Locale.US, s / 60, s % 60) }
+    }
+
+    private fun askStartRecording() {
+        val items = Prefs.recChosen(act)
+        TBuilder(act).setTitle("Start recording this trip?")
+            .setMessage("Nova will save: " + items.sorted().joinToString("; ") { Recorder.ITEM_NAMES[it - 1] } + ".\n\nThe file goes to Download/NovaNavigation/TripRecords (up to 200 MB). Nothing is sent anywhere unless you share it.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start") { _, _ -> Recorder.start(act, items); lastRecAt = 0L; updateRecUi() }
+            .show()
+    }
+
+    private fun askStopRecording() {
+        TBuilder(act).setTitle("Stop recording?")
+            .setMessage("The record is saved as one file you can share.")
+            .setNegativeButton("Keep recording", null)
+            .setPositiveButton("Stop and save") { _, _ -> stopRecording() }
+            .show()
+    }
+
+    /** The trip ended while recording: stop and save without asking (the end-of-trip card offers Share). */
+    private fun stopRecordingAtEnd() {
+        Recorder.stop(act) { name ->
+            T.toast(act, if (name != null) "Trip record saved in Download/NovaNavigation/TripRecords" else "The record could not be saved.", Toast.LENGTH_LONG).show()
+            (act as? androidx.appcompat.app.AppCompatActivity)?.let { Recorder.trimAsk(it) }
+        }
+    }
+
+    private fun stopRecording() {
+        Recorder.stop(act) { name ->
+            updateRecUi()
+            T.toast(act, if (name != null) "Trip record saved in Download/NovaNavigation/TripRecords" else "The record could not be saved.", Toast.LENGTH_LONG).show()
+            (act as? androidx.appcompat.app.AppCompatActivity)?.let { Recorder.trimAsk(it) }
+        }
+        updateRecUi()
+    }
+
+    /** One line per second for the recorder, only the groups that were chosen. */
+    private fun recordStep() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRecAt < 1000L) return
+        lastRecAt = now
+        val items = Prefs.recChosen(act)
+        val o = org.json.JSONObject()
+        val l = LocationHub.lastLoc
+        if (1 in items) {
+            o.put("lat", l?.latitude ?: JSONObject.NULL).put("lon", l?.longitude ?: JSONObject.NULL)
+            o.put("acc", if (l != null && l.hasAccuracy()) l.accuracy.toDouble() else JSONObject.NULL)
+            o.put("kmh", Math.round(speed * 3.6)).put("speedSrc", LocationHub.speedSrc).put("bearing", if (l != null && l.hasBearing()) l.bearing.toDouble() else JSONObject.NULL)
+            o.put("along", Math.round(engine.along)).put("offM", Math.round(offM)).put("limit", engine.speedLimitKmh())
+        }
+        if (2 in items) {
+            o.put("banner", bannerText.text.toString()).put("dist", bannerDist.text.toString())
+            o.put("lanePill", if (lanePill.visibility == View.VISIBLE) lanePill.text.toString() else JSONObject.NULL)
+            o.put("strip", if (camChip.visibility == View.VISIBLE) camChip.text.toString() else JSONObject.NULL)
+            o.put("then", if (thenRow.visibility == View.VISIBLE) thenText.text.toString() else JSONObject.NULL)
+        }
+        if (4 in items) {
+            val st = LocationHub.status
+            o.put("satUsed", st?.used ?: JSONObject.NULL).put("satSeen", st?.seen ?: JSONObject.NULL)
+            o.put("source", LocationHub.lastSource).put("fixAgeS", Math.round(LocationHub.ageS() * 10) / 10.0)
+        }
+        if (5 in items) {
+            o.put("step", engine.stepIndex()).put("reroutes", rerouteCount).put("tunnel", tunnel).put("offRoute", offM > offLimit)
+        }
+        val sp = if (::speedChip.isInitialized) speedChip.text.toString().replace("\n", " ") else ""
+        Recorder.data(act, o, sp)
+    }
+
 
     /** The round buttons share the height between the satellite badge and the speed sign: 38 to 50 dp each. */
     private fun fitRightButtons(topLimit: Int) {
@@ -405,6 +496,7 @@ class NavSession(
     private fun say(t: String) {
         if (sim && simSkipVoice) return      // the person chose to skip the voice in this simulation
         simCount("voice")
+        Recorder.voice(t)
         voice.speak(t)
     }
 
@@ -505,6 +597,7 @@ class NavSession(
         Ai.Context.trip = null; Ai.Context.dest = null; Ai.Context.aheadFacts = null
         closeSearch()
         saveTrip(arrived || arrivedAt != 0L)
+        if (Recorder.active) { Recorder.event(act, "end", if (arrived) "arrived" else "ended", false); stopRecordingAtEnd() }
         voice.shutdown()
         act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         scrim?.let { try { root.removeView(it) } catch (_: Throwable) {} }
@@ -630,6 +723,7 @@ class NavSession(
     }
 
     private fun tick() {
+        try { updateRecUi(); if (Recorder.active) recordStep() } catch (e: Throwable) { NovaLog.warn("RECORDER", "Step failed: ${e.message}") }
         try { supervise() } catch (e: Throwable) { NovaLog.warn("SUPERVISOR", "Check failed: ${e.message}") }
         updateSpeedChip()
         if (LocationHub.speedState() == 0 && LocationHub.ageS() < 3.0 && SystemClock.elapsedRealtime() - lastSpeedWarn > 30000) {
@@ -710,6 +804,7 @@ class NavSession(
                 }
                 swapEngine(NavEngine(list[0]))
                 rerouteCount++
+                Recorder.event(act, "route", "new route made (reroute $rerouteCount)")
                 spoken.clear()
                 offCount = 0
                 offM = 0.0
@@ -1021,6 +1116,24 @@ class NavSession(
             }
         }
         laneWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeBadge() }
+
+        // ---- trip recorder button (build 68): small round Record button, top left, under the lane row; Settings 21 shows or hides it
+        recBtn = NTextView(act).apply {
+            text = "●"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#E53935"))
+            background = Ui.round(pal.card, dp(22).toFloat(), Color.parseColor("#E53935"), dp(2))
+            elevation = dp(6).toFloat()
+            visibility = View.GONE
+            setOnClickListener { askStartRecording() }
+        }
+        add(recBtn, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(200), 0, 0) })
+        recTag = NTextView(act).apply {
+            text = "● REC"; textSize = 13f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = Ui.round(Color.parseColor("#D32F2F"), dp(14).toFloat())
+            setPadding(dp(10), dp(4), dp(10), dp(4)); elevation = dp(6).toFloat()
+            visibility = View.GONE
+            setOnClickListener { askStopRecording() }
+        }
+        add(recTag, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(206), 0, 0) })
 
         // ---- street name bubbles
         bubbleLayer = FrameLayout(act).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
@@ -1381,6 +1494,10 @@ class NavSession(
                 .setMessage(text)
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Review this trip") { _, _ -> (act as? androidx.appcompat.app.AppCompatActivity)?.let { TripReview.start(it, t) } }
+                .apply { if (Recorder.active || Recorder.preparing || Recorder.lastName != null) setNeutralButton("Share the record") { _, _ ->
+                    val n = Recorder.lastName
+                    if (n != null) Recorder.share(act, n) else T.toast(act, "The record is still being prepared. Share it later from Trips & reports.", Toast.LENGTH_LONG).show()
+                } }
                 .show()
         } catch (_: Throwable) {}
     }
@@ -1495,6 +1612,7 @@ class NavSession(
                     tunnelCap = if (known) engine.stepEndAlong(idx) + 120.0 else null
                     gapDeviated = false
                     setDark(true)
+                    Recorder.event(act, "tunnel", "tunnel mode on")
                     NovaLog.info("TUNNEL", "Tunnel mode on: no GPS for ${age / 1000} s at ${"%.0f".format(Locale.US, speed * 3.6)} km/h, ${if (known) "the route says tunnel" else "no tunnel data on the route"}; keeping the car on the route")
                 }
             }
@@ -2569,6 +2687,7 @@ class NavSession(
 
         // Banner: the closest one that is due (chosen above, with the wrong-junction / straight-route rule).
         val offRoute = offM > offLimit && arrivedAt == 0L
+        if (offRoute != lastRecOff) { lastRecOff = offRoute; Recorder.event(act, "route", if (offRoute) "off the route (${offM.toInt()} m)" else "back on the route") }
         if (offRoute) {
             arrowView.visibility = View.GONE
             bannerDist.visibility = View.GONE
@@ -2615,6 +2734,7 @@ class NavSession(
             val key = "$idx/${banner?.type}/${banner?.modifier}/$ov"
             if (key != arrowLogged && banner != null) {
                 arrowLogged = key
+                Recorder.event(act, "banner", "step $idx ${banner.type} ${banner.modifier}, ${remain.toInt()} m, ${bannerText.text}")
                 val tp = engine.pointAt(engine.stepEndAlong(idx))
                 val cp = engine.currentFix().snapped
                 NovaLog.info("ARROW", "Step $idx: ${banner.type} ${banner.modifier} -> shown " + (if (ov != null) "straight ($ov)" else "as given") +
@@ -2775,6 +2895,7 @@ class NavSession(
             }
             camChip.text = stripText
         }
+        if (stripText != lastRecStrip) { lastRecStrip = stripText; if (stripText != null) Recorder.event(act, "alert", stripText!!) }
         camChip.visibility = if (stripText != null) View.VISIBLE else View.GONE
         placeStrip(if (stripText != null) dp(36) else 0)
         syncIcons(false)

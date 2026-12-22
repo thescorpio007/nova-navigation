@@ -102,7 +102,8 @@ class TripsActivity : NovaActivity() {
             val ok = DownloadStore.write(this, "Reports", "trips-report.md", Trips.report(this).toByteArray(), "text/markdown") &&
                 DownloadStore.write(this, "Reports", "trips.csv", Trips.csv(this).toByteArray(), "text/csv")
             T.toast(this, if (ok) "Saved in Download/NovaNavigation/Reports" else "Could not save the files.", Toast.LENGTH_LONG).show()
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        actions.addView(button("Trip records") { Recorder.openList(this) }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(actions)
 
         if (shown.isEmpty()) content.addView(Ui.note(this, p, "No trips here yet. A trip is saved when a drive or simulation ends."))

@@ -1,0 +1,37 @@
+21.1: with the switch on, a small round Record button appears at the top left of the driving screen, under the lane row (driving screen only). Tap it, confirm Start, and a red REC tag replaces it; tap the tag and confirm to stop. A trip that ends while recording is saved by itself.	21.1: عند تشغيل المفتاح يظهر زر تسجيل دائري صغير أعلى يسار شاشة القيادة تحت صف المسارات (في شاشة القيادة فقط). اضغطه وأكّد «ابدأ» فتحل محله علامة REC حمراء؛ اضغط العلامة وأكّد للإيقاف. الرحلة التي تنتهي أثناء التسجيل تُحفظ تلقائياً.	21.1 : avec l'interrupteur activé, un petit bouton rond Enregistrer apparaît en haut à gauche de l'écran de conduite, sous la rangée des voies (écran de conduite seulement). Appuyez, confirmez Démarrer : une étiquette rouge REC le remplace ; appuyez dessus et confirmez pour arrêter. Un trajet qui se termine pendant l'enregistrement est sauvegardé automatiquement.
+Banner, lanes and alerts	اللافتة والمسارات والتنبيهات	Bandeau, voies et alertes
+Could not share the record.	تعذّرت مشاركة التسجيل.	Impossible de partager l'enregistrement.
+Delete the oldest trip records?	حذف أقدم تسجيلات الرحلات؟	Supprimer les plus anciens enregistrements ?
+Delete this record?	حذف هذا التسجيل؟	Supprimer cet enregistrement ?
+Errors and supervisor lines	الأخطاء وأسطر المشرف	Erreurs et lignes du superviseur
+GPS and satellites	GPS والأقمار الصناعية	GPS et satellites
+Included in Record everything	مشمول في تسجيل كل شيء	Inclus dans Tout enregistrer
+It is removed from Download. This cannot be undone.	يُزال من التنزيلات. لا يمكن التراجع.	Il est supprimé de Download. Action irréversible.
+Keep recording	واصل التسجيل	Continuer
+No trip record yet.	لا يوجد تسجيل رحلة بعد.	Aucun enregistrement pour l'instant.
+Not recorded	لا يُسجَّل	Non enregistré
+PDF contact sheet	ورقة صور PDF	Planche contact PDF
+Position and speed	الموقع والسرعة	Position et vitesse
+Record everything	تسجيل كل شيء	Tout enregistrer
+Record everything is on. Turn it off in 21.2 to choose items.	«تسجيل كل شيء» مفعّل. أوقفه في 21.2 لاختيار العناصر.	« Tout enregistrer » est activé. Désactivez-le en 21.2 pour choisir.
+Recorded	يُسجَّل	Enregistré
+Recorder	المسجّل	Enregistreur
+Records	التسجيلات	Enregistrements
+Route, off-route and reroutes	المسار والخروج عنه وإعادة الحساب	Itinéraire, sorties et recalculs
+Screen pictures	صور الشاشة	Images de l'écran
+Settings values	قيم الإعدادات	Valeurs des réglages
+Share the record	شارك التسجيل	Partager l'enregistrement
+Share the trip record	مشاركة تسجيل الرحلة	Partager l'enregistrement du trajet
+Show the Record button	إظهار زر التسجيل	Afficher le bouton Enregistrer
+Start recording this trip?	بدء تسجيل هذه الرحلة؟	Commencer à enregistrer ce trajet ?
+Stop and save	أوقف واحفظ	Arrêter et enregistrer
+Stop recording?	إيقاف التسجيل؟	Arrêter l'enregistrement ?
+That record is no longer in Download.	هذا التسجيل لم يعد في التنزيلات.	Cet enregistrement n'est plus dans Download.
+The record could not be saved.	تعذّر حفظ التسجيل.	L'enregistrement n'a pas pu être sauvegardé.
+The record is saved as one file you can share.	يُحفظ التسجيل في ملف واحد يمكنك مشاركته.	L'enregistrement est sauvegardé dans un seul fichier que vous pouvez partager.
+The record is still being prepared. Share it later from Trips & reports.	التسجيل قيد الإعداد. شاركه لاحقاً من الرحلات والتقارير.	L'enregistrement est en préparation. Partagez-le plus tard depuis Trajets et rapports.
+Trip record saved in Download/NovaNavigation/TripRecords	حُفظ تسجيل الرحلة في Download/NovaNavigation/TripRecords	Enregistrement sauvegardé dans Download/NovaNavigation/TripRecords
+Trip records	تسجيلات الرحلات	Enregistrements de trajets
+Voice messages	الرسائل الصوتية	Messages vocaux
+What is saved (one ZIP per trip in Download/NovaNavigation/TripRecords): a data line every second, screen pictures of Nova's own window (every 5 seconds and at every important change: new manoeuvre, alert, off-route, reroute, tunnel), a contact-sheet PDF of the key moments, the spoken messages, the error and supervisor lines, and the Settings values (never keys or tokens). Nothing is sent by itself: you share the file with the Share button on the end-of-trip card or in Trips & reports. Limit 200 MB per trip (pictures slow down and then stop near the limit); Nova keeps the last 5 records and asks before deleting older ones. Recording uses more battery and storage. It does not record sound or the camera.	ما يُحفظ (ملف ZIP واحد لكل رحلة في Download/NovaNavigation/TripRecords): سطر بيانات كل ثانية، وصور لنافذة Nova نفسها (كل 5 ثوانٍ وعند كل تغيير مهم: منعطف جديد، تنبيه، خروج عن المسار، إعادة حساب، نفق)، وورقة صور PDF للحظات الرئيسية، والرسائل الصوتية، وأسطر الأخطاء والمشرف، وقيم الإعدادات (دون المفاتيح أو الرموز). لا يُرسل شيء تلقائياً: تشارك الملف بزر المشاركة في بطاقة نهاية الرحلة أو في الرحلات والتقارير. الحد 200 ميغابايت للرحلة (تتباطأ الصور ثم تتوقف قرب الحد)؛ يحتفظ Nova بآخر 5 تسجيلات ويسأل قبل حذف الأقدم. التسجيل يستهلك مزيداً من البطارية والتخزين. لا يسجّل الصوت ولا الكاميرا.	Ce qui est sauvegardé (un ZIP par trajet dans Download/NovaNavigation/TripRecords) : une ligne de données par seconde, des images de la fenêtre de Nova (toutes les 5 secondes et à chaque changement important : nouvelle manœuvre, alerte, sortie d'itinéraire, recalcul, tunnel), une planche contact PDF des moments clés, les messages vocaux, les lignes d'erreurs et du superviseur, et les valeurs des réglages (jamais de clés ni de jetons). Rien n'est envoyé automatiquement : vous partagez le fichier avec le bouton Partager de la carte de fin de trajet ou dans Trajets et rapports. Limite 200 Mo par trajet (les images ralentissent puis s'arrêtent près de la limite) ; Nova garde les 5 derniers enregistrements et demande avant de supprimer les plus anciens. L'enregistrement consomme plus de batterie et de stockage. Il n'enregistre ni le son ni la caméra.
+What to record	ما يُسجَّل	Quoi enregistrer

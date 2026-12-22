@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (supervisor, Brain, roundabout, banner)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: live supervisor (false off-route held, GPS jumps, lanes, banner re-sync, map following) with Corrections in reports; Brain (Settings 22) with history, revert, reset and Review this trip; roundabout drawn from OpenStreetMap with all exits numbered; bigger entry and exit arrows; thicker banner arrow and one-line street name; speed chip in the bottom-left corner; Back button moved into the bottom-bar circle. Untested on a phone."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (trip recorder)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: trip recorder (Settings 21): Record button on the driving screen (off by default), choose what to record, data every second, screen pictures, contact-sheet PDF, one ZIP in Download/NovaNavigation/TripRecords, share by button, keep the last 5. Untested on a phone."
