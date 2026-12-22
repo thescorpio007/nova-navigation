@@ -180,8 +180,19 @@ object Prefs {
     fun iconSize(c: Context) = sp(c).getString("icon_size", "normal") ?: "normal"
     fun setIconSize(c: Context, v: String) = sp(c).edit().putString("icon_size", v).apply()
     /** Seconds without touching the map before the driving screen returns to normal; 0 = never. */
-    fun autoReturn(c: Context) = sp(c).getInt("auto_return", 15)
+    fun autoReturn(c: Context) = sp(c).getInt("auto_return", 0)
     fun setAutoReturn(c: Context, v: Int) = sp(c).edit().putInt("auto_return", v).apply()
+    /** Build 65: the + and - buttons and drag never bring the map back by themselves: new installs "Never" (0); saved values are kept. */
+    fun autoReturnDefault() = 0
+    /** Tunnel mode: keep the place on the route up to 10 minutes without GPS and dim the screen (Settings 6.18). */
+    fun tunnelMode(c: Context) = sp(c).getBoolean("tunnel_mode", true)
+    fun setTunnelMode(c: Context, v: Boolean) = sp(c).edit().putBoolean("tunnel_mode", v).apply()
+    /** Traffic lights ahead (Settings 6.19): drawn bigger and announced about 10 seconds before. */
+    fun trafficLights(c: Context) = sp(c).getBoolean("traffic_lights", true)
+    fun setTrafficLights(c: Context, v: Boolean) = sp(c).edit().putBoolean("traffic_lights", v).apply()
+    /** Route area update during a trip: auto, ask or off (Settings 5.11). */
+    fun routeAreaMode(c: Context) = sp(c).getString("route_area_mode", "auto") ?: "auto"
+    fun setRouteAreaMode(c: Context, v: String) = sp(c).edit().putString("route_area_mode", v).apply()
     fun recordTrips(c: Context) = sp(c).getBoolean("record_trips", true)
     fun setRecordTrips(c: Context, v: Boolean) = sp(c).edit().putBoolean("record_trips", v).apply()
     fun simInTotals(c: Context) = sp(c).getBoolean("sim_in_totals", false)

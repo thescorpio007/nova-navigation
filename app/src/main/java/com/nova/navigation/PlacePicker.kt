@@ -43,6 +43,14 @@ object PlacePicker {
             setOnClickListener { close() }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         bar.addView(NTextView(act).apply { text = title; textSize = 20f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
+        // build 65: a big round X at the top right closes the window at once (no question) and returns to the screen below it
+        bar.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
+        bar.addView(NTextView(act).apply {
+            text = "✕"; textSize = 22f; setTextColor(android.graphics.Color.WHITE); gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            background = Ui.round(android.graphics.Color.parseColor("#C62828"), dp(24).toFloat())
+            setOnClickListener { close() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         col.addView(bar)
         val box = NEditText(act).apply {
             hint = "Search a place"

@@ -39,7 +39,9 @@ object Routing {
         val intersections: List<Intersection>,
         val ref: String = "",
         val toll: Boolean = false,
-        val duration: Double = 0.0
+        val duration: Double = 0.0,
+        /** The provider says part of this step is in a tunnel (Mapbox intersection class). */
+        val tunnel: Boolean = false
     ) {
         val isRoundabout get() = type == "roundabout" || type == "rotary"
     }
@@ -336,10 +338,11 @@ object Routing {
                 }
                 val inter = ArrayList<Intersection>()
                 var isToll = false
+                var isTunnel = false
                 s.optJSONArray("intersections")?.let { a ->
                     for (k in 0 until a.length()) {
                         val x = a.getJSONObject(k)
-                        x.optJSONArray("classes")?.let { cl -> for (q in 0 until cl.length()) if (cl.optString(q) == "toll") isToll = true }
+                        x.optJSONArray("classes")?.let { cl -> for (q in 0 until cl.length()) { if (cl.optString(q) == "toll") isToll = true; if (cl.optString(q) == "tunnel") isTunnel = true } }
                         inter.add(
                             Intersection(
                                 ints(x.optJSONArray("bearings")),
@@ -363,7 +366,7 @@ object Routing {
                         m.optInt("bearing_after", 0),
                         s.optString("driving_side", "right"),
                         voice, banners, inter,
-                        s.optString("ref"), isToll, s.optDouble("duration", 0.0)
+                        s.optString("ref"), isToll, s.optDouble("duration", 0.0), isTunnel
                     )
                 )
             }

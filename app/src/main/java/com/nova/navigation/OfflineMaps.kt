@@ -346,14 +346,14 @@ object OfflineMaps {
         return MultiPolygon.fromLngLats(polys)
     }
 
-    fun routeUpdate(c: Context, name: String, points: List<Point>, halfKm: Int, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+    fun routeUpdate(c: Context, name: String, points: List<Point>, halfKm: Int, onProgress: (Int) -> Unit, netMode: String? = null, onDone: (String?) -> Unit) {
         val ts = System.currentTimeMillis()
         val id = "${name.replace('|', ' ')}|$halfKm|$ts"
         val g = corridor(points, halfKm.toDouble())
         val routeKm = points.zipWithNext { a, b -> distM(a, b) }.sum() / 1000.0
         val need = packsFor(routeKm * 2.0 * halfKm)
         if (need + packsUsed(c) > QUOTA) { onDone(overQuotaMessage(c, need)); return }
-        load(c, id, g, 14, false, onProgress, { h -> h }) { err ->
+        load(c, id, g, 14, false, onProgress, { h -> h }, netMode) { err ->
             if (err == null) {
                 val all = points
                 addMeta(c, Meta(id, name, "route", 14, ts, ts, all.minOf { it.longitude() } - 0.05, all.minOf { it.latitude() } - 0.05, all.maxOf { it.longitude() } + 0.05, all.maxOf { it.latitude() } + 0.05, packsFor(routeKm * 2.0 * halfKm)))

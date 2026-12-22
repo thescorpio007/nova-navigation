@@ -839,7 +839,9 @@ class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "⏱", "#FF8A00", "6.7", "Suggest a faster route", Prefs.fasterRoute(ctx)) { Prefs.setFasterRoute(ctx, it) },
                     Ui.row(ctx, p, "🚗", "#1EA7E8", "6.8", "Vehicle details", "Open page 5") { open("vehicle") },
                     autoRow,
-                    Ui.switchRow(ctx, p, "〰", "#8E6CF0", "6.10", "Smooth car movement", Prefs.smoothMove(ctx)) { Prefs.setSmoothMove(ctx, it) }
+                    Ui.switchRow(ctx, p, "〰", "#8E6CF0", "6.10", "Smooth car movement", Prefs.smoothMove(ctx)) { Prefs.setSmoothMove(ctx, it) },
+                    Ui.switchRow(ctx, p, "🚇", "#5C6BC0", "6.18", "Tunnel mode (keep my place, dark screen)", Prefs.tunnelMode(ctx)) { Prefs.setTunnelMode(ctx, it) },
+                    Ui.switchRow(ctx, p, "🚦", "#E53935", "6.19", "Traffic lights ahead (bigger, with a warning)", Prefs.trafficLights(ctx)) { Prefs.setTrafficLights(ctx, it) }
                 ))
                 val maxVals = listOf(1, 2, 3, 4, 6, 8)
                 val maxRow = Ui.row(ctx, p, "🧭", "#1EA7E8", "6.11", "Maximum routes", "${Prefs.routeMax(ctx)}")
@@ -862,6 +864,7 @@ class SettingsActivity : NovaActivity() {
                 addNote("6.11 is the most routes shown (the fastest is always first). 6.12 to 6.15: Nova asks every provider that is on and has a key, and keeps the different routes. 6.16 works when Mapbox is your first provider. 6.17 asks for routes through hidden points on parallel roads and drops those over 25% slower or 35% longer. More sources mean a slower search. Not used with Leave later or with stops.")
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
                 addNote("Smooth car movement glides the icon and map between GPS fixes. It applies from the next navigation.")
+                addNote("6.18: when the GPS goes quiet while you drive on the route (a tunnel), Nova keeps your car on the route at your last speed for up to 10 minutes, never says you left the route, and turns the screen dark. The normal screen returns 5 seconds after the GPS is back. 6.19: Nova loads the traffic lights along your route from OpenStreetMap, draws them bigger and warns you about 10 seconds before the next one (never closer than 80 m); only lights on your route count. If OpenStreetMap has no light data for a road, there is no warning there.")
             }
             "simulation" -> {
                 val speeds = listOf(1, 2, 5, 10)
@@ -1013,13 +1016,22 @@ class SettingsActivity : NovaActivity() {
                         Prefs.setAutoMapNet(ctx, if (i == 1) "wifi" else "any"); Ui.setSub(netRow, netLabels[i])
                     }
                 }
-                addCard(listOf(here, home, mine, country, managed, widthRow, space))
+                val areaLabels = listOf("Automatic", "Ask me", "Off")
+                val areaKeys = listOf("auto", "ask", "off")
+                val areaRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "5.11", "Route area update during a trip", areaLabels[areaKeys.indexOf(Prefs.routeAreaMode(ctx)).coerceAtLeast(0)])
+                areaRow.setOnClickListener {
+                    choose("Route area update during a trip", areaLabels, areaKeys.indexOf(Prefs.routeAreaMode(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setRouteAreaMode(ctx, areaKeys[i]); Ui.setSub(areaRow, areaLabels[i])
+                    }
+                }
+                addCard(listOf(here, home, mine, country, managed, widthRow, space, areaRow))
                 content.addView(Ui.header(ctx, p, "Automatic map around me"))
                 addCard(listOf(
                     Ui.switchRow(ctx, p, "🗺", "#1EA7E8", "5.8", "Keep the map around me up to date", Prefs.autoMapOn(ctx)) { Prefs.setAutoMapOn(ctx, it) },
                     netRow, autoRow
                 ))
                 addNote("While Nova is open it keeps one area, 25 km each side of you (Around me (auto)), downloaded without asking: at the first start, when you are more than 5 km from its centre, and when it is older than 7 days. A new area replaces the old automatic one; areas you download yourself are not touched. A small notice shows the progress for 3 seconds at a time. It never starts during a trip or a simulation. With Any network it also uses mobile data (about tens of MB each time); choose Wi-Fi only in 5.9 to save data. If it fails it tries again later; see Issues & history (AUTOMAP lines).")
+                addNote("5.11: when the offline map along your route is out of date, Automatic (the default) updates a strip around the route in the background with no question and no message (it follows the connection in 5.9, so Wi-Fi only is respected); Ask me shows the question (Later is the default); Off never updates it. If an update cannot run, Nova tries again 30 minutes later. See Issues & history (OFFLINE lines).")
                 addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 5.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 5.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (5.6).")
             }
             "permissions" -> buildPermissions()

@@ -57,6 +57,60 @@ object LocationHub {
     @Volatile var jumpsIgnored = 0
         private set
 
+    // ---- speed (build 65): GPS speed first, then movement between fixes, then the other phone. The chip shows how old it is.
+    /** The best speed in metres per second, and where it came from ("GPS", "Fused", "Move", "Phone 2", "Sim"). */
+    @Volatile var speedMs = 0.0
+        private set
+    @Volatile var speedSrc = ""
+        private set
+    /** Accuracy of the speed in m/s, or -1 when the source gave none. */
+    @Volatile var speedAcc = -1f
+        private set
+    @Volatile private var speedAt = 0L
+    private var spPrev: Location? = null
+    private var lastSpeedLog = 0L
+
+    fun speedAgeS(): Double = if (speedAt == 0L) 9999.0 else (SystemClock.elapsedRealtime() - speedAt) / 1000.0
+
+    /** 2 = live, 1 = estimated (the last value, up to 5 s more), 0 = none (the chip shows a dash). */
+    fun speedState(): Int {
+        val a = speedAgeS()
+        return if (a <= 2.5) 2 else if (a <= 7.5) 1 else 0
+    }
+
+    private fun updateSpeed(l: Location, src: String, now: Long) {
+        var v = -1.0
+        var s = ""
+        var a = -1f
+        val prev = spPrev
+        val ownLive = (speedSrc == "GPS" || speedSrc == "Fused") && speedAgeS() < 3.0
+        if (src == "Car link") {
+            if (!ownLive && l.hasSpeed()) { v = l.speed.toDouble(); s = "Phone 2"; if (Build.VERSION.SDK_INT >= 26 && l.hasSpeedAccuracy()) a = l.speedAccuracyMetersPerSecond }
+        } else if (l.hasSpeed() && src != "Network") {
+            v = l.speed.toDouble()
+            s = if (src == "Sim") "Sim" else if (src == "Fused") "Fused" else "GPS"
+            if (Build.VERSION.SDK_INT >= 26 && l.hasSpeedAccuracy()) a = l.speedAccuracyMetersPerSecond
+        }
+        if (v < 0.0 && prev != null) {
+            val dt = (l.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1e9
+            if (dt in 0.4..6.0) {
+                val d = dist(prev, l)
+                val acc = if (l.hasAccuracy()) l.accuracy else 15f
+                v = if (d < max(2.0, acc * 0.5)) 0.0 else d / dt
+                s = "Move"
+                a = (acc * 1.4 / dt).toFloat()
+            }
+        }
+        if (v >= 0.0) {
+            if (s != speedSrc && now - lastSpeedLog > 5000) {
+                lastSpeedLog = now
+                NovaLog.info("SPEED", "Speed source now $s (was ${if (speedSrc.isEmpty()) "none" else speedSrc}): ${"%.0f".format(v * 3.6)} km/h, accuracy ${if (a >= 0f) "%.1f".format(a * 3.6) + " km/h" else "unknown"}")
+            }
+            speedMs = v; speedSrc = s; speedAcc = a; speedAt = now
+        }
+        spPrev = l
+    }
+
     private var lastGpsAt = 0L
     private var lastOwn: Location? = null
     private var lastOwnAt = 0L
@@ -223,11 +277,13 @@ object LocationHub {
         simActive = true
         lastLoc = null; lastOwn = null; lastAcceptedAt = 0L; lastOwnAt = 0L
         rejects = 0; lossStart = 0L; lossFrom = null
+        spPrev = null; speedAt = 0L; speedSrc = ""; speedMs = 0.0
     }
 
     fun simEnd() {
         simActive = false
         lastLoc = null; lastOwn = null; lastAcceptedAt = 0L; lossStart = 0L; lossFrom = null; rejects = 0
+        spPrev = null; speedAt = 0L; speedSrc = ""; speedMs = 0.0
     }
 
     /** A simulated fix goes through the same filter, loss record and listeners as a real one. */
@@ -279,6 +335,7 @@ object LocationHub {
         lastLoc = l
         lastSource = src
         lastAcceptedAt = now
+        try { updateSpeed(l, src, now) } catch (e: Throwable) { NovaLog.warn("SPEED", "Speed update failed: ${e.message}") }
         if (src != "Car link" && src != "Sim") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
         listeners.forEach { try { it(l, src) } catch (e: Throwable) { NovaLog.error("GPS", "Listener failed", e) } }
     }

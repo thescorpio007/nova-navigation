@@ -185,7 +185,7 @@ object Providers {
             when {
                 i in 1 until last && s.type == "arrive" -> {}
                 i in 1 until last && s.type == "depart" ->
-                    st.add(Routing.Step(s.distance, s.name, "continue", "straight", 0, s.bearingBefore, s.bearingAfter, s.drivingSide, emptyList(), emptyList(), s.intersections, s.ref, s.toll, s.duration))
+                    st.add(Routing.Step(s.distance, s.name, "continue", "straight", 0, s.bearingBefore, s.bearingAfter, s.drivingSide, emptyList(), emptyList(), s.intersections, s.ref, s.toll, s.duration, s.tunnel))
                 else -> st.add(s)
             }
         }

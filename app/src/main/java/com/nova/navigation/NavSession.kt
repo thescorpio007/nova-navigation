@@ -4,7 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.location.Location
@@ -31,6 +36,7 @@ import com.mapbox.geojson.MultiLineString
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
+import com.mapbox.maps.Image
 import com.mapbox.maps.MapView
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.layers.addLayer
@@ -38,6 +44,7 @@ import com.mapbox.maps.extension.style.layers.addLayerBelow
 import com.mapbox.maps.extension.style.layers.generated.LineLayer
 import com.mapbox.maps.extension.style.layers.generated.circleLayer
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
+import com.mapbox.maps.extension.style.layers.generated.symbolLayer
 import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
 import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
 import com.mapbox.maps.extension.style.sources.addSource
@@ -78,6 +85,8 @@ class NavSession(
     private var engine = NavEngine(route)
     private val firstRoutePoints = route.points
     private var offlineChecked = false
+    private var lastOfflineCheck = 0L
+    private var routeAreaBusy = false
     private var mapOffer = false
     private var keepBtn: TextView? = null
     private var goBtn: TextView? = null
@@ -205,7 +214,10 @@ class NavSession(
     private fun fitRightButtons(topLimit: Int) {
         val h = root.height
         if (h <= 0 || !::rightColView.isInitialized) return
-        val lift = (rightColView.layoutParams as FrameLayout.LayoutParams).bottomMargin
+        val rp = rightColView.layoutParams as FrameLayout.LayoutParams
+        val barH = if (::bottom.isInitialized && bottom.height > 0) bottom.height else dp(90)
+        val lift = barH + dp(44)          // the alert strip (36 dp) sits between the column and the bottom bar
+        if (rp.bottomMargin != lift) { rp.bottomMargin = lift; rightColView.layoutParams = rp }
         val avail = h - lift - topLimit
         val gap = dp(8)
         var count = rightColView.childCount
@@ -270,9 +282,41 @@ class NavSession(
     private var fixRouteBearing = 0.0
     private var gapDeviated = false
 
+    // ---- build 65: tunnel mode, zoom hold, alert strip, route icons
+    private var tunnel = false
+    private var tunnelStart = 0L
+    private var tunnelFrom = 0.0
+    private var tunnelCap: Double? = null
+    private var tunnelEndedAt = 0L
+    private var tunnelDark = false
+    private var scrim: View? = null
+    private var zoomHold = false
+    private var liftPx = 0
+    private var camPts: List<Pair<Point, Double>> = emptyList()
+    private var lightPts: List<Pair<Point, Double>> = emptyList()
+    private var lightAl: List<Double> = emptyList()
+    private val lightAlerted = HashSet<Int>()
+    private var lastIconSync = 0L
+    private var iconKey = ""
+    private var hazFor: NavEngine? = null
+    private var hazList: List<Pair<Double, String>> = emptyList()
+    private var stripExtra = -1
+    private var stripKey = ""
+    private val darkPaint: Paint by lazy {
+        Paint().apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                0.574f, -1.430f, -0.144f, 0f, 255f,
+                -0.426f, -0.430f, -0.144f, 0f, 255f,
+                -0.426f, -1.430f, 0.856f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        }
+    }
+
     private val moveListener = object : OnMoveListener {
         override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) {
             lastTouchAt = SystemClock.elapsedRealtime()
+            zoomHold = false
             if (follow || overviewMode) { follow = false; updateBar(); updateBackButton() }
         }
         override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector): Boolean {
@@ -320,6 +364,7 @@ class NavSession(
     /** Speed used to glide between fixes: fades in a long gap and stops when the phone says you turned off the route. */
     private fun gapFactor(): Double {
         if (lastFixAt == 0L) return 1.0
+        if (tunnel) return 1.0
         if (gapDeviated) return 0.0
         val age = SystemClock.elapsedRealtime() - lastFixAt
         return if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
@@ -381,12 +426,19 @@ class NavSession(
         mv.location.updateSettings { enabled = false }   // our own snapped car marker replaces the default puck
         val style = mv.mapboxMap.style
         try {
+            style?.addStyleImage("nova-cam", 1f, iconImage(96, "#FF6F00", "\uD83D\uDCF7"), false, emptyList(), emptyList(), null)
+            style?.addStyleImage("nova-light", 1f, iconImage(64, "#2E7D32", "\uD83D\uDEA6"), false, emptyList(), emptyList(), null)
+            style?.addSource(geoJsonSource(LIGHT_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
+            style?.addLayer(symbolLayer(LIGHT_LAYER, LIGHT_SRC) {
+                iconImage("nova-light")
+                iconAllowOverlap(true)
+                iconIgnorePlacement(true)
+            })
             style?.addSource(geoJsonSource(CAM_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
-            style?.addLayer(circleLayer(CAM_LAYER, CAM_SRC) {
-                circleRadius(9.0)
-                circleColor("#FF6F00")
-                circleStrokeColor("#FFFFFF")
-                circleStrokeWidth(3.0)
+            style?.addLayer(symbolLayer(CAM_LAYER, CAM_SRC) {
+                iconImage("nova-cam")
+                iconAllowOverlap(true)
+                iconIgnorePlacement(true)
             })
             style?.addSource(geoJsonSource(RING_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
             style?.addLayer(circleLayer(RING_LAYER, RING_SRC) {
@@ -444,10 +496,11 @@ class NavSession(
         saveTrip(arrived || arrivedAt != 0L)
         voice.shutdown()
         act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        scrim?.let { try { root.removeView(it) } catch (_: Throwable) {} }
+        scrim = null
         views.forEach { root.removeView(it) }
         views.clear()
         removeLayers()
-        try { mv.location.updateSettings { enabled = true } } catch (_: Throwable) {}
         try { mv.scalebar.updateSettings { enabled = true } } catch (_: Throwable) {}
         MapFit.reset(mv)
         NovaLog.info(if (sim) "SIM" else "NAV", if (arrived) "Arrived" else "Ended by the user")
@@ -462,6 +515,7 @@ class NavSession(
     private fun onFix(l: Location, src: String = "GPS") {
         if (ended) return
         if (l.hasAccuracy() && l.accuracy > 60f) return
+        if (tunnel && l.hasAccuracy() && l.accuracy > 40f) return      // the first weak fixes at a tunnel exit are not used
         val now0 = SystemClock.elapsedRealtime()
         val gap = lastFixAt != 0L && now0 - lastFixAt > 4000
         if (gap) gapFixes = 0 else gapFixes++
@@ -471,8 +525,18 @@ class NavSession(
         SensorAssist.reset()
         rawPos = Point.fromLngLat(l.longitude, l.latitude)
         rawBearing = if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) l.bearing.toDouble() else null
-        if (l.hasSpeed()) speed = speed * 0.5 + l.speed.toDouble() * 0.5   // smoothed
+        if (LocationHub.speedAgeS() < 3.0) speed = speed * 0.5 + LocationHub.speedMs * 0.5     // smoothed, from the best source (GPS, movement, other phone)
+        else if (l.hasSpeed()) speed = speed * 0.5 + l.speed.toDouble() * 0.5
+        val tunnelBefore = engine.along
         val fix = engine.update(l.longitude, l.latitude, gap || gapFixes < 3)
+        if (tunnel) {
+            val secs = (now0 - tunnelStart) / 1000
+            NovaLog.info("TUNNEL", "GPS back after $secs s: the car was moved ${"%.0f".format(Locale.US, tunnelBefore - tunnelFrom)} m by estimate; the real position corrected it by ${"%.0f".format(Locale.US, engine.along - tunnelBefore)} m (accuracy ${if (l.hasAccuracy()) l.accuracy.toInt().toString() else "unknown"} m)")
+            tunnel = false
+            tunnelCap = null
+            tunnelEndedAt = now0
+            gapDeviated = false
+        }
         offM = fix.offRouteM
         lastRouteBearing = fix.bearing
         fixRouteBearing = fix.bearing
@@ -519,18 +583,28 @@ class NavSession(
     }
 
     /** Between fixes, keep moving along the route so the screen does not freeze for a second. */
+    private var lastSpeedWarn = 0L
+
     private fun tick() {
+        updateSpeedChip()
+        if (LocationHub.speedState() == 0 && LocationHub.ageS() < 3.0 && SystemClock.elapsedRealtime() - lastSpeedWarn > 30000) {
+            lastSpeedWarn = SystemClock.elapsedRealtime()
+            NovaLog.warn("SPEED", "Fresh position but no speed value (source ${LocationHub.lastSource}, last speed source '${LocationHub.speedSrc}'): showing a dash")
+        }
         if (voice.enabled != Prefs.voiceOn(act)) {
             voice.enabled = Prefs.voiceOn(act)
             if (!voice.enabled) voice.silence()
             if (::muteBtn.isInitialized) muteBtn.text = if (voice.enabled) "🔊" else "🔇"
         }
         val age = SystemClock.elapsedRealtime() - lastFixAt
-        if (lastFixAt != 0L && age in 1500..60000 && speed > 1.5) {
-            // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead
-            val f = if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
+        updateTunnel(age)
+        if (lastFixAt != 0L && age in 1500..(if (tunnel) 600_000L else 60_000L) && speed > 1.5) {
+            // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead (not in a tunnel: up to 10 minutes at the last speed)
+            val f = if (tunnel) 1.0 else if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
             var sp = speed * f
-            if (age > 4000 && SensorAssist.running) {
+            val capNow = tunnelCap
+            if (tunnel && capNow != null && engine.along >= capNow) sp = 0.0
+            if (!tunnel && age > 4000 && SensorAssist.running) {
                 // the turn the phone felt, minus the turn the route itself makes: a bend in the route is not a deviation
                 val expected = ((engine.currentFix().bearing - fixRouteBearing + 540.0) % 360.0 + 360.0) % 360.0 - 180.0
                 val dev = ((SensorAssist.turnedDeg - expected) % 360.0 + 540.0) % 360.0 - 180.0
@@ -560,14 +634,16 @@ class NavSession(
             lastEarly = now
             checkAhead()
         }
-        if (!offlineChecked && now - startedAt > 20000 && offerHideAt == 0L && arrivedAt == 0L) {
+        if (arrivedAt == 0L && offerHideAt == 0L && !routeAreaBusy &&
+            ((lastOfflineCheck == 0L && now - startedAt > 20000) || (lastOfflineCheck != 0L && now - lastOfflineCheck > 30 * 60_000L))) {
             offlineChecked = true
+            lastOfflineCheck = now
             checkOfflineMap()
         }
         updateGpsBanner()
         updateMarker()
         val ar = Prefs.autoReturn(act)
-        if (ar > 0 && (!follow || overviewMode || userZoom != null) && searchView == null && mapPicker == null && now - lastTouchAt > ar * 1000L) recenter()
+        if (ar > 0 && !zoomHold && (!follow || overviewMode || userZoom != null) && searchView == null && mapPicker == null && now - lastTouchAt > ar * 1000L) recenter()
     }
 
     private fun tryReroute(from: Point) {
@@ -730,6 +806,7 @@ class NavSession(
     private fun add(v: View, lp: FrameLayout.LayoutParams) {
         root.addView(v, lp)
         views.add(v)
+        if (tunnelDark && !pal.night && v !== markerView) darken(v, true)
     }
 
     private fun roundBtn(content: View, size: Int = 48, onClick: () -> Unit) {
@@ -948,6 +1025,7 @@ class NavSession(
         }
         bottom.addView(overviewPill)
         add(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeBadge() } catch (_: Throwable) {} }
 
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -956,8 +1034,7 @@ class NavSession(
             // default place: under the banner and the lane row, at the right edge; the person can hold and drag it anywhere
             val lp = FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(190), dp(12), 0) }
             add(b.view, lp)
-            b.onHome = { b.view.scaleX = 1f; b.view.scaleY = 1f; badgeDefaultLp(); placeBadge() }
-            b.enableFloat(root)
+            b.locked = true          // build 65: the badge stays at its place under the lane row; no dragging while driving
         }
         robotBtn = circleText("🤖", pal.card).apply { setOnClickListener { if (searchBtn?.visibility == View.GONE) TBuilder(act).setItems(T.arr(arrayOf("🤖  Ask AI", "🔍  Search")), { _, i -> if (i == 0) act.startActivity(android.content.Intent(act, AskActivity::class.java)) else openSearch() }).show() else act.startActivity(android.content.Intent(act, AskActivity::class.java)) } }
         rightCol.addView(robotBtn!!,
@@ -989,19 +1066,20 @@ class NavSession(
             setOnClickListener { confirmEnd() }
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         val lift = if (sim) 176 else 116
+        liftPx = dp(lift)
         backBtn = NTextView(act).apply {
-            text = "↩ Back to navigation"
-            textSize = 14f
+            text = "↩ Back"
+            textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
             background = Ui.round(pal.accent, dp(30).toFloat())
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
             elevation = dp(10).toFloat()
             visibility = View.GONE
             setOnClickListener { recenter() }
         }
-        add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, 0, dp(lift + 76)) })
+        add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(4), 0, 0, dp(lift + 76)) })
         add(rightCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(12), dp(lift)) })
 
         // ---- speed limit sign and current speed
@@ -1023,13 +1101,17 @@ class NavSession(
         add(speedChip, FrameLayout.LayoutParams(dp(66), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(82), 0, 0, dp(lift)) })
 
         camChip = NTextView(act).apply {
-            textSize = 18f
+            textSize = 17f
             setTextColor(Color.BLACK)
-            background = Ui.round(Color.parseColor("#FFB300"), dp(16).toFloat())
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            elevation = dp(9).toFloat()
             visibility = View.GONE
         }
-        add(camChip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(190), 0, 0) })
+        add(camChip, FrameLayout.LayoutParams(-1, dp(36), Gravity.BOTTOM).apply { setMargins(0, 0, 0, dp(90)) })
 
         offerBox = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -1178,7 +1260,7 @@ class NavSession(
             }
         }
         row("GPS") { l ->
-            for ((secs, label) in listOf(5 to "Cut 5 s", 15 to "Cut 15 s", 60 to "Cut 60 s")) {
+            for ((secs, label) in listOf(5 to "Cut 5 s", 15 to "Cut 15 s", 60 to "Cut 60 s", 120 to "Tunnel 2 min")) {
                 chip(l, label) { _ ->
                     gpsCutUntil = SystemClock.elapsedRealtime() + secs * 1000L
                     simInject("gpscut", "GPS cut for $secs s")
@@ -1281,6 +1363,7 @@ class NavSession(
     }
 
     private fun recenter() {
+        zoomHold = false
         follow = true
         overviewMode = false
         userZoom = null
@@ -1317,13 +1400,70 @@ class NavSession(
         tabReports.setTextColor(if (reportsTab) pal.text else pal.sub)
     }
 
+    /** Tunnel mode (build 65): GPS quiet while driving on the route: keep the car on the route, never say "off route", dim the screen. */
+    private fun updateTunnel(age: Long) {
+        if (ended || !Prefs.tunnelMode(act)) return
+        val now = SystemClock.elapsedRealtime()
+        if (!tunnel) {
+            if (lastFixAt != 0L && arrivedAt == 0L && offM <= offLimit) {
+                val idx = engine.stepIndex()
+                val known = engine.route.steps.getOrNull(idx)?.tunnel == true
+                val silent = age > (if (known) 1500L else 3000L)
+                val moving = speed * 3.6 > (if (known) 10.0 else 20.0)
+                if (silent && moving) {
+                    tunnel = true
+                    tunnelStart = now
+                    tunnelFrom = engine.along
+                    tunnelCap = if (known) engine.stepEndAlong(idx) + 120.0 else null
+                    gapDeviated = false
+                    setDark(true)
+                    NovaLog.info("TUNNEL", "Tunnel mode on: no GPS for ${age / 1000} s at ${"%.0f".format(Locale.US, speed * 3.6)} km/h, ${if (known) "the route says tunnel" else "no tunnel data on the route"}; keeping the car on the route")
+                }
+            }
+        } else if (age > 600_000L) {
+            NovaLog.warn("TUNNEL", "No GPS for 10 minutes: tunnel mode off")
+            tunnel = false
+            tunnelCap = null
+            tunnelEndedAt = now
+        }
+        if (tunnelDark && !tunnel && tunnelEndedAt != 0L && now - tunnelEndedAt > 5000L) setDark(false)
+    }
+
+    /** Dark screen: a veil over the map and a dark look for the controls; the car icon stays as it is. */
+    private fun setDark(on: Boolean) {
+        if (tunnelDark == on) return
+        tunnelDark = on
+        try {
+            if (on) {
+                if (scrim == null) {
+                    val v = View(act)
+                    v.setBackgroundColor(Color.BLACK)
+                    v.alpha = 0f
+                    root.addView(v, (root.indexOfChild(mv) + 1).coerceAtLeast(0), FrameLayout.LayoutParams(-1, -1))
+                    scrim = v
+                }
+                scrim?.animate()?.alpha(if (pal.night) 0.3f else 0.55f)?.setDuration(500)?.start()
+            } else {
+                scrim?.animate()?.alpha(0f)?.setDuration(700)?.start()
+            }
+            if (!pal.night) views.forEach { v -> if (v !== markerView) darken(v, on) }
+        } catch (e: Throwable) {
+            NovaLog.warn("TUNNEL", "Dark screen failed: ${e.message}")
+        }
+        NovaLog.info("TUNNEL", "Dark screen ${if (on) "on" else "off"}")
+    }
+
+    private fun darken(v: View, on: Boolean) {
+        if (on) v.setLayerType(View.LAYER_TYPE_HARDWARE, darkPaint) else v.setLayerType(View.LAYER_TYPE_NONE, null)
+    }
+
     private fun updateGpsBanner() {
         if (!::gpsBanner.isInitialized) return
         val now = SystemClock.elapsedRealtime()
         val noGps = now - max(lastFixAt, startedAt) > 5000
         if (noGps) {
             val secs = (now - max(lastFixAt, startedAt)) / 1000
-            gpsBanner.text = T.t(if (gapDeviated) "Position estimated: you may have left the route" else "Position estimated, no GPS") + " · $secs s"
+            gpsBanner.text = T.t(if (tunnel) "Tunnel: position estimated" else if (gapDeviated) "Position estimated: you may have left the route" else "Position estimated, no GPS") + " · $secs s"
         }
         if (noGps && gpsBanner.visibility != View.VISIBLE) simCount("nogps")
         gpsBanner.visibility = if (noGps) View.VISIBLE else View.GONE
@@ -1337,8 +1477,57 @@ class NavSession(
         barTitle.text = if (follow && !overviewMode) eta else "Re-center"
         barSub.text = "${Units.hm(secs)}  •  ${Units.distance(left)}" +
             if (delay > 120) "  •  +${Math.round(delay / 60.0)} min" else ""
-        speedChip.text = String.format(Locale.US, "%.0f\nkm/h", speed * 3.6)
-        speedChip.textSize = 20f
+        updateSpeedChip()
+    }
+
+    private var speedEdge = 0
+    private var speedChipKey = ""
+
+    /** The speed sign: number, km/h and a small line with the accuracy and source; the edge turns green, orange or red. */
+    private fun updateSpeedChip() {
+        if (!::speedChip.isInitialized) return
+        try {
+            val st = LocationHub.speedState()
+            val kmh = LocationHub.speedMs * 3.6
+            val accK = if (LocationHub.speedAcc >= 0f) LocationHub.speedAcc * 3.6 else -1.0
+            val src = LocationHub.speedSrc
+            val num: String
+            val sub: String
+            val edge: Int
+            if (st == 0) {
+                num = "–"; sub = "–"; edge = Color.parseColor("#D9453D")
+            } else {
+                num = String.format(Locale.US, "%.0f", kmh)
+                if (st == 1) { sub = "est."; edge = Color.parseColor("#F29900") }
+                else {
+                    sub = (if (accK >= 0) String.format(Locale.US, "±%.0f · ", max(1.0, accK)) else "") + src
+                    edge = when {
+                        accK > 12.0 -> Color.parseColor("#D9453D")
+                        src == "Move" || accK > 6.0 -> Color.parseColor("#F29900")
+                        else -> Color.parseColor("#2E9E5B")
+                    }
+                }
+            }
+            val key = "$num|$sub|$edge"
+            if (key == speedChipKey) return
+            speedChipKey = key
+            val sb = android.text.SpannableStringBuilder()
+            sb.append(num)
+            sb.append("\nkm/h")
+            sb.setSpan(android.text.style.RelativeSizeSpan(0.55f), num.length + 1, sb.length, 0)
+            val from = sb.length
+            sb.append("\n").append(sub)
+            sb.setSpan(android.text.style.RelativeSizeSpan(0.45f), from, sb.length, 0)
+            sb.setSpan(android.text.style.ForegroundColorSpan(edge), from, sb.length, 0)
+            speedChip.textSize = 22f
+            speedChip.text = sb
+            if (edge != speedEdge) {
+                speedEdge = edge
+                speedChip.background = Ui.round(pal.card, dp(14).toFloat(), edge, dp(3))
+            }
+        } catch (e: Throwable) {
+            NovaLog.warn("SPEED", "Speed sign failed: ${e.message}")
+        }
     }
 
     // ------------------------------------------------------------------ next turns / reports
@@ -1472,6 +1661,7 @@ class NavSession(
             val now = mv.mapboxMap.cameraState.zoom
             if (lastAppliedZoom > 0 && abs(now - lastAppliedZoom) > 0.04) {
                 userZoom = now
+                zoomHold = false
                 lastTouchAt = SystemClock.elapsedRealtime()
                 updateBackButton()
             }
@@ -1503,6 +1693,7 @@ class NavSession(
     private fun zoomBy(delta: Double) {
         val base = userZoom ?: (if (curZoom > 0) curZoom else autoZoom())
         userZoom = (base + delta).coerceIn(10.0, 19.5)
+        zoomHold = true      // + and - never bring the map back by themselves: only the Back button does
         lastTouchAt = SystemClock.elapsedRealtime()
         updateBackButton()
         if (follow && !overviewMode) applyCamera()
@@ -2409,41 +2600,145 @@ class NavSession(
             say(VoiceGuide.phrase(lang, "overspeed"))
         }
 
-        // Cameras ahead
-        var shown = false
+        // The alert strip above the bottom bar: speed camera, then hazard ahead, then traffic light, then over-speed text (one at a time)
+        var stripText: String? = null
+        var stripBg = "#FFB300"
+        var stripInk = Color.BLACK
+        val along = engine.along
         if (Prefs.cameras(act)) {
-            val along = engine.along
+            var nearest = Double.MAX_VALUE
             for ((i, c) in cams.withIndex()) {
                 val d = c - along
                 if (d in 0.0..800.0) {
-                    if (!shown) {
-                        camChip.text = "📷 Speed camera · ${Units.distanceShort(d)}"
-                        shown = true
-                    }
+                    if (d < nearest) nearest = d
                     if (d <= 500.0 && camAlerted.add(i)) say(VoiceGuide.phrase(lang, "camera"))
                 }
             }
+            if (nearest < Double.MAX_VALUE) stripText = "📷 Speed camera · ${Units.distanceShort(nearest)}"
         }
-        camChip.visibility = if (shown) View.VISIBLE else View.GONE
+        if (stripText == null) {
+            if (hazFor !== engine) {
+                hazFor = engine
+                hazList = try {
+                    engine.route.incidents.map { inc -> engine.alongOfIndex(inc.startIdx) to inc.description.ifBlank { inc.type } }.sortedBy { it.first }
+                } catch (_: Throwable) { emptyList() }
+            }
+            val h = hazList.firstOrNull { it.first - along in 0.0..800.0 }
+            if (h != null) { stripText = "⚠ ${h.second} · ${Units.distanceShort(h.first - along)}"; stripBg = "#FF8A65" }
+        }
+        if (stripText == null && Prefs.trafficLights(act) && speed > 3.0) {
+            val warnD = max(80.0, speed * 10.0)
+            val li = lightAl.indexOfFirst { it - along in 0.0..warnD }
+            if (li >= 0) {
+                stripText = "🚦 Traffic light · ${Units.distanceShort(lightAl[li] - along)}, slow down"
+                stripBg = "#FFD54F"
+                if (lightAlerted.add(li)) say(VoiceGuide.phrase(lang, "light"))
+            }
+        }
+        if (stripText == null && Prefs.overspeed(act) && limit > 0 && kmh > limit + Prefs.tolerance(act)) {
+            stripText = "⚠ Over the limit: ${String.format(Locale.US, "%.0f", kmh)} km/h (limit ${limit.toInt()})"
+            stripBg = "#C62828"
+            stripInk = Color.WHITE
+        }
+        val key = "$stripBg|$stripInk"
+        if (stripText != null) {
+            if (key != stripKey) {
+                stripKey = key
+                camChip.background = Ui.round(Color.parseColor(stripBg), 0f)
+                camChip.setTextColor(stripInk)
+            }
+            camChip.text = stripText
+        }
+        camChip.visibility = if (stripText != null) View.VISIBLE else View.GONE
+        placeStrip(if (stripText != null) dp(36) else 0)
+        syncIcons(false)
+    }
+
+    /** The strip sits right above the bottom bar; the speed sign and the Back button move up by its height while it shows. */
+    private fun placeStrip(extra: Int) {
+        if (!::camChip.isInitialized || !::backBtn.isInitialized) return
+        val bh = if (::bottom.isInitialized && bottom.height > 0) bottom.height else dp(90)
+        val lp = camChip.layoutParams as FrameLayout.LayoutParams
+        if (lp.bottomMargin != bh) { lp.bottomMargin = bh; camChip.layoutParams = lp }
+        if (extra == stripExtra) return
+        stripExtra = extra
+        for ((v, base) in listOf(signView to liftPx, speedChip to liftPx, backBtn to liftPx + dp(76))) {
+            val l = v.layoutParams as FrameLayout.LayoutParams
+            l.bottomMargin = base + extra
+            v.layoutParams = l
+        }
+    }
+
+    /** Camera and traffic-light icons on the map: only those still ahead (a little behind is kept so they do not blink away). */
+    private fun syncIcons(force: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastIconSync < 1500) return
+        lastIconSync = now
+        try {
+            val st = mv.mapboxMap.style ?: return
+            val a = engine.along
+            val cs = camPts.filter { it.second >= a - 30.0 && it.second <= a + 4000.0 }
+            val ls = if (Prefs.trafficLights(act)) lightPts.filter { it.second >= a - 20.0 && it.second <= a + 2500.0 } else emptyList()
+            val key = "${cs.size}:${cs.firstOrNull()?.second?.toInt()}|${ls.size}:${ls.firstOrNull()?.second?.toInt()}"
+            if (!force && key == iconKey) return
+            iconKey = key
+            st.getSourceAs<GeoJsonSource>(CAM_SRC)?.featureCollection(FeatureCollection.fromFeatures(cs.map { Feature.fromGeometry(it.first) }))
+            st.getSourceAs<GeoJsonSource>(LIGHT_SRC)?.featureCollection(FeatureCollection.fromFeatures(ls.map { Feature.fromGeometry(it.first) }))
+        } catch (e: Throwable) {
+            NovaLog.warn("NAV", "Could not draw the camera and light icons: ${e.message}")
+        }
+    }
+
+    /** A round map icon with an emoji (same way as the map items): white disc, coloured ring. */
+    private fun iconImage(size: Int, ring: String, glyph: String): Image {
+        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.WHITE
+        cv.drawCircle(size / 2f, size / 2f, size / 2f - 2f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = size * 0.09f
+        p.color = Color.parseColor(ring)
+        cv.drawCircle(size / 2f, size / 2f, size / 2f - size * 0.06f, p)
+        p.style = Paint.Style.FILL
+        p.textSize = size * 0.55f
+        p.textAlign = Paint.Align.CENTER
+        p.color = Color.BLACK
+        val fm = p.fontMetrics
+        cv.drawText(glyph, size / 2f, size / 2f - (fm.ascent + fm.descent) / 2f, p)
+        val ref = com.mapbox.bindgen.DataRef.allocateNative(b.byteCount)
+        b.copyPixelsToBuffer(ref.buffer)
+        return Image(b.width, b.height, ref)
     }
 
     private fun loadCams() {
-        if (!Prefs.cameras(act)) return
+        val wantCams = Prefs.cameras(act)
+        val wantLights = Prefs.trafficLights(act)
+        if (!wantCams && !wantLights) return
         val eng = engine
         camAlerted.clear()
+        lightAlerted.clear()
         cams = emptyList()
+        camPts = emptyList()
+        lightPts = emptyList()
+        lightAl = emptyList()
         thread {
-            val pts = Cameras.fetch(eng.route.points) + PoiMap.userCams(act).map { Point.fromLngLat(it.lon, it.lat) }
+            val pts = if (wantCams) Cameras.fetch(eng.route.points) + PoiMap.userCams(act).map { Point.fromLngLat(it.lon, it.lat) } else emptyList()
+            val lights = if (wantLights) Cameras.fetchLights(eng.route.points) else emptyList()
             act.runOnUiThread {
                 if (ended || eng !== engine) return@runOnUiThread
                 val on = pts.mapNotNull { p -> eng.alongOf(p)?.let { p to it } }
-                cams = on.map { it.second }.sorted()
-                try {
-                    mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(CAM_SRC)
-                        ?.featureCollection(FeatureCollection.fromFeatures(on.map { Feature.fromGeometry(it.first) }))
-                } catch (e: Throwable) {
-                    NovaLog.warn("NAV", "Could not draw cameras: ${e.message}")
+                camPts = on.sortedBy { it.second }
+                cams = camPts.map { it.second }
+                // lights closer than 40 m along the road are one junction: one warning
+                val ln = ArrayList<Pair<Point, Double>>()
+                for (q in lights.mapNotNull { p -> eng.alongOf(p, 20.0)?.let { p to it } }.sortedBy { it.second }) {
+                    if (ln.isEmpty() || q.second - ln.last().second > 40.0) ln.add(q)
                 }
+                lightPts = ln
+                lightAl = ln.map { it.second }
+                NovaLog.info("NAV", "Route icons: ${camPts.size} cameras, ${lightPts.size} traffic lights")
+                syncIcons(true)
             }
         }
     }
@@ -2602,13 +2897,17 @@ class NavSession(
 
     /** Once per trip: if an offline map covers the route and it changed since the download, offer to update a strip around the route. Live data is always used first. */
     private fun checkOfflineMap() {
+        val mode = Prefs.routeAreaMode(act)
+        if (mode == "off") return
         simCount("offline")
         val pts = firstRoutePoints
         thread {
             val st = OfflineMaps.routeStatus(act, pts)
             if (st != 2) return@thread
             act.runOnUiThread {
-                if (ended || offerHideAt != 0L) return@runOnUiThread
+                if (ended) return@runOnUiThread
+                if (mode == "auto") { autoRouteArea(); return@runOnUiThread }
+                if (offerHideAt != 0L) return@runOnUiThread
                 mapOffer = true
                 keepBtn?.text = "Later"; goBtn?.text = "Update"
                 offerText.text = "The offline map along your route is out of date. Update the route area (${Prefs.offlineRouteKm(act)} km each side)? It may use mobile data."
@@ -2616,6 +2915,24 @@ class NavSession(
                 offerHideAt = SystemClock.elapsedRealtime() + 30000
                 NovaLog.info("OFFLINE", "Offline map along the route looks out of date; update offered")
             }
+        }
+    }
+
+    /** Settings 5.11 Automatic: the route area is updated in the background, with nothing shown; only log lines. */
+    private fun autoRouteArea() {
+        if (routeAreaBusy) return
+        routeAreaBusy = true
+        val netMode = Prefs.autoMapNet(act)
+        NovaLog.info("OFFLINE", "Route area update started automatically (${Prefs.offlineRouteKm(act)} km each side, connection: ${if (netMode == "wifi") "Wi-Fi only" else "any network"})")
+        try {
+            OfflineMaps.routeUpdate(act, "Route to $destName", firstRoutePoints, Prefs.offlineRouteKm(act), { }, netMode) { err ->
+                routeAreaBusy = false
+                if (err == null) NovaLog.info("OFFLINE", "Route area updated automatically")
+                else NovaLog.warn("OFFLINE", "Route area update did not run: $err (next try in 30 minutes)")
+            }
+        } catch (e: Throwable) {
+            routeAreaBusy = false
+            NovaLog.warn("OFFLINE", "Route area update failed: ${e.message}")
         }
     }
 
@@ -2731,6 +3048,8 @@ class NavSession(
         try { style.removeStyleSource(RING_SRC) } catch (_: Throwable) {}
         try { style.removeStyleLayer(CAM_LAYER) } catch (_: Throwable) {}
         try { style.removeStyleSource(CAM_SRC) } catch (_: Throwable) {}
+        try { style.removeStyleLayer(LIGHT_LAYER) } catch (_: Throwable) {}
+        try { style.removeStyleSource(LIGHT_SRC) } catch (_: Throwable) {}
         try { style.removeStyleSource(POS_SRC) } catch (_: Throwable) {}
     }
 
@@ -2744,6 +3063,8 @@ class NavSession(
         private const val RING_LAYER = "nav-ring"
         private const val CAM_SRC = "nav-cam-src"
         private const val CAM_LAYER = "nav-cam"
+        private const val LIGHT_SRC = "nav-light-src"
+        private const val LIGHT_LAYER = "nav-light"
         private const val CONG_SRC = "nav-cong-src-"
         private const val CONG_LAYER = "nav-cong-"
     }

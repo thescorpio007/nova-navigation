@@ -302,7 +302,6 @@ class Overview(private val m: MainActivity) {
         m.menuButtonVisible(true)
         m.scaleBarOn(true)
         carView?.visibility = View.GONE
-        try { m.mapView?.location?.updateSettings { enabled = true } } catch (_: Throwable) {}
         labelLayer.removeAllViews()
         closePicker()
     }

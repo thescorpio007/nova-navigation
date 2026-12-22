@@ -9,7 +9,17 @@ import com.mapbox.geojson.Point
 object Cameras {
     private var mirror = 0
     private fun Uri(u: String) = u.substringAfter("//").substringBefore("/")
-    fun fetch(route: List<Point>): List<Point> {
+    fun fetch(route: List<Point>): List<Point> = lookup("CAMERAS", "Cameras", route) { pts ->
+        "[out:json][timeout:20];(node[\"highway\"=\"speed_camera\"](around:25,$pts);" +
+            "node[\"enforcement\"=\"maxspeed\"](around:25,$pts););out;"
+    }
+
+    /** Traffic lights along the route (build 65): same servers, same sampling. */
+    fun fetchLights(route: List<Point>): List<Point> = lookup("LIGHTS", "Traffic lights", route) { pts ->
+        "[out:json][timeout:20];node[\"highway\"=\"traffic_signals\"](around:20,$pts);out;"
+    }
+
+    private fun lookup(tag: String, what: String, route: List<Point>, query: (String) -> String): List<Point> {
         val out = ArrayList<Point>()
         try {
             val samples = ArrayList<Point>()
@@ -24,20 +34,19 @@ object Cameras {
             val seen = HashSet<String>()
             for (chunk in samples.chunked(50)) {
                 val pts = chunk.joinToString(",") { "${it.latitude()},${it.longitude()}" }
-                val q = "[out:json][timeout:20];(node[\"highway\"=\"speed_camera\"](around:25,$pts);" +
-                    "node[\"enforcement\"=\"maxspeed\"](around:25,$pts););out;"
+                val q = query(pts)
                 var els: org.json.JSONArray? = null
                 var lastCode = -1
                 for (k in PoiMap.MIRRORS.indices) {
                     val base = PoiMap.MIRRORS[(mirror + k) % PoiMap.MIRRORS.size]
-                    val r = Net.getJsonOnce("CAMERAS", base + Net.enc(q))
+                    val r = Net.getJsonOnce(tag, base + Net.enc(q))
                     lastCode = r.code
                     val a = r.json?.optJSONArray("elements")
                     if (a != null) { els = a; mirror = (mirror + k) % PoiMap.MIRRORS.size; break }
-                    NovaLog.warn("CAMERAS", "Server ${Uri(base)} gave HTTP ${r.code}; trying the next one")
+                    NovaLog.warn(tag, "Server ${Uri(base)} gave HTTP ${r.code}; trying the next one")
                 }
                 if (els == null) {
-                    NovaLog.warn("CAMERAS", "Camera data not available (HTTP $lastCode)")
+                    NovaLog.warn(tag, "$what data not available (HTTP $lastCode)")
                     continue
                 }
                 for (i in 0 until els.length()) {
@@ -48,9 +57,9 @@ object Cameras {
                 }
             }
         } catch (t: Throwable) {
-            NovaLog.error("CAMERAS", "Camera lookup failed", t)
+            NovaLog.error(tag, "$what lookup failed", t)
         }
-        NovaLog.info("CAMERAS", "Cameras found near the route: ${out.size}")
+        NovaLog.info(tag, "$what found near the route: ${out.size}")
         return out
     }
 }

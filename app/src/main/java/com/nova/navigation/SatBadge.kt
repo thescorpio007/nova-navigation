@@ -31,7 +31,9 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal) {
     /** Called after the badge went back to its default place (the screen puts it where it belongs). */
     var onHome: (() -> Unit)? = null
     /** True while the badge is floating at a place the person chose. */
-    val floating: Boolean get() = Prefs.badgePos(c).isNotEmpty()
+    /** The driving screen keeps the badge at its fixed place (build 65): no dragging there. */
+    var locked = false
+    val floating: Boolean get() = !locked && Prefs.badgePos(c).isNotEmpty()
     private val l: () -> Unit = { update() }
     private var on = false
 
@@ -47,9 +49,9 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal) {
         val gd = android.view.GestureDetector(c, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: android.view.MotionEvent) = true
             override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { details(); return true }
-            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { resetHome(); return true }
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean { if (!locked) resetHome(); return true }
             override fun onLongPress(e: android.view.MotionEvent) {
-                if (floatRoot == null) return
+                if (locked || floatRoot == null) return
                 dragging = true
                 grabDX = e.rawX - view.getLocationOnScreenX()
                 grabDY = e.rawY - view.getLocationOnScreenY()

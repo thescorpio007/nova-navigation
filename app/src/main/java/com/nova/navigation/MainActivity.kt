@@ -192,15 +192,117 @@ class MainActivity : NovaActivity() {
         }
     }
 
-    private val positionListener = OnIndicatorPositionChangedListener { point: Point ->
+    // ---- position dot and following (build 65): both come from Nova's own merged position, not from the map engine's feed
+    private var dotView: MainDotView? = null
+    private var dotHave = false
+    private var dotLat = 0.0
+    private var dotLon = 0.0
+    private var tgtLat = 0.0
+    private var tgtLon = 0.0
+    private var dotBearing = 0.0
+    private var dotMoving = false
+    private var camLat = 999.0
+    private var camLon = 999.0
+    private var zoomPending = true
+    private var userMoved = false
+    private var userMoveAt = 0L
+    private var lastWatch = 0L
+    private var lastRepairLog = 0L
+    private var hubListening = false
+    private val hubFixL: (android.location.Location, String) -> Unit = { l, _ -> onHubFix(l) }
+
+    private fun listenHub() {
+        if (hubListening) return
+        hubListening = true
+        LocationHub.addListener(hubFixL)
+    }
+
+    private fun unlistenHub() {
+        if (!hubListening) return
+        hubListening = false
+        LocationHub.removeListener(hubFixL)
+    }
+
+    private fun onHubFix(l: android.location.Location) {
+        val point = Point.fromLngLat(l.longitude, l.latitude)
         lastPoint = point
         lastFixAt = android.os.SystemClock.elapsedRealtime()
+        tgtLat = l.latitude
+        tgtLon = l.longitude
+        if (!dotHave) { dotLat = tgtLat; dotLon = tgtLon; dotHave = true }
+        if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) { dotBearing = l.bearing.toDouble(); dotMoving = true }
+        else if (l.hasSpeed() && l.speed < 1f) dotMoving = false
         updateLocateButton()
         Ai.Context.where = { lastPoint?.let { "Current position: %.5f, %.5f.".format(java.util.Locale.US, it.latitude(), it.longitude()) } ?: "" }
         val now = System.currentTimeMillis()
         if (now - lastLocSave > 60_000) { lastLocSave = now; Prefs.setLastLoc(this, point.latitude(), point.longitude()) }
-        if (follow && routes.isEmpty()) {
-            mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(point).zoom(16.0).build())
+    }
+
+    private val dotTask = object : Runnable {
+        override fun run() {
+            try { dotStep() } catch (e: Throwable) { NovaLog.warn("POS", "Dot step failed: ${e.message}") }
+            handler.postDelayed(this, 50)
+        }
+    }
+
+    private fun followNow(): Boolean = follow && routes.isEmpty() && !simMode && nav == null
+
+    /** About 20 times a second: the dot glides to the newest position, the map follows it, and a check repairs a missing dot. */
+    private fun dotStep() {
+        val mv = mapView ?: return
+        val dv = dotView ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val showIt = dotHave && nav == null && !(::overview.isInitialized && overview.isOpen)
+        if (!showIt) { if (dv.visibility != View.GONE) dv.visibility = View.GONE; return }
+        val dLat = tgtLat - dotLat
+        val dLon = tgtLon - dotLon
+        if (Math.abs(dLat) > 0.0005 || Math.abs(dLon) > 0.0005) { dotLat = tgtLat; dotLon = tgtLon }
+        else { dotLat += dLat * 0.1; dotLon += dLon * 0.1 }
+        val sc = mv.mapboxMap.pixelForCoordinate(Point.fromLngLat(dotLon, dotLat))
+        val half = dv.layoutParams.width / 2f
+        dv.translationX = (sc.x - half).toFloat()
+        dv.translationY = (sc.y - half).toFloat()
+        val h = (dotBearing - mv.mapboxMap.cameraState.bearing).toFloat()
+        if (dv.showHeading != dotMoving || Math.abs(dv.heading - h) > 0.5f) { dv.showHeading = dotMoving; dv.heading = h; dv.invalidate() }
+        if (dv.visibility != View.VISIBLE) dv.visibility = View.VISIBLE
+        // after a manual move the map comes back to the position by itself (15 s), on the main screen only
+        if (userMoved && !follow && routes.isEmpty() && !simMode && !expanded && now - userMoveAt > 15_000 && lastFixAt != 0L && now - lastFixAt < 15_000) {
+            follow = true; userMoved = false
+        }
+        if (followNow() && !expanded) {
+            if (Math.abs(dotLat - camLat) > 1e-7 || Math.abs(dotLon - camLon) > 1e-7 || zoomPending) {
+                camLat = dotLat; camLon = dotLon
+                val b = CameraOptions.Builder().center(Point.fromLngLat(dotLon, dotLat)).bearing(0.0).pitch(0.0)
+                if (zoomPending) { b.zoom(16.0); zoomPending = false }
+                mv.mapboxMap.setCamera(b.build())
+            }
+        }
+        if (now - lastWatch > 2000) { lastWatch = now; dotWatchdog(now) }
+    }
+
+    /** Every 2 s while a fresh position exists: the dot and the map must be where the position is; if not, repair and write a POS line. */
+    private fun dotWatchdog(now: Long) {
+        val mv = mapView ?: return
+        val dv = dotView ?: return
+        if (LocationHub.ageS() > 5.0) return
+        var why = ""
+        if (dv.parent !== root) {
+            try { (dv.parent as? ViewGroup)?.removeView(dv); root.addView(dv, 1) } catch (_: Throwable) {}
+            why = "dot was not on the screen"
+        } else if (Math.abs(dotLat - tgtLat) > 0.0003 || Math.abs(dotLon - tgtLon) > 0.0003) {
+            dotLat = tgtLat; dotLon = tgtLon
+            why = "dot was behind the position"
+        }
+        if (followNow() && !expanded) {
+            val c = mv.mapboxMap.cameraState.center
+            if (Math.abs(c.latitude() - dotLat) > 0.0004 || Math.abs(c.longitude() - dotLon) > 0.0004) {
+                camLat = 999.0
+                why = if (why.isEmpty()) "map was not following" else "$why, map was not following"
+            }
+        }
+        if (why.isNotEmpty() && now - lastRepairLog > 30_000) {
+            lastRepairLog = now
+            NovaLog.warn("POS", "Repaired: $why (fix ${"%.1f".format(LocationHub.ageS())} s old, source ${LocationHub.lastSource}, accuracy ${LocationHub.lastLoc?.accuracy?.toInt() ?: -1} m)")
         }
     }
 
@@ -234,6 +336,7 @@ class MainActivity : NovaActivity() {
         root.setBackgroundColor(pal.bg)
         handler.removeCallbacks(hubStopTask)
         if (!hubOn) { LocationHub.start(this); hubOn = true }
+        listenHub()
         Prefs.setShutOff(this, false)
         UpdateJob.cancel(this)
         UpdateWatcher.start(this)
@@ -247,6 +350,10 @@ class MainActivity : NovaActivity() {
         polling = true
         handler.postDelayed(pollTask, 5_000)
         handler.postDelayed(gpsTask, 1_000)
+        handler.removeCallbacks(dotTask)
+        handler.post(dotTask)
+        camLat = 999.0
+        lastWatch = 0L
         UpdateWatcher.foreground = this
         handler.removeCallbacks(autoMapTask)
         handler.postDelayed(autoMapTask, 20_000)
@@ -312,10 +419,12 @@ class MainActivity : NovaActivity() {
         polling = false
         handler.removeCallbacks(pollTask)
         handler.removeCallbacks(gpsTask)
+        handler.removeCallbacks(dotTask)
     }
 
     override fun onStop() {
         super.onStop()
+        unlistenHub()
         satBadge?.detach()
         PoiMap.stop()
         // The GPS keeps running while you move between Nova screens or visit another app for a while.
@@ -346,6 +455,7 @@ class MainActivity : NovaActivity() {
         nav = null
         mapView = null
         styleReady = false
+        dotView = null
 
         NovaLog.takeLastCrash()?.let {
             NovaLog.warn("RECOVERED", "The app closed unexpectedly last time: $it")
@@ -361,6 +471,12 @@ class MainActivity : NovaActivity() {
             mapView = mv
             root.addView(mv, FrameLayout.LayoutParams(-1, -1))
             setStartCamera(mv)
+            val dv = MainDotView(this)
+            dv.visibility = View.GONE
+            root.addView(dv, FrameLayout.LayoutParams(dp(56), dp(56)))
+            dotView = dv
+            zoomPending = true
+            camLat = 999.0
             mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
                 NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
                 try { BaseMaps.onError(this, err.sourceId, mv.mapboxMap.style); BaseMaps.takeNote()?.let { n -> runOnUiThread { T.toast(this, n, Toast.LENGTH_LONG).show() } } } catch (_: Throwable) {}
@@ -557,7 +673,7 @@ class MainActivity : NovaActivity() {
     private fun addFloating() {
         val rc = squareButton("◎") {
             if (gpsGreen == true) {
-                follow = true
+                follow = true; userMoved = false; zoomPending = true; camLat = 999.0
                 lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
             } else explainNoLocation()
         }
@@ -1319,6 +1435,8 @@ class MainActivity : NovaActivity() {
                 overviewMessage = null
                 searchBox.setText("")
                 follow = true
+                zoomPending = true; camLat = 999.0; userMoved = false
+                listenHub()
                 expanded = false
                 listScroll.visibility = View.GONE
                 showSheet(true)
@@ -1461,16 +1579,16 @@ class MainActivity : NovaActivity() {
 
     private fun showPosition() {
         val mv = mapView ?: return
-        mv.location.updateSettings {
-            enabled = true
-            pulsingEnabled = true
-            locationPuck = createDefault2DPuck(withBearing = true)
-        }
-        mv.location.addOnIndicatorPositionChangedListener(positionListener)
+        // the map engine's own puck stays off: the dot is Nova's own (see dotStep)
+        try { mv.location.updateSettings { enabled = false } } catch (_: Throwable) {}
         mv.gestures.addOnMoveListener(object : com.mapbox.maps.plugin.gestures.OnMoveListener {
-            override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) { follow = false }
-            override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector) = false
-            override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) {}
+            override fun onMoveBegin(detector: com.mapbox.android.gestures.MoveGestureDetector) {
+                follow = false; userMoved = true; userMoveAt = android.os.SystemClock.elapsedRealtime()
+            }
+            override fun onMove(detector: com.mapbox.android.gestures.MoveGestureDetector): Boolean {
+                userMoveAt = android.os.SystemClock.elapsedRealtime(); return false
+            }
+            override fun onMoveEnd(detector: com.mapbox.android.gestures.MoveGestureDetector) { userMoveAt = android.os.SystemClock.elapsedRealtime() }
         })
     }
 

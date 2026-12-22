@@ -121,6 +121,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             "faster" -> when (lang) { "ar" -> "يوجد طريق أسرع"; "fr" -> "Un itinéraire plus rapide est disponible"; else -> "A faster route is available" }
             "test" -> when (lang) { "ar" -> "هذا اختبار للصوت"; "fr" -> "Ceci est un test de la voix"; else -> "This is a voice test" }
             "nogps" -> when (lang) { "ar" -> "لا يوجد GPS - يتم عرض موقعك التقريبي"; "fr" -> "Pas de GPS - position approximative affichée"; else -> "No GPS - showing your approximate location" }
+            "light" -> when (lang) { "ar" -> "إشارة مرور أمامك، خفف السرعة"; "fr" -> "Feu de signalisation devant, ralentissez"; else -> "Traffic light ahead, slow down" }
             "proceed" -> when (lang) { "ar" -> "توجه إلى المسار المحدد"; "fr" -> "Rejoignez l'itinéraire en surbrillance"; else -> "Proceed to highlighted route" }
             else -> ""
         }
