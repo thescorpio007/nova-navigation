@@ -55,9 +55,9 @@ object LocationHub {
         private set
     /** How many jumps the filter has ignored since the app started (used by the simulation report). */
     @Volatile var jumpsIgnored = 0
+        private set
     /** build 66: the basic jump limit in metres; set from the Brain rule "gps_jump" (0 = the rule is off). */
     @Volatile var jumpBaseM = 80.0
-        private set
 
     // ---- speed (build 65): GPS speed first, then movement between fixes, then the other phone. The chip shows how old it is.
     /** The best speed in metres per second, and where it came from ("GPS", "Fused", "Move", "Phone 2", "Sim"). */
