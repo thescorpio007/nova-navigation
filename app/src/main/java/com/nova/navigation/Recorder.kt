@@ -141,6 +141,18 @@ object Recorder {
         }
         picBusy = true
         lastPicAt = System.currentTimeMillis()
+        if (!mapViewLogged) {
+            mapViewLogged = true
+            try {
+                val found = ArrayList<String>()
+                fun walk(v: android.view.View) {
+                    if (v is android.view.SurfaceView || v is android.view.TextureView || v.javaClass.simpleName.contains("Map")) found.add(v.javaClass.name)
+                    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+                walk(act.window.decorView)
+                NovaLog.info("RECORDER", "Map view types in the window (screen pictures show the map black when it is a SurfaceView): " + found.distinct().joinToString())
+            } catch (_: Throwable) {}
+        }
         try {
             val w = 540
             val ratio = act.window.decorView.height.toFloat() / act.window.decorView.width.coerceAtLeast(1)
@@ -168,6 +180,8 @@ object Recorder {
     }
 
     /** Stops, builds the contact sheet and the ZIP in the background, and saves it in Download. [done] runs on the main thread with the file name or null. */
+    private var mapViewLogged = false
+
     fun stop(act: Activity, done: (String?) -> Unit) {
         if (!active) { done(lastName); return }
         active = false

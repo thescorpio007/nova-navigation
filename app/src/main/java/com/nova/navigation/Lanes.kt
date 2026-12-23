@@ -65,12 +65,24 @@ object Lanes {
     private fun fetch(p: Point, heading: Double): Osm? {
         val q = "[out:json][timeout:15];way(around:25,${p.latitude()},${p.longitude()})[\"highway\"];out tags geom;"
         var els: org.json.JSONArray? = null
-        for (i in PoiMap.MIRRORS.indices) {
-            val base = PoiMap.MIRRORS[(mirror + i) % PoiMap.MIRRORS.size]
-            val r = Net.getJsonOnce("LANES", base + Net.enc(q))
-            val a = r.json?.optJSONArray("elements")
-            if (a != null) { els = a; mirror = (mirror + i) % PoiMap.MIRRORS.size; break }
-        }
+        // build 73: three mirrors are asked at the same time and the first usable answer wins (one slow server no longer blocks the lane row)
+        val m = PoiMap.MIRRORS
+        val start = mirror % m.size
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            val tasks = (0 until minOf(3, m.size)).map { i ->
+                java.util.concurrent.Callable<Pair<Int, org.json.JSONArray>> {
+                    val idx = (start + i) % m.size
+                    val r = Net.getJsonOnce("LANES", m[idx] + Net.enc(q))
+                    val a = r.json?.optJSONArray("elements") ?: throw IllegalStateException("no data from server $idx (HTTP ${r.code})")
+                    Pair(idx, a)
+                }
+            }
+            val got = pool.invokeAny(tasks, 25, java.util.concurrent.TimeUnit.SECONDS)
+            els = got.second; mirror = got.first
+        } catch (e: Throwable) {
+            NovaLog.warn("LANES", "OSM lane lookup: no mirror answered (${e.message?.take(80)})")
+        } finally { pool.shutdownNow() }
         if (els == null) return null
         val ok = setOf("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
             "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "service")

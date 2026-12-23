@@ -128,7 +128,18 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
 
         /** Lane advice. kind: right, left, one (lane a of m), range (a to b), list (a, b, ... with %s). */
         /** Advice for lanes that are only a guess (the map gives the lane count but not where each lane goes). */
-        fun laneProbably(lang: String, fam: String, n: Int): String = when (lang) {
+        fun continueStraight(lang: String): String = when (lang) { "ar" -> "تابع مستقيمًا"; "fr" -> "Continuez tout droit"; else -> "Continue straight" }
+
+    fun skipHint(lang: String, right: Boolean, skip: Int): String = when (lang) {
+        "ar" -> if (right) { if (skip == 1) "تجاوز أول تقاطع يمين، ثم انعطف يمينًا" else "تجاوز الطرق الجانبية على اليمين، ثم انعطف يمينًا" }
+                else { if (skip == 1) "تجاوز أول تقاطع يسار، ثم انعطف يسارًا" else "تجاوز الطرق الجانبية على اليسار، ثم انعطف يسارًا" }
+        "fr" -> if (right) { if (skip == 1) "Ignorez la première à droite, puis tournez à droite" else "Ignorez les routes latérales à droite, puis tournez à droite" }
+                else { if (skip == 1) "Ignorez la première à gauche, puis tournez à gauche" else "Ignorez les routes latérales à gauche, puis tournez à gauche" }
+        else -> if (right) { if (skip == 1) "Skip the first right, then turn right" else "Skip the side roads on the right, then turn right" }
+                else { if (skip == 1) "Skip the first left, then turn left" else "Skip the side roads on the left, then turn left" }
+    }
+
+    fun laneProbably(lang: String, fam: String, n: Int): String = when (lang) {
             "ar" -> if (fam == "right") (if (n == 1) "على الأرجح ابق في المسار الأيمن" else "على الأرجح ابق في المسارات اليمنى")
                     else (if (n == 1) "على الأرجح ابق في المسار الأيسر" else "على الأرجح ابق في المسارات اليسرى")
             "fr" -> if (fam == "right") (if (n == 1) "Probablement, restez sur la voie de droite" else "Probablement, restez sur les voies de droite")

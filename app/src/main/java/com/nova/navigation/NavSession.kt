@@ -2749,17 +2749,16 @@ class NavSession(
             junctionLogged = logKey
             NovaLog.info("JUNCTION", "Step $idx: roads " + (l + mine + r).joinToString { (if (it.mine) "*" else "") + it.angle.toInt() } + ", banner arrow ${modNominal.toInt()}, route line ${geo.toInt()}, junction ${lastInterDist.toInt()} m from the turn point, side roads before the turn $skip" + if (fixed) " (route line and arrow differ by ${diff.toInt()}: the icon follows the arrow)" else " (agree)")
         }
-        if (skip > 0) {
+        // build 73: the hint only near the turn (150 to 400 m, about 20 s), never around a roundabout (its exits are not side roads)
+        fun rbLike(st: Routing.Step?) = st != null && (st.isRoundabout || st.type.contains("roundabout") || st.type.contains("rotary"))
+        val nearGate = (speed * 20.0).coerceIn(150.0, 400.0)
+        val aroundRb = rbLike(steps.getOrNull(idx)) || rbLike(nxt) || rbLike(steps.getOrNull(idx - 1))
+        if (skip > 0 && remain <= nearGate && !aroundRb) {
             val right = dirSign > 0
-            val t = when {
-                right && skip == 1 -> "Skip the first right, then turn right"
-                right -> "Skip the side roads on the right, then turn right"
-                skip == 1 -> "Skip the first left, then turn left"
-                else -> "Skip the side roads on the left, then turn left"
-            }
+            val t = VoiceGuide.skipHint(lang, right, skip)
             skipPill.text = t
             skipPill.visibility = View.VISIBLE
-            if ("sk$idx" !in spoken) { spoken.add("sk$idx"); say(T.t(t)) }
+            if ("sk$idx" !in spoken) { spoken.add("sk$idx"); say(t) }
         } else skipPill.visibility = View.GONE
         junctionView.visibility = if (lanesRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         syncRow()
@@ -2824,7 +2823,7 @@ class NavSession(
                 val stripped = nameText.replace(Regex("^\\s*" + Regex.escape(ref) + "\\s*[/\\-–|·:]?\\s*", RegexOption.IGNORE_CASE), "").trim()
                 if (stripped.isNotEmpty()) nameText = stripped
             }
-            if (ov == "wrong") nameText = T.t("Continue straight")
+            if (ov == "wrong") nameText = VoiceGuide.continueStraight(lang)
             bannerText.text = nameText
             bannerRef.text = ref
             bannerRef.background = Ui.round(refColor(ref), dp(6).toFloat())
