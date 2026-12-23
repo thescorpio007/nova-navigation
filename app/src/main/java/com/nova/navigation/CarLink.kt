@@ -75,7 +75,15 @@ object CarLink {
         @Volatile var newVersion = false
         @Volatile var key = ""
         @Volatile var seq = 0
+        /** Build 79: the other phone's sensor readings (only while a Sensors page is open on some phone). */
+        @Volatile var sen: Map<String, String> = emptyMap()
+        @Volatile var senAt = 0L
+        @Volatile var wantAt = 0L
     }
+
+    /** True while a Sensors page is open on this phone: the other phone is asked to send its readings. */
+    @Volatile var wantSensors = false
+    private var carSensorsOn = false
 
     private val remotes = java.util.concurrent.ConcurrentHashMap<String, Remote>()
     private val seqCtr = java.util.concurrent.atomic.AtomicInteger()
@@ -399,6 +407,8 @@ object CarLink {
                 r.seen = j.optInt("seen", 0); r.used = j.optInt("sat", 0)
                 r.acc = j.optDouble("acc", -1.0).toFloat(); r.spd = j.optDouble("spd", -1.0).toFloat()
                 r.src = j.optString("rsrc", ""); r.age = j.optDouble("age", -1.0)
+                if (j.has("wsen")) r.wantAt = now
+                j.optString("sen", "").let { sv -> if (sv.isNotEmpty()) { r.sen = PhoneSensors.fromCar(sv); r.senAt = now } }
                 val arr = j.optJSONArray("sys")
                 r.sys = if (arr == null) null else (0 until arr.length()).map {
                     val a = arr.getJSONArray(it)
@@ -447,6 +457,14 @@ object CarLink {
             LocationHub.lastLoc?.let { j.put("acc", (if (it.hasAccuracy()) it.accuracy else 50f).toDouble()); if (it.hasSpeed()) j.put("spd", it.speed.toDouble()) }
         }
         if (ping || pingDue) { j.put("ping", SystemClock.elapsedRealtime()); pingDue = false }
+        try {
+            if (wantSensors) j.put("wsen", 1)
+            val asked = remote.wantAt > 0 && SystemClock.elapsedRealtime() - remote.wantAt < 6000
+            val cx = ctx
+            if (asked && !carSensorsOn && cx != null) { PhoneSensors.start(cx); carSensorsOn = true }
+            if (!asked && carSensorsOn) { PhoneSensors.stop(); carSensorsOn = false }
+            if (asked) PhoneSensors.carText().let { if (it.isNotEmpty()) j.put("sen", it) }
+        } catch (_: Throwable) {}
         return j
     }
 

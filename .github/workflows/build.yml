@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (new arrow set, thin red outline)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: all arrows redrawn as in the v10 sheet: longer turn and sharp arrows, curved slight, fork and off-ramp arrows, roundabout icon with the exit growing out of the ring, clearer roundabout diagram, sharp junction icons, chequered race flag for arrival, thin red outline on the banner, Then, Next turns, return arrow, compass and vehicle arrow. Earlier: test panel X, smaller camera icon."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (sensors window, Road events, thinner camera ring)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: thinner orange ring on camera icons; Phone sensors card and Sensors window on GPS status (gyroscope, accelerometer, compass, barometer and more, with the other phone over the Car link); new Road events screen (jams and slow traffic from TomTom, Mapbox and Google in one list, filters, merge or show separately, map icons). Earlier: all arrows redrawn as in the v10 sheet."

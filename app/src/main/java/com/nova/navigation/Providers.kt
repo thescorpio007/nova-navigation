@@ -120,6 +120,7 @@ object Providers {
                 null to Routing.Failure("${name(p)} search failed.")
             }
             if (!r.first.isNullOrEmpty()) {
+                r.first?.forEach { if (it.provider.isEmpty()) it.provider = p }
                 if (i > 0) note = "${name(ord[0])} found nothing, used ${name(p)}"
                 return r
             }
@@ -171,7 +172,7 @@ object Providers {
                 Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c), via)
                 Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c), via)
                 else -> OsmApi.routes(from, to, lang, avoid(c), via)
-            }.first
+            }.first?.also { l -> l.forEach { if (it.provider.isEmpty()) it.provider = p } }
         } catch (e: Throwable) { NovaLog.error("ROUTE", "${name(p)} second opinion failed", e); null }
     }
 
@@ -245,7 +246,7 @@ object Providers {
         if (max > 1 && departAt == null) {
             for (p in on.drop(1)) ts.add(Thread {
                 val r = routesBy(c, p, from, to, lang, emptyList())
-                r?.forEach { pooled.add(p to it) }
+                r?.forEach { if (it.provider.isEmpty()) it.provider = p; pooled.add(p to it) }
             })
             if (Prefs.routeCorridors(c)) {
                 val useMapbox = token.isNotBlank() && Prefs.MAPBOX in on

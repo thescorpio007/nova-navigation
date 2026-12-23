@@ -87,6 +87,8 @@ class NavSession(
     private val onEnd: () -> Unit
 ) {
     private var engine = NavEngine(route)
+        set(v) { field = v; RoadEvents.engine = v }
+    init { RoadEvents.engine = engine }
     private val firstRoutePoints = route.points
     private var offlineChecked = false
     private var lastOfflineCheck = 0L
@@ -545,7 +547,7 @@ class NavSession(
         mv.location.updateSettings { enabled = false }   // our own snapped car marker replaces the default puck
         val style = mv.mapboxMap.style
         try {
-            style?.addStyleImage("nova-cam", 1f, iconImage(58, "#FF6F00", "\uD83D\uDCF7", false, 0.42f, 0.12f), false, emptyList(), emptyList(), null)
+            style?.addStyleImage("nova-cam", 1f, iconImage(58, "#FF6F00", "\uD83D\uDCF7", false, 0.42f, 0.05f), false, emptyList(), emptyList(), null)
             style?.addStyleImage("nova-light", 1f, iconImage(64, "#2E7D32", "\uD83D\uDEA6"), false, emptyList(), emptyList(), null)
             style?.addSource(geoJsonSource(LIGHT_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
             style?.addLayer(symbolLayer(LIGHT_LAYER, LIGHT_SRC) {
@@ -607,6 +609,7 @@ class NavSession(
     fun end(arrived: Boolean) {
         if (ended) return
         ended = true
+        RoadEvents.engine = null
         NavService.stop(act)
         handler.removeCallbacksAndMessages(null)
         try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}

@@ -3,8 +3,12 @@ package com.nova.navigation
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.hardware.Sensor
 import android.location.Location
+import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -17,6 +21,16 @@ class GpsActivity : NovaActivity() {
     private val statusL: () -> Unit = { render() }
     private val locL: (Location, String) -> Unit = { _, _ -> render() }
     private var on = false
+    private var senBox: LinearLayout? = null
+    private val sh = Handler(Looper.getMainLooper())
+    private var senRun = false
+    private val senTick = object : Runnable {
+        override fun run() {
+            if (!senRun) return
+            try { fillSensors() } catch (_: Throwable) {}
+            sh.postDelayed(this, 500)
+        }
+    }
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
@@ -37,6 +51,10 @@ class GpsActivity : NovaActivity() {
         })
         bar.addView(NTextView(this).apply { text = "GPS status"; textSize = 22f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) },
             LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(NTextView(this).apply {
+            text = "🧭"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(p.text)
+            setPadding(dp(14), 0, dp(14), 0); setOnClickListener { openSensors() }
+        })
         rootCol.addView(bar)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(16)) }
         val sv = ScrollView(this)
@@ -50,8 +68,46 @@ class GpsActivity : NovaActivity() {
         render()
     }
 
+    private fun openSensors() { startActivity(Intent(this, SensorsActivity::class.java)) }
+
+    private fun fillSensors() {
+        val b = senBox ?: return
+        b.removeAllViews()
+        b.addView(NTextView(this).apply { text = "Phone sensors"; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD); setPadding(0, 0, 0, dp(4)) })
+        val rows = listOf("Gyroscope" to Sensor.TYPE_GYROSCOPE, "Accelerometer" to Sensor.TYPE_ACCELEROMETER,
+            "Compass" to Sensor.TYPE_MAGNETIC_FIELD, "Barometer" to Sensor.TYPE_PRESSURE)
+        for ((n, t) in rows) {
+            val i = PhoneSensors.get(t)
+            val used = i != null && PhoneSensors.isUsed(this, t)
+            b.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4))
+                addView(NTextView(context).apply { text = n; textSize = 14f; setTextColor(p.text) }, LinearLayout.LayoutParams(0, -2, 0.9f))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                    addView(NTextView(context).apply { text = if (i == null) T.t("Not on this phone") else PhoneSensors.text(i); textSize = 13f; setTextColor(p.text); gravity = Gravity.END })
+                    if (i != null) addView(NTextView(context).apply {
+                        text = if (used) "Used" else "Not used yet"; textSize = 11f; gravity = Gravity.END
+                        setTextColor(if (used) 0xFF2E9E4F.toInt() else p.sub)
+                    })
+                }, LinearLayout.LayoutParams(0, -2, 1.5f))
+            })
+        }
+        if (Prefs.carLinkOn(this)) for (r in CarLink.columns(this)) if (CarLink.isLinked(r)) {
+            b.addView(NTextView(this).apply {
+                text = if (!r.newVersion) r.name + ": " + T.t("older build, sensors are not sent")
+                else r.name + ": " + T.t("sensors are shown in the Sensors window")
+                textSize = 12f; setTextColor(p.sub); setPadding(0, dp(4), 0, 0)
+            })
+        }
+        b.addView(NTextView(this).apply {
+            text = "Open all sensors ▸"; textSize = 15f; setTextColor(0xFF1E88E5.toInt()); setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(4)); setOnClickListener { openSensors() }
+        })
+    }
+
     override fun onStart() {
         super.onStart()
+        PhoneSensors.start(this); senRun = true; sh.post(senTick)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { render(); return }
         if (!on) {
             on = true
@@ -64,6 +120,7 @@ class GpsActivity : NovaActivity() {
 
     override fun onStop() {
         super.onStop()
+        senRun = false; sh.removeCallbacks(senTick); PhoneSensors.stop()
         if (on) {
             on = false
             LocationHub.removeStatusListener(statusL)
@@ -229,6 +286,10 @@ class GpsActivity : NovaActivity() {
             else -> "✓ Good signal." to 0xFF2E9E4F.toInt()
         }
         content.addView(NTextView(this).apply { text = msg; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(col); setPadding(dp(4), dp(6), dp(4), dp(6)) })
+        val sb = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
+        senBox = sb
+        content.addView(sb)
+        try { fillSensors() } catch (_: Throwable) {}
         content.addView(NTextView(this).apply {
             text = "Nova listens to GPS, GLONASS, Galileo and BeiDou together through your phone's chip, and also to the network and Android's combined position when the chip is quiet. It cannot add systems the chip does not have."
             textSize = 13f; setTextColor(p.sub)

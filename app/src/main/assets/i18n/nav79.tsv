@@ -1,0 +1,53 @@
+Sensors	المستشعرات	Capteurs
+Phone sensors	مستشعرات الهاتف	Capteurs du téléphone
+Open all sensors ▸	فتح كل المستشعرات ▸	Ouvrir tous les capteurs ▸
+Gyroscope	الجيروسكوب	Gyroscope
+Accelerometer	مقياس التسارع	Accéléromètre
+Linear acceleration	التسارع الخطي	Accélération linéaire
+Compass	البوصلة	Boussole
+Compass (magnetic field)	البوصلة (المجال المغناطيسي)	Boussole (champ magnétique)
+Rotation vector	متجه الدوران	Vecteur de rotation
+Barometer	مقياس الضغط الجوي	Baromètre
+Light	الضوء	Lumière
+Proximity	القرب	Proximité
+Gravity	الجاذبية	Gravité
+Temperature	الحرارة	Température
+Humidity	الرطوبة	Humidité
+Used	مستخدم	Utilisé
+Not used yet	غير مستخدم بعد	Pas encore utilisé
+Not on this phone	غير موجود في هذا الهاتف	Absent de ce téléphone
+Update rate	معدل التحديث	Fréquence de mise à jour
+Used: speed in tunnels	مستخدم: السرعة في الأنفاق	Utilisé : vitesse dans les tunnels
+Used in tunnels while driving (Settings 8.3)	مستخدم في الأنفاق أثناء القيادة (الإعدادات 8.3)	Utilisé dans les tunnels en conduisant (Réglages 8.3)
+Used: turn count while GPS is lost	مستخدم: عدّ الانعطاف عند فقدان GPS	Utilisé : comptage des virages sans GPS
+Used while driving (Settings 8.3)	مستخدم أثناء القيادة (الإعدادات 8.3)	Utilisé en conduisant (Réglages 8.3)
+Live readings from this phone's own sensors. Nova only reads them here; what it uses is stated under each one.	قراءات مباشرة من مستشعرات هذا الهاتف. يكتفي نوفا بقراءتها هنا، وما يستخدمه منها مذكور تحت كل مستشعر.	Mesures en direct des capteurs de ce téléphone. Nova ne fait que les lire ici ; ce qu'il utilise est indiqué sous chacun.
+No sensors found on this phone.	لا توجد مستشعرات في هذا الهاتف.	Aucun capteur trouvé sur ce téléphone.
+Waiting for its sensor readings…	بانتظار قراءات مستشعراته…	En attente de ses mesures…
+This phone has an older Nova build. Install build 79 on it to see its sensors here.	على هذا الهاتف إصدار أقدم من نوفا. ثبّت الإصدار 79 عليه لرؤية مستشعراته هنا.	Ce téléphone a une ancienne version de Nova. Installez la version 79 pour voir ses capteurs ici.
+older build, sensors are not sent	إصدار أقدم، لا يرسل المستشعرات	ancienne version, capteurs non envoyés
+sensors are shown in the Sensors window	المستشعرات تظهر في نافذة المستشعرات	capteurs affichés dans la fenêtre Capteurs
+Road events	أحداث الطريق	Événements routiers
+Jams	ازدحام	Embouteillages
+Slow traffic	سير بطيء	Trafic ralenti
+Show on the map	إظهار على الخريطة	Afficher sur la carte
+Only what is ticked above	فقط ما تم تحديده أعلاه	Seulement ce qui est coché ci-dessus
+Same event from several providers	نفس الحدث من عدة مزودين	Même événement de plusieurs fournisseurs
+Merged into one row with both sources	مدمج في صف واحد مع المصدرين	Fusionné en une ligne avec les deux sources
+Shown separately, one row per provider	معروض بشكل منفصل، صف لكل مزود	Affiché séparément, une ligne par fournisseur
+Looking for traffic problems…	جارٍ البحث عن مشاكل المرور…	Recherche des problèmes de circulation…
+Tap ⟳ to look for traffic problems.	اضغط ⟳ للبحث عن مشاكل المرور.	Touchez ⟳ pour chercher les problèmes de circulation.
+Sorted by distance ahead on your route	مرتبة حسب المسافة أمامك على مسارك	Triés par distance devant vous sur l'itinéraire
+Sorted by distance from you	مرتبة حسب المسافة منك	Triés par distance depuis vous
+No jams or slow traffic found.	لا يوجد ازدحام أو سير بطيء.	Aucun embouteillage ni trafic ralenti.
+ahead	أمامك	devant
+from you	منك	de vous
+min	د	min
+Sources: TomTom incidents, and the traffic colours of the route you are driving (Mapbox or Google). Waze data is not available. Coverage depends on the country.	المصادر: حوادث TomTom وألوان حركة المرور في المسار الذي تقوده (Mapbox أو Google). بيانات Waze غير متاحة. التغطية تختلف حسب البلد.	Sources : incidents TomTom et couleurs de circulation de l'itinéraire suivi (Mapbox ou Google). Les données Waze ne sont pas disponibles. La couverture dépend du pays.
+TomTom: no key set	TomTom: لا يوجد مفتاح	TomTom : aucune clé
+TomTom: not available now	TomTom: غير متاح الآن	TomTom : indisponible
+Mapbox: shown while a trip runs	Mapbox: يظهر أثناء الرحلة	Mapbox : affiché pendant un trajet
+Google: shown while a trip runs	Google: يظهر أثناء الرحلة	Google : affiché pendant un trajet
+Route traffic: this route has no traffic colours	حركة المرور: هذا المسار بلا ألوان مرور	Circulation : cet itinéraire n'a pas de couleurs de trafic
+Mapbox: only when the trip route comes from it	Mapbox: فقط عندما يأتي مسار الرحلة منه	Mapbox : seulement si l'itinéraire vient de lui
+Google: only when the trip route comes from it	Google: فقط عندما يأتي مسار الرحلة منه	Google : seulement si l'itinéraire vient de lui

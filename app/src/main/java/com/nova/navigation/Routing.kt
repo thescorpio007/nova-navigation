@@ -98,6 +98,8 @@ object Routing {
         /** The provider's own JSON of this route (Mapbox only); lets another device draw the very same route. */
         var raw: String? = null
         var delta: String = ""
+        /** Which provider made this route (Mapbox, TomTom, Google, OpenStreetMap keys); set by Providers. */
+        var provider: String = ""
 
         /** Main roads of the route, longest first: "E10 - Sh Zayed Bin Sultan St; E11 - Sh Zayed Rd". */
         val via: String

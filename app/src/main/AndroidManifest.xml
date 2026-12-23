@@ -82,6 +82,16 @@
             android:label="GPS status" />
 
         <activity
+            android:name=".SensorsActivity"
+            android:exported="false"
+            android:label="Sensors" />
+
+        <activity
+            android:name=".RoadEventsActivity"
+            android:exported="false"
+            android:label="Road events" />
+
+        <activity
             android:name=".GuideActivity"
             android:exported="false"
             android:label="Help &amp; tutorials" />

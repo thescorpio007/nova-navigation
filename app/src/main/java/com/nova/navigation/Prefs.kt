@@ -151,6 +151,13 @@ object Prefs {
     fun setPoiOn(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean("poi_$key", v).apply()
     fun myCams(c: Context): String = sp(c).getString("my_cams", "[]") ?: "[]"
     fun setMyCams(c: Context, v: String) = sp(c).edit().putString("my_cams", v).apply()
+    // build 79: Road events screen
+    fun reMerge(c: Context) = sp(c).getBoolean("re_merge", true)
+    fun setReMerge(c: Context, v: Boolean) = sp(c).edit().putBoolean("re_merge", v).apply()
+    fun reFilterOn(c: Context, k: String) = sp(c).getBoolean("re_f_$k", true)
+    fun setReFilterOn(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean("re_f_$k", v).apply()
+    fun reMapOn(c: Context) = sp(c).getBoolean("re_map", false)
+    fun setReMapOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("re_map", v).apply()
     fun carLinkOn(c: Context) = sp(c).getBoolean("carlink_on", false)
     fun setCarLinkOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("carlink_on", v).apply()
     /** "auto" (both search; default since build 55), "host" (waits) or "join" (connects to the chosen phone). Older choices move to auto once. */

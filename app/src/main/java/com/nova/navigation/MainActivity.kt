@@ -381,7 +381,7 @@ class MainActivity : NovaActivity() {
             BaseMaps.apply(this, st, pal.night)
             BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
             if (routes.isNotEmpty()) drawRoutes()
-            try { PoiMap.start(this, mv); PoiMap.changed() } catch (_: Throwable) {}
+            try { PoiMap.start(this, mv); PoiMap.changed(); RoadEventsMap.start(this, mv); RoadEventsMap.changed() } catch (_: Throwable) {}
         }
     }
 
@@ -443,6 +443,7 @@ class MainActivity : NovaActivity() {
         unlistenHub()
         satBadge?.detach()
         PoiMap.stop()
+        RoadEventsMap.stop()
         // The GPS keeps running while you move between Nova screens or visit another app for a while.
         val g = Prefs.gpsGraceMin(this)
         handler.removeCallbacks(hubStopTask)
@@ -504,7 +505,7 @@ class MainActivity : NovaActivity() {
                 BaseMaps.apply(this, st, pal.night)
                 BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
                 if (routes.isNotEmpty()) drawRoutes()
-                try { PoiMap.start(this, mv); PoiMap.onGo = { p -> poiGo(p) } } catch (e: Throwable) { NovaLog.warn("POI", "Not started: ${e.message}") }
+                try { PoiMap.start(this, mv); RoadEventsMap.start(this, mv); PoiMap.onGo = { p -> poiGo(p) } } catch (e: Throwable) { NovaLog.warn("POI", "Not started: ${e.message}") }
             }
             try {
                 mv.mapboxMap.addOnMapClickListener { p -> onMapTap(p) }
@@ -647,7 +648,8 @@ class MainActivity : NovaActivity() {
             "🗺  " + T.t("Base map") + ": " + T.t(BaseMaps.title(this)),
             (if (flow) "✓ " else "○ ") + "🚦  " + T.t("TomTom traffic flow"),
             (if (inc) "✓ " else "○ ") + "⚠️  " + T.t("TomTom traffic incidents"),
-            "📍  " + T.t("Map items")
+            "📍  " + T.t("Map items"),
+            "🚧  " + T.t("Road events")
         ))
         TBuilder(this).setTitle("Layers")
             .setMessage("For an exact fit use the TomTom base map with the TomTom traffic layers (same road data).")
@@ -662,7 +664,8 @@ class MainActivity : NovaActivity() {
                     }
                     1 -> { Prefs.setTtFlow(this, !flow); reloadMapIfChanged() }
                     2 -> { Prefs.setTtIncidents(this, !inc); reloadMapIfChanged() }
-                    else -> poiPanel()
+                    3 -> poiPanel()
+                    else -> startActivity(Intent(this, RoadEventsActivity::class.java))
                 }
             }
             .setNegativeButton("Close", null)
@@ -751,6 +754,7 @@ class MainActivity : NovaActivity() {
         item("🕘", "Trips & reports") { startActivity(Intent(this, TripsActivity::class.java)) }
         item("🤖", "Ask AI") { startActivity(Intent(this, AskActivity::class.java)) }
         item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        item("🚧", "Road events") { startActivity(Intent(this, RoadEventsActivity::class.java)) }
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }
         item("🧾", "Issues & history") { startActivity(Intent(this, LogActivity::class.java)) }
