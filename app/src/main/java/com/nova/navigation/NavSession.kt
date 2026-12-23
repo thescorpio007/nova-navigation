@@ -53,7 +53,9 @@ import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
 import com.mapbox.maps.extension.style.sources.getSourceAs
 import com.mapbox.maps.plugin.compass.compass
 import com.mapbox.maps.plugin.gestures.OnMoveListener
+import com.mapbox.maps.plugin.gestures.OnMapClickListener
 import com.mapbox.maps.plugin.gestures.addOnMapClickListener
+import com.mapbox.maps.plugin.gestures.removeOnMapClickListener
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.scalebar.scalebar
@@ -572,7 +574,8 @@ class NavSession(
         try {
             mv.gestures.addOnMoveListener(moveListener)
             // build 76: a tap on the map closes the simulation test panel
-            mapTapCancel = mv.mapboxMap.addOnMapClickListener { _ -> simPanel?.let { if (it.visibility == View.VISIBLE) it.visibility = View.GONE }; false }
+            mapTapL = OnMapClickListener { _ -> simPanel?.let { if (it.visibility == View.VISIBLE) it.visibility = View.GONE }; false }
+            mv.mapboxMap.addOnMapClickListener(mapTapL!!)
             mv.gestures.updateSettings { rotateEnabled = false; pitchEnabled = false }   // the map always follows your direction
         } catch (_: Throwable) {}
         try { LocationHub.start(act); satBadge?.attach() } catch (_: Throwable) {}
@@ -609,7 +612,7 @@ class NavSession(
         try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
         try {
             mv.gestures.removeOnMoveListener(moveListener)
-            mapTapCancel?.cancel(); mapTapCancel = null
+            mapTapL?.let { mv.mapboxMap.removeOnMapClickListener(it) }; mapTapL = null
             mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
         } catch (_: Throwable) {}
         Ai.Context.trip = null; Ai.Context.dest = null; Ai.Context.aheadFacts = null
@@ -863,7 +866,7 @@ class NavSession(
     private var simTickN = 0
     private var simJumpsAtStart = 0
     private var simPanel: LinearLayout? = null
-    private var mapTapCancel: com.mapbox.common.Cancelable? = null
+    private var mapTapL: OnMapClickListener? = null
     private val simCounts = HashMap<String, Int>()
     private val simInjected = LinkedHashMap<String, Int>()
     private val rnd = java.util.Random()
