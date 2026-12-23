@@ -19,9 +19,9 @@ object RoadEvents {
     const val MAPBOX = "Mapbox"
     const val GOOGLE = "Google"
     val sourcesAll = listOf(TOMTOM, MAPBOX, GOOGLE)
-    val typesAll = listOf("jam", "slow")
-    fun typeTitle(t: String) = if (t == "jam") "Jams" else "Slow traffic"
-    fun typeEmoji(t: String) = if (t == "jam") "🔴" else "🟠"
+    val typesAll = listOf("jam", "slow", "accident", "closed", "works")
+    fun typeTitle(t: String) = when (t) { "jam" -> "Jams"; "accident" -> "Accidents"; "closed" -> "Closures"; "works" -> "Roadworks"; else -> "Slow traffic" }
+    fun typeEmoji(t: String) = when (t) { "jam" -> "🔴"; "accident" -> "💥"; "closed" -> "⛔"; "works" -> "🚧"; else -> "🟠" }
 
     class Event(val type: String, val lat: Double, val lon: Double, val road: String, var delayS: Double, var lengthM: Double,
                 var severity: Int, val sources: LinkedHashSet<String>) {
@@ -149,7 +149,7 @@ object RoadEvents {
         for (b in boxes) {
             val fields = "{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,delay,length,from,to,roadNumbers}}}"
             val url = "https://api.tomtom.com/traffic/services/5/incidentDetails?key=$key" +
-                "&bbox=${b[0]},${b[1]},${b[2]},${b[3]}&fields=${Net.enc(fields)}&language=en-GB&timeValidityFilter=present&categoryFilter=6"
+                "&bbox=${b[0]},${b[1]},${b[2]},${b[3]}&fields=${Net.enc(fields)}&language=en-GB&timeValidityFilter=present&categoryFilter=1,6,7,8,9"
             val r = Net.getJson("EVENTS", url)
             val arr = r.json?.optJSONArray("incidents")
             if (r.code !in 200..299) { NovaLog.warn("EVENTS", "TomTom HTTP ${r.code}"); continue }
@@ -158,7 +158,8 @@ object RoadEvents {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val pr = o.optJSONObject("properties") ?: continue
-                if (pr.optInt("iconCategory", 0) != 6) continue
+                val cat = pr.optInt("iconCategory", 0)
+                if (cat !in intArrayOf(1, 6, 7, 8, 9)) continue
                 val mag = pr.optInt("magnitudeOfDelay", 0)
                 val delay = pr.optDouble("delay", 0.0)
                 val len = pr.optDouble("length", 0.0)
@@ -166,7 +167,8 @@ object RoadEvents {
                 val jam = mag >= 3 || delay >= 300
                 val road = (pr.optJSONArray("roadNumbers")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "")
                     .ifEmpty { listOf(pr.optString("from"), pr.optString("to")).filter { it.isNotEmpty() }.joinToString(" → ") }
-                val e = Event(if (jam) "jam" else "slow", first.latitude(), first.longitude(), road, delay, len, if (jam) 2 else 1, linkedSetOf(TOMTOM))
+                val kind = when (cat) { 1 -> "accident"; 7, 8 -> "closed"; 9 -> "works"; else -> if (jam) "jam" else "slow" }
+                val e = Event(kind, first.latitude(), first.longitude(), road, delay, len, if (jam || cat == 8) 2 else 1, linkedSetOf(TOMTOM))
                 if (eng != null) {
                     val a = eng.alongOf(first, 40.0)
                     if (a != null) { if (a < eng.along - 50.0) continue; e.aheadM = max(0.0, a - eng.along) }

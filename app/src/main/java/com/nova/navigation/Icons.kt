@@ -122,7 +122,7 @@ class ArrowView(c: Context) : View(c) {
             type == "roundabout" || type == "rotary" || type == "roundabout turn" -> roundabout(cv, s)
             modifier == "uturn" -> uturn(cv, s)
             type == "fork" || type == "off ramp" || modifier == "slight left" || modifier == "slight right" -> fork(cv, s)
-            type == "merge" || type == "on ramp" -> bend(cv, s, if (modifier.isEmpty() || modifier == "straight") 0f else if (isLeft(modifier)) -28f else 28f)
+            type == "merge" || type == "on ramp" -> if (modifier.isEmpty() || modifier == "straight") bend(cv, s, 0f) else ramp(cv, s)
             else -> bend(cv, s, angle(modifier))
         }
         cv.restore()
@@ -239,17 +239,47 @@ class ArrowView(c: Context) : View(c) {
         line.strokeWidth = full
     }
 
-    private fun uturn(cv: Canvas, s: Float) {
-        val r = s * 0.2f
+    /** Build 84: merge and on-ramp arrows bend in one smooth curve, like the fork arrows (no sharp corner). */
+    private fun ramp(cv: Canvas, s: Float) {
+        val sign = if (isLeft(modifier)) -1f else 1f
+        val a = Math.toRadians(28.0).toFloat()
+        val w = line.strokeWidth
+        val hl = w * 1.6f
+        val hh = w * 1.35f
+        val ux = sign * sin(a)
+        val uy = -cos(a)
         val cx = s / 2
-        val k = s * 0.19f
+        val tipx = cx + sign * s * 0.24f
+        val tipy = s * 0.10f
+        val hx = tipx - ux * hl
+        val hy = tipy - uy * hl
+        val p = Path()
+        p.moveTo(cx, s * 0.96f)
+        p.cubicTo(cx, s * 0.52f, hx - ux * s * 0.20f, hy - uy * s * 0.20f, hx + ux, hy + uy)
+        cv.drawPath(p, line)
+        cv.save(); cv.translate(tipx, tipy); cv.rotate(sign * 28f)
+        val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
+        cv.drawPath(hp, fillP)
+        cv.restore()
+    }
+
+    /** Build 84: U-turn with a rounder bend and the same solid head as the other arrows. */
+    private fun uturn(cv: Canvas, s: Float) {
+        val w = line.strokeWidth
+        val hl = w * 1.6f
+        val hh = w * 1.35f
+        val r = s * 0.21f
+        val cx = s / 2
+        val top = s * 0.40f
+        val endY = s * 0.56f
         val p = Path().apply {
-            moveTo(cx + r, s * 0.94f); lineTo(cx + r, s * 0.4f)
-            arcTo(RectF(cx - r, s * 0.4f - r, cx + r, s * 0.4f + r), 0f, -180f)
-            lineTo(cx - r, s * 0.6f)
+            moveTo(cx + r, s * 0.96f); lineTo(cx + r, top)
+            arcTo(RectF(cx - r, top - r, cx + r, top + r), 0f, -180f)
+            lineTo(cx - r, endY)
         }
         cv.drawPath(p, line)
-        head(cv, cx - r, s * 0.6f + k * 1.4f, 180f, k)
+        val hp = Path().apply { moveTo(cx - r, endY + hl); lineTo(cx - r - hh, endY - 0.5f); lineTo(cx - r + hh, endY - 0.5f); close() }
+        cv.drawPath(hp, fillP)
     }
 
     /** Build 78: ring, stem from the bottom and one bold exit arrow growing straight out of the ring edge. */

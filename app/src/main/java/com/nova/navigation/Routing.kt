@@ -23,7 +23,9 @@ object Routing {
         val lanes: List<Lane>
     )
 
-    class Intersection(val bearings: List<Int>, val entry: List<Boolean>, val inIdx: Int, val outIdx: Int, val lon: Double = 0.0, val lat: Double = 0.0)
+    class Intersection(val bearings: List<Int>, val entry: List<Boolean>, val inIdx: Int, val outIdx: Int, val lon: Double = 0.0, val lat: Double = 0.0,
+                       /** Build 84: Mapbox says this intersection has a traffic signal, or that the road leaving it is a tunnel. */
+                       val signal: Boolean = false, val tunnel: Boolean = false)
 
     class Step(
         val distance: Double,
@@ -55,7 +57,7 @@ object Routing {
         val typicalS: Double?,
         val steps: List<Step>,
         /** Speed limit per route segment in km/h; -1 when unknown. */
-        val maxSpeed: DoubleArray = DoubleArray(0),
+        var maxSpeed: DoubleArray = DoubleArray(0),
         /** Traffic per route segment: low, moderate, heavy, severe or unknown. */
         val congestion: List<String> = emptyList(),
         val incidents: List<Incident> = emptyList(),
@@ -100,6 +102,8 @@ object Routing {
         var delta: String = ""
         /** Which provider made this route (Mapbox, TomTom, Google, OpenStreetMap keys); set by Providers. */
         var provider: String = ""
+        /** Build 84: tunnel stretches from the provider as route point index ranges (TomTom sectionType=tunnel): [from, to]. */
+        var tunnelIdx: List<IntArray> = emptyList()
 
         /** Main roads of the route, longest first: "E10 - Sh Zayed Bin Sultan St; E11 - Sh Zayed Rd". */
         val via: String
@@ -344,7 +348,8 @@ object Routing {
                 s.optJSONArray("intersections")?.let { a ->
                     for (k in 0 until a.length()) {
                         val x = a.getJSONObject(k)
-                        x.optJSONArray("classes")?.let { cl -> for (q in 0 until cl.length()) { if (cl.optString(q) == "toll") isToll = true; if (cl.optString(q) == "tunnel") isTunnel = true } }
+                        var itTunnel = false
+                        x.optJSONArray("classes")?.let { cl -> for (q in 0 until cl.length()) { if (cl.optString(q) == "toll") isToll = true; if (cl.optString(q) == "tunnel") { isTunnel = true; itTunnel = true } } }
                         inter.add(
                             Intersection(
                                 ints(x.optJSONArray("bearings")),
@@ -352,7 +357,8 @@ object Routing {
                                 if (x.has("in")) x.optInt("in") else -1,
                                 if (x.has("out")) x.optInt("out") else -1,
                                 x.optJSONArray("location")?.optDouble(0, 0.0) ?: 0.0,
-                                x.optJSONArray("location")?.optDouble(1, 0.0) ?: 0.0
+                                x.optJSONArray("location")?.optDouble(1, 0.0) ?: 0.0,
+                                x.optBoolean("traffic_signal", false), itTunnel
                             )
                         )
                     }

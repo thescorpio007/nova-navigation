@@ -55,11 +55,11 @@ object RoadEventsMap {
         val cv = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.WHITE; cv.drawCircle(s / 2f, s / 2f, s / 2f - 2, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 6f; p.color = if (t == "jam") 0xFFD32F2F.toInt() else 0xFFF57C00.toInt()
+        p.style = Paint.Style.STROKE; p.strokeWidth = 6f; p.color = if (t == "jam" || t == "closed" || t == "accident") 0xFFD32F2F.toInt() else 0xFFF57C00.toInt()
         cv.drawCircle(s / 2f, s / 2f, s / 2f - 4, p)
         p.style = Paint.Style.FILL; p.textSize = 30f; p.textAlign = Paint.Align.CENTER; p.color = Color.BLACK
         val fm = p.fontMetrics
-        cv.drawText("🚗", s / 2f, s / 2f - (fm.ascent + fm.descent) / 2f, p)
+        cv.drawText(RoadEvents.typeEmoji(t).let { if (t == "jam" || t == "slow") "🚗" else it }, s / 2f, s / 2f - (fm.ascent + fm.descent) / 2f, p)
         val ref = com.mapbox.bindgen.DataRef.allocateNative(b.byteCount)
         b.copyPixelsToBuffer(ref.buffer)
         return Image(b.width, b.height, ref)

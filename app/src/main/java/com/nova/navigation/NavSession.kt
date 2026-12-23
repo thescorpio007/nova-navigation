@@ -90,6 +90,7 @@ class NavSession(
         set(v) { field = v; RoadEvents.engine = v }
     init { RoadEvents.engine = engine }
     private val firstRoutePoints = route.points
+    private val route0 = route
     private var offlineChecked = false
     private var lastOfflineCheck = 0L
     private var routeAreaBusy = false
@@ -388,6 +389,26 @@ class NavSession(
     private var lastRouteBearing = 0.0
     private var sensorTurnAtLoss = 0.0
     private var offLimit = 50.0
+    private var proceedEng: NavEngine? = null
+    private var baroHeld = false
+    private var lastNoData = 0L
+    private var baroHoldAt = 0L
+
+    /** True while the barometer shows a clear climb or descent near a ramp, fork, merge, flyover or tunnel part of the route; never longer than 25 s. */
+    private fun baroHold(): Boolean {
+        return try {
+            if (!Prefs.fuseBaro(act) || SensorFusion.baroState == "level") return false
+            if (baroHeld && SystemClock.elapsedRealtime() - baroHoldAt > 25000) return false
+            val steps = engine.route.steps
+            val idx = engine.stepIndex()
+            var near = tun.at(engine.along, 150.0) != null
+            for (k in (idx - 1)..(idx + 1)) {
+                val s = steps.getOrNull(k) ?: continue
+                if (s.type.contains("ramp") || s.type == "fork" || s.type == "merge" || s.tunnel) near = true
+            }
+            near
+        } catch (_: Throwable) { false }
+    }
     private var lostLogged = false
     private val smoothOn = Prefs.smoothMove(act)
     private var dispAlong = Double.NaN      // where the car icon is drawn, in metres along the route
@@ -411,6 +432,8 @@ class NavSession(
     private var camPts: List<Pair<Point, Double>> = emptyList()
     private var lightPts: List<Pair<Point, Double>> = emptyList()
     private var lightAl: List<Double> = emptyList()
+    /** Build 84: tunnel stretches of the route in use. */
+    @Volatile private var tun: Tunnels.Result = Tunnels.NONE
     private val lightAlerted = HashSet<Int>()
     private var lastIconSync = 0L
     private var iconKey = ""
@@ -535,6 +558,7 @@ class NavSession(
 
     @SuppressLint("MissingPermission")
     fun start() {
+        if (!sim) try { SavedRoutes.saveAsync(act, route0, destName, dest, fromName) } catch (_: Throwable) {}
         Supervisor.reset()
         if (Prefs.pipOn(act)) NavService.start(act)
         applyLayout(true)
@@ -695,7 +719,11 @@ class NavSession(
         val need = if (wide) 6 else 4
         if (gapFixes < 2 || acc > 40.0) {
             // ignore: first fixes after a gap and weak fixes do not count towards leaving the route
-        } else if (offM > offLimit) { if (offCount == 0) offSince = SystemClock.elapsedRealtime(); offCount++ } else {
+        } else if (offM > offLimit && baroHold()) {
+            // build 84: the barometer shows a climb or descent on a ramp, flyover or tunnel entrance of the route: GPS drift, not a wrong turn
+            if (!baroHeld) { baroHeld = true; baroHoldAt = SystemClock.elapsedRealtime(); NovaLog.info("BARO", "Off-route held: the car is ${offM.toInt()} m from the route but the barometer shows ${SensorFusion.baroState} on a ramp, flyover or tunnel part of the route") }
+        } else if (offM > offLimit) { baroHeld = false; if (offCount == 0) offSince = SystemClock.elapsedRealtime(); offCount++ } else {
+            baroHeld = false
             if (offHeld) { offHeld = false; Supervisor.note("False off-route held", "the car was ${offM.toInt()} m from the route for a short time and came back; no new route was made") }
             offCount = 0
         }
@@ -778,6 +806,7 @@ class NavSession(
             if (::muteBtn.isInitialized) muteBtn.text = if (voice.enabled) "🔊" else "🔇"
         }
         val age = SystemClock.elapsedRealtime() - lastFixAt
+        try { OsmLimits.tick(engine) } catch (e: Throwable) { NovaLog.warn("SPEEDLIMIT", "Check failed: ${e.message}") }
         updateTunnel(age)
         if (lastFixAt != 0L && age in 1500..(if (tunnel) tunnelMaxMs() else 60_000L) && speed > 1.5) {
             // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead (not in a tunnel: up to 10 minutes at the last speed)
@@ -830,6 +859,16 @@ class NavSession(
     private fun tryReroute(from: Point) {
         val now = SystemClock.elapsedRealtime()
         if (rerouting || now - lastReroute < 15000) return
+        if (!SavedRoutes.online(act)) {
+            // build 84: no data, so no new road can be found; the way back to the route stays shown
+            lastReroute = now
+            if (now - lastNoData > 60000) {
+                lastNoData = now
+                T.toast(act, "No data: Nova cannot find a new road. Go back to the highlighted route.", Toast.LENGTH_LONG).show()
+                NovaLog.info("NAV", "Off route with no data: showing the way back to the route only")
+            }
+            return
+        }
         rerouting = true
         lastReroute = now
         say(VoiceGuide.phrase(lang, "reroute"))
@@ -1744,14 +1783,23 @@ class NavSession(
     }
 
     /** Tunnel mode (build 65): GPS quiet while driving on the route: keep the car on the route, never say "off route", dim the screen. */
+    /** Build 84: the Then pill sits at the right end of the lane strip when the strip is shown, else in the banner as before. */
+    private fun placeThen() {
+        val want: android.view.ViewGroup = if (junctionBox.visibility == View.VISIBLE) junctionBox else distRow
+        if (thenRow.parent === want) return
+        (thenRow.parent as? android.view.ViewGroup)?.removeView(thenRow)
+        want.addView(thenRow, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+    }
+
     private fun updateTunnel(age: Long) {
         if (ended || !Prefs.tunnelMode(act) || !Brain.on(act, "tunnel_speed")) return
         val now = SystemClock.elapsedRealtime()
         if (!tunnel) {
             if (lastFixAt != 0L && arrivedAt == 0L && offM <= offLimit) {
                 val idx = engine.stepIndex()
-                val known = engine.route.steps.getOrNull(idx)?.tunnel == true
-                val silent = age > (if (known) 1500L else 3000L)
+                val sp = tun.at(engine.along, 30.0)
+                val known = sp != null || engine.route.steps.getOrNull(idx)?.tunnel == true
+                val silent = age > (if (sp != null) 800L else if (known) 1500L else 3000L)
                 val startKmh = Brain.num(act, "tunnel_speed")
                 val moving = speed * 3.6 > (if (known) max(8.0, startKmh / 2.0) else startKmh)
                 if (silent && moving) {
@@ -1760,11 +1808,11 @@ class NavSession(
                     SensorAssist.beginDeadReckon(speed)
                     tunnelMotion = SensorAssist.drOk
                     tunnelFrom = engine.along
-                    tunnelCap = if (known) engine.stepEndAlong(idx) + 120.0 else null
+                    tunnelCap = if (sp != null) sp.to + 80.0 else if (known) engine.stepEndAlong(idx) + 120.0 else null
                     gapDeviated = false
                     setDark(true)
                     Recorder.event(act, "tunnel", "tunnel mode on")
-                    NovaLog.info("TUNNEL", "Tunnel mode on: no GPS for ${age / 1000} s at ${"%.0f".format(Locale.US, speed * 3.6)} km/h, ${if (known) "the route says tunnel" else "no tunnel data on the route"}; keeping the car on the route")
+                    NovaLog.info("TUNNEL", "Tunnel mode on: no GPS for ${age / 1000} s at ${"%.0f".format(Locale.US, speed * 3.6)} km/h, ${if (sp != null) "the route says tunnel (${tun.source}), entrance reached" else if (known) "the route says tunnel" else "no tunnel data on the route"}; keeping the car on the route")
                 }
             }
         } else if (age > tunnelMaxMs()) {
@@ -2837,7 +2885,11 @@ class NavSession(
         }
 
         // Banner: the closest one that is due (chosen above, with the wrong-junction / straight-route rule).
-        val offRoute = offM > offLimit && arrivedAt == 0L
+        // build 84: "Proceed to the highlighted route" stays until the car is really back (within half the off-route limit) or a new route replaces it
+        val rawOff = offM > offLimit && arrivedAt == 0L
+        if (rawOff) proceedEng = engine
+        val offRoute = rawOff || (arrivedAt == 0L && proceedEng === engine && offM > max(20.0, offLimit * 0.5))
+        if (!offRoute) proceedEng = null
         if (offRoute != lastRecOff) { lastRecOff = offRoute; Recorder.event(act, "route", if (offRoute) "off the route (${offM.toInt()} m)" else "back on the route") }
         if (offRoute) {
             arrowView.visibility = View.GONE
@@ -2923,6 +2975,7 @@ class NavSession(
         }
 
         // "Then": the turn after the next one, when the next one is close
+        try { placeThen() } catch (_: Throwable) {}
         val after = steps.getOrNull(idx + 1)
         val afterB = after?.banners?.firstOrNull()
         if (!offRoute && after != null && afterB != null && after.type != "arrive" && remain <= 400.0 && after.distance <= 600.0
@@ -3131,8 +3184,9 @@ class NavSession(
     private fun loadCams() {
         val wantCams = Prefs.cameras(act)
         val wantLights = Prefs.trafficLights(act)
-        if (!wantCams && !wantLights) return
+        if (!wantCams && !wantLights && !Prefs.tunnelMode(act)) return
         val eng = engine
+        tun = Tunnels.NONE
         camAlerted.clear()
         lightAlerted.clear()
         cams = emptyList()
@@ -3140,18 +3194,29 @@ class NavSession(
         lightPts = emptyList()
         lightAl = emptyList()
         thread {
+            val tn = Tunnels.compute(eng)
             val pts = if (wantCams) Cameras.fetch(eng.route.points) + PoiMap.userCams(act).map { Point.fromLngLat(it.lon, it.lat) } else emptyList()
-            val lights = if (wantLights) Cameras.fetchLights(eng.route.points) else emptyList()
+            // build 84: Mapbox routes carry the traffic signals of the road they really use; Overpass is the fallback
+            val own = if (wantLights && eng.route.provider == Prefs.MAPBOX) Tunnels.signalPoints(eng.route) else emptyList()
+            if (wantLights && eng.route.provider == Prefs.MAPBOX) NovaLog.info("LIGHTS", "Mapbox route signals: ${own.size}${if (own.isEmpty()) "; using OpenStreetMap" else ""}")
+            val lights = if (!wantLights) emptyList() else if (own.isNotEmpty()) own else Cameras.fetchLights(eng.route.points)
             act.runOnUiThread {
                 if (ended || eng !== engine) return@runOnUiThread
-                val on = pts.mapNotNull { p -> eng.alongOf(p)?.let { p to it } }
+                tun = tn
+                val on0 = pts.mapNotNull { p -> eng.alongOf(p)?.let { p to it } }
+                // cameras inside a tunnel are kept only when OpenStreetMap maps them on the tunnel road itself
+                val on = on0.filter { (p, a) -> !tn.inside(a) || tn.cams.any { c -> NavEngine.dist(c, p) < 4.0 } }
+                val hiddenCams = on0.size - on.size
                 camPts = on.sortedBy { it.second }
                 cams = camPts.map { it.second }
                 // lights closer than 40 m along the road are one junction: one warning
                 val ln = ArrayList<Pair<Point, Double>>()
-                for (q in lights.mapNotNull { p -> eng.alongOf(p, 20.0)?.let { p to it } }.sortedBy { it.second }) {
+                val lights0 = lights.mapNotNull { p -> eng.alongOf(p, 20.0)?.let { p to it } }
+                val lightsOn = lights0.filter { !tn.inside(it.second) }
+                for (q in lightsOn.sortedBy { it.second }) {
                     if (ln.isEmpty() || q.second - ln.last().second > 40.0) ln.add(q)
                 }
+                if (hiddenCams > 0 || lights0.size > lightsOn.size) NovaLog.info("TUNNEL", "Hidden inside tunnels: $hiddenCams cameras, ${lights0.size - lightsOn.size} traffic lights")
                 lightPts = ln
                 lightAl = ln.map { it.second }
                 NovaLog.info("NAV", "Route icons: ${camPts.size} cameras, ${lightPts.size} traffic lights")

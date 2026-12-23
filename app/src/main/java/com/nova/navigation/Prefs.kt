@@ -117,6 +117,12 @@ object Prefs {
     fun setAvoidMotorway(c: Context, v: Boolean) = sp(c).edit().putBoolean("avoid_motorway", v).apply()
     fun allowUnpaved(c: Context) = sp(c).getBoolean("allow_unpaved", false)
     fun setAllowUnpaved(c: Context, v: Boolean) = sp(c).edit().putBoolean("allow_unpaved", v).apply()
+    /** Build 84, Settings 5.12: save the routes you start (and usual routes) on Wi-Fi for use with no data. On by default. */
+    fun saveRoutes(c: Context) = sp(c).getBoolean("save_routes", true)
+    fun setSaveRoutes(c: Context, v: Boolean) = sp(c).edit().putBoolean("save_routes", v).apply()
+    /** The 750-tile Mapbox limit stopped a saved route's map: ask before removing the oldest one. */
+    fun savedFull(c: Context) = sp(c).getBoolean("saved_full", false)
+    fun setSavedFull(c: Context, v: Boolean) = sp(c).edit().putBoolean("saved_full", v).apply()
     fun recentsJson(c: Context): String = sp(c).getString("recents", "[]") ?: "[]"
     fun setRecentsJson(c: Context, v: String) = sp(c).edit().putString("recents", v).apply()
     fun simHistoryJson(c: Context): String = sp(c).getString("sim_history", "[]") ?: "[]"

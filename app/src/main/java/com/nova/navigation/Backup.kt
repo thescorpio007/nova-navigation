@@ -35,6 +35,7 @@ object Backup {
         val tf = File(c.filesDir, "trips.json")
         j.put("trips", if (tf.exists()) tf.readText() else "[]")
         j.put("brain", Brain.export(c))
+        NovaLog.info("BACKUP", "Backup made: screen layout ${if (Prefs.layoutJson(c).isNotEmpty()) "included" else "not edited (default)"}")
         val raw = ByteArrayOutputStream()
         GZIPOutputStream(raw).use { it.write(j.toString().toByteArray()) }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }

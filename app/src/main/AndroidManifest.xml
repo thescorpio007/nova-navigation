@@ -92,6 +92,11 @@
             android:label="Linked phones" />
 
         <activity
+            android:name=".SavedRoutesActivity"
+            android:exported="false"
+            android:label="Saved routes" />
+
+        <activity
             android:name=".RoadEventsActivity"
             android:exported="false"
             android:label="Road events" />

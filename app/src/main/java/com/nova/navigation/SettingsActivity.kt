@@ -1038,6 +1038,14 @@ open class SettingsActivity : NovaActivity() {
                     }
                 }
                 addCard(listOf(here, home, mine, country, managed, widthRow, space, areaRow))
+                content.addView(Ui.header(ctx, p, "Saved routes"))
+                val savedRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "5.13", "Saved routes", "${SavedRoutes.list(ctx).size}")
+                savedRow.setOnClickListener { startActivity(Intent(ctx, SavedRoutesActivity::class.java)) }
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "📶", "#1EA7E8", "5.12", "Save routes on Wi-Fi", Prefs.saveRoutes(ctx)) { Prefs.setSaveRoutes(ctx, it) },
+                    savedRow
+                ))
+                addNote("5.12: every route you start, and the routes to your usual places from Home, are saved on this phone while it is on Wi-Fi (never on mobile data), with the map 2 km each side. With no data you can start them from 5.13 and drive them with voice, lanes, cameras and signals; Nova cannot find a new road with no data and only shows the way back to the route. Saved routes are not in the backup.")
                 content.addView(Ui.header(ctx, p, "Automatic map around me"))
                 addCard(listOf(
                     Ui.switchRow(ctx, p, "🗺", "#1EA7E8", "5.8", "Keep the map around me up to date", Prefs.autoMapOn(ctx)) { Prefs.setAutoMapOn(ctx, it) },
@@ -1187,7 +1195,7 @@ open class SettingsActivity : NovaActivity() {
         addCard(items)
         content.addView(Ui.header(ctx, p, "Records"))
         addCard(listOf(Ui.row(ctx, p, "🎞", "#E53935", "21.12", "Trip records", "${Recorder.records(ctx).size} kept (the last ${Recorder.KEEP}); tap to share or delete") { openRecords(this) }))
-        addNote("21.1: with the switch on, a small round Record button appears at the top left of the driving screen, under the lane row (driving screen only). Tap it, confirm Start, and a red REC tag replaces it; tap the tag and confirm to stop. A trip that ends while recording is saved by itself.")
+        addNote("21.1: with the switch on, a small round Record button appears at the top left of the driving screen, under the lane row (driving screen only). Tap it, confirm Start, and a red REC tag replaces it; tap the tag and confirm to stop. A trip that ends while recording is saved by itself. With the switch on the map is drawn in a way that lets the pictures show it (build 84); the change applies the next time Nova opens.")
         addNote("What is saved (one ZIP per trip in Download/NovaNavigation/TripRecords): a data line every second, screen pictures of Nova's own window (every 5 seconds and at every important change: new manoeuvre, alert, off-route, reroute, tunnel), a contact-sheet PDF of the key moments, the spoken messages, the error and supervisor lines, and the Settings values (never keys or tokens). Nothing is sent by itself: you share the file with the Share button on the end-of-trip card or in Trips & reports. Limit 200 MB per trip (pictures slow down and then stop near the limit); Nova keeps the last 5 records and asks before deleting older ones. Recording uses more battery and storage. It does not record sound or the camera.")
     }
 

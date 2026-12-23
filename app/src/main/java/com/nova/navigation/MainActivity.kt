@@ -31,6 +31,7 @@ import com.mapbox.common.MapboxOptions
 import com.mapbox.geojson.LineString
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
+import com.mapbox.maps.MapInitOptions
 import com.mapbox.maps.MapLoadingErrorCallback
 import com.mapbox.maps.MapView
 import com.mapbox.maps.Style
@@ -367,6 +368,28 @@ class MainActivity : NovaActivity() {
         connectorNotice()
         offlineUpdateCard()
         reloadMapIfChanged()
+        try {
+            if (nav == null) {
+                SavedRoutes.pendingStart?.let { id -> SavedRoutes.pendingStart = null; showSavedRoute(id) }
+                SavedRoutes.askRoom(this) { }
+                SavedRoutes.refreshUsual(this)
+            }
+        } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Resume hook failed: ${e.message}") }
+    }
+
+    /** Build 84: a saved route is shown ready to go (Go now); it is driven exactly as saved, so it works with no data. */
+    private fun showSavedRoute(id: String) {
+        val sv = SavedRoutes.list(this).firstOrNull { x -> x.id == id } ?: return
+        val r = SavedRoutes.get(this, id)
+        if (r == null) { T.toast(this, "This saved route could not be opened.", Toast.LENGTH_LONG).show(); return }
+        simMode = false; departAt = null; vias = emptyList()
+        destination = Routing.Place(sv.destName, "", sv.dest())
+        fromPlace = Routing.Place(sv.fromName.ifEmpty { "Start" }, "", sv.from())
+        routes = listOf(r); selected = 0
+        overviewMessage = null
+        drawRoutes(); fitToRoutes(); overview.show()
+        NovaLog.info("SAVEDROUTE", "Saved route to ${sv.destName} opened (${if (SavedRoutes.online(this)) "online" else "no data"})")
+        if (!SavedRoutes.online(this)) T.toast(this, "No data: this saved route works with its saved map. Press Go now.", Toast.LENGTH_LONG).show()
     }
 
     /** The base map or layers were changed (Settings 2 or the Layers button): load the map style again. */
@@ -484,7 +507,8 @@ class MainActivity : NovaActivity() {
             message("Enter your Mapbox public token in Settings › 1.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
         } else {
             MapboxOptions.accessToken = token
-            val mv = MapView(this)
+            // build 84: with the Record button on, the map is drawn on a TextureView, so screen pictures of the window show the map (a SurfaceView comes out black)
+            val mv = MapView(this, MapInitOptions(this, textureView = Prefs.recShow(this)))
             mapView = mv
             root.addView(mv, FrameLayout.LayoutParams(-1, -1))
             setStartCamera(mv)
@@ -751,6 +775,7 @@ class MainActivity : NovaActivity() {
             })
         }
         item("🎬", "Simulation") { enterSimulation() }
+        item("🛣", "Saved routes") { startActivity(Intent(this, SavedRoutesActivity::class.java)) }
         item("🕘", "Trips & reports") { startActivity(Intent(this, TripsActivity::class.java)) }
         item("🤖", "Ask AI") { startActivity(Intent(this, AskActivity::class.java)) }
         item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }

@@ -14,6 +14,12 @@ object Cameras {
             "node[\"enforcement\"=\"maxspeed\"](around:25,$pts););out;"
     }
 
+    /** Build 84: cameras that are vertices of a tunnel road, so they are really inside the tunnel. */
+    fun fetchInTunnel(route: List<Point>): List<Point> = lookup("CAMERAS", "Cameras inside tunnels", route) { pts ->
+        "[out:json][timeout:20];way[\"tunnel\"~\"^(yes|building_passage)$\"](around:25,$pts)->.t;" +
+            "(node(w.t)[\"highway\"=\"speed_camera\"];node(w.t)[\"enforcement\"=\"maxspeed\"];);out;"
+    }
+
     /** Traffic lights along the route (build 65): same servers, same sampling. */
     fun fetchLights(route: List<Point>): List<Point> = lookup("LIGHTS", "Traffic lights", route) { pts ->
         "[out:json][timeout:20];node[\"highway\"=\"traffic_signals\"](around:20,$pts);out;"

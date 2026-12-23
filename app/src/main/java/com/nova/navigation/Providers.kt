@@ -63,7 +63,17 @@ object Providers {
      * by how many of your words start a word of its name or address (all words first, partial matches after),
      * places you used before rank higher, then the nearest. The distance is shown in km.
      */
+    /** Build 84: with no result from the providers (no data), the places Nova already knows are offered. */
     fun search(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
+        val r = searchNet(c, q0, near, lang)
+        if (!r.first.isNullOrEmpty()) return r
+        val known = try { SavedRoutes.knownPlaces(c, q0) } catch (_: Throwable) { emptyList() }
+        if (known.isEmpty()) return r
+        NovaLog.info("SEARCH", "Offline search: ${known.size} known place(s) for the typed text" + (if (SavedRoutes.online(c)) "" else " (no data)"))
+        return known to null
+    }
+
+    private fun searchNet(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
         val ws = words(q0)
         val q = ws.joinToString(" ").ifEmpty { q0.trim() }
         var res = searchOnce(c, q, near, lang)
@@ -190,7 +200,7 @@ object Providers {
                 else -> st.add(s)
             }
         }
-        return Routing.RouteInfo(r.points, r.distanceM, r.durationS, r.typicalS, st, r.maxSpeed, r.congestion, r.incidents, r.laneSecs).also { it.raw = null }
+        return Routing.RouteInfo(r.points, r.distanceM, r.durationS, r.typicalS, st, r.maxSpeed, r.congestion, r.incidents, r.laneSecs).also { it.raw = null; it.tunnelIdx = r.tunnelIdx; it.provider = r.provider }
     }
 
     /** Four hidden points beside the middle of the route (two distances, both sides) that force other roads. */

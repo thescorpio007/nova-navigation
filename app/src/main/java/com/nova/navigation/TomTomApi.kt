@@ -31,7 +31,7 @@ object TomTomApi {
         val url = "https://api.tomtom.com/routing/1/calculateRoute/" +
             (listOf(from) + via + listOf(to)).joinToString(":") { "${it.latitude()},${it.longitude()}" } + "/json" +
             "?key=$key&traffic=true&maxAlternatives=${if (via.isEmpty()) 2 else 0}&routeType=fastest&travelMode=car&instructionsType=coded" +
-            "&language=${tl(lang)}&sectionType=traffic&sectionType=lanes&computeTravelTimeFor=all"
+            "&language=${tl(lang)}&sectionType=traffic&sectionType=lanes&sectionType=tunnel&computeTravelTimeFor=all"
         var u = url
         if (avoid != null) {
             if (avoid.toll) u += "&avoid=tollRoads"
@@ -112,6 +112,16 @@ object TomTomApi {
             }
         }
         NovaLog.info("ROUTE", "TomTom lane sections: ${laneSecs.size}")
+        // build 84: tunnel stretches (sectionType=tunnel) as point index ranges
+        val tunIdx = ArrayList<IntArray>()
+        o.optJSONArray("sections")?.let { a ->
+            for (i in 0 until a.length()) {
+                val sec = a.optJSONObject(i) ?: continue
+                if (!sec.optString("sectionType").equals("TUNNEL", true)) continue
+                tunIdx.add(intArrayOf(sec.optInt("startPointIndex").coerceIn(0, pts.size - 1), sec.optInt("endPointIndex").coerceIn(0, pts.size - 1)))
+            }
+        }
+        if (tunIdx.isNotEmpty()) NovaLog.info("ROUTE", "TomTom tunnel sections: ${tunIdx.size}")
 
         // steps from the coded instructions
         class Ins(val offset: Double, val idx: Int, val street: String, val maneuver: String, val exit: Int, val side: String, val ref: String = "")
@@ -139,7 +149,7 @@ object TomTomApi {
                     x.side.lowercase(), emptyList(), emptyList(), emptyList(), x.ref))
             }
         }
-        return Routing.RouteInfo(pts, total, sum.optDouble("travelTimeInSeconds"), typical, Instr.fill(steps, lang), DoubleArray(0), cg, emptyList(), laneSecs)
+        return Routing.RouteInfo(pts, total, sum.optDouble("travelTimeInSeconds"), typical, Instr.fill(steps, lang), DoubleArray(0), cg, emptyList(), laneSecs).also { it.tunnelIdx = tunIdx }
     }
 
     private fun mapManeuver(m: String): Pair<String, String> = when {
