@@ -53,6 +53,7 @@ import com.mapbox.maps.extension.style.sources.generated.geoJsonSource
 import com.mapbox.maps.extension.style.sources.getSourceAs
 import com.mapbox.maps.plugin.compass.compass
 import com.mapbox.maps.plugin.gestures.OnMoveListener
+import com.mapbox.maps.plugin.gestures.addOnMapClickListener
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.locationcomponent.location
 import com.mapbox.maps.plugin.scalebar.scalebar
@@ -542,7 +543,7 @@ class NavSession(
         mv.location.updateSettings { enabled = false }   // our own snapped car marker replaces the default puck
         val style = mv.mapboxMap.style
         try {
-            style?.addStyleImage("nova-cam", 1f, iconImage(96, "#FF6F00", "\uD83D\uDCF7"), false, emptyList(), emptyList(), null)
+            style?.addStyleImage("nova-cam", 1f, iconImage(58, "#FF6F00", "\uD83D\uDCF7", false, 0.42f, 0.12f), false, emptyList(), emptyList(), null)
             style?.addStyleImage("nova-light", 1f, iconImage(64, "#2E7D32", "\uD83D\uDEA6"), false, emptyList(), emptyList(), null)
             style?.addSource(geoJsonSource(LIGHT_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
             style?.addLayer(symbolLayer(LIGHT_LAYER, LIGHT_SRC) {
@@ -570,6 +571,8 @@ class NavSession(
         }
         try {
             mv.gestures.addOnMoveListener(moveListener)
+            // build 76: a tap on the map closes the simulation test panel
+            mapTapCancel = mv.mapboxMap.addOnMapClickListener { _ -> simPanel?.let { if (it.visibility == View.VISIBLE) it.visibility = View.GONE }; false }
             mv.gestures.updateSettings { rotateEnabled = false; pitchEnabled = false }   // the map always follows your direction
         } catch (_: Throwable) {}
         try { LocationHub.start(act); satBadge?.attach() } catch (_: Throwable) {}
@@ -606,6 +609,7 @@ class NavSession(
         try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
         try {
             mv.gestures.removeOnMoveListener(moveListener)
+            mapTapCancel?.cancel(); mapTapCancel = null
             mv.gestures.updateSettings { rotateEnabled = true; pitchEnabled = true }
         } catch (_: Throwable) {}
         Ai.Context.trip = null; Ai.Context.dest = null; Ai.Context.aheadFacts = null
@@ -859,6 +863,7 @@ class NavSession(
     private var simTickN = 0
     private var simJumpsAtStart = 0
     private var simPanel: LinearLayout? = null
+    private var mapTapCancel: com.mapbox.common.Cancelable? = null
     private val simCounts = HashMap<String, Int>()
     private val simInjected = LinkedHashMap<String, Int>()
     private val rnd = java.util.Random()
@@ -1509,6 +1514,16 @@ class NavSession(
             visibility = View.GONE
         }
         val speedChips = ArrayList<Pair<Int, TextView>>()
+        // build 76: header with a round X that closes the panel
+        panel.addView(LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(NTextView(act).apply { text = "TEST"; textSize = 11f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(NTextView(act).apply {
+                text = "\u2715"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD)
+                background = Ui.round(pal.chip, dp(16).toFloat())
+                setOnClickListener { panel.visibility = View.GONE }
+            }, LinearLayout.LayoutParams(dp(32), dp(32)))
+        }, LinearLayout.LayoutParams(-1, -2))
         fun row(title: String, build: (LinearLayout) -> Unit) {
             panel.addView(NTextView(act).apply { text = title; textSize = 11f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
@@ -3071,18 +3086,18 @@ class NavSession(
     }
 
     /** A round map icon with an emoji (same way as the map items): white disc, coloured ring. */
-    private fun iconImage(size: Int, ring: String, glyph: String): Image {
+    private fun iconImage(size: Int, ring: String, glyph: String, whiteFill: Boolean = true, glyphK: Float = 0.55f, strokeK: Float = 0.09f): Image {
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = Color.WHITE
-        cv.drawCircle(size / 2f, size / 2f, size / 2f - 2f, p)
+        if (whiteFill) cv.drawCircle(size / 2f, size / 2f, size / 2f - 2f, p)
         p.style = Paint.Style.STROKE
-        p.strokeWidth = size * 0.09f
+        p.strokeWidth = size * strokeK
         p.color = Color.parseColor(ring)
         cv.drawCircle(size / 2f, size / 2f, size / 2f - size * 0.06f, p)
         p.style = Paint.Style.FILL
-        p.textSize = size * 0.55f
+        p.textSize = size * glyphK
         p.textAlign = Paint.Align.CENTER
         p.color = Color.BLACK
         val fm = p.fontMetrics

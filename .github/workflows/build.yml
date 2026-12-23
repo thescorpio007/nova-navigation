@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (lane strip, road number and name)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the lane strip touches the banner and always shows 2 to 4 lanes (guessed lanes have dashed boxes), hidden at roundabouts. The banner shows the road number and the full road name instead of the instruction sentence. Earlier: in a tunnel the speed follows the phone motion sensors, skip-the-side-road hint only near the turn."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (test panel X, smaller camera icon)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: the simulation test panel has an X and closes when you tap the map. The speed camera icon on the map is smaller: orange ring kept, small camera, no white background. Earlier: lane strip touches the banner and shows 2 to 4 lanes, banner shows road number and full road name."
