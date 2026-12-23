@@ -120,7 +120,6 @@ object Providers {
                 null to Routing.Failure("${name(p)} search failed.")
             }
             if (!r.first.isNullOrEmpty()) {
-                r.first?.forEach { if (it.provider.isEmpty()) it.provider = p }
                 if (i > 0) note = "${name(ord[0])} found nothing, used ${name(p)}"
                 return r
             }
@@ -154,6 +153,7 @@ object Providers {
                 null to Routing.Failure("${name(p)} routing failed.")
             }
             if (!r.first.isNullOrEmpty()) {
+                r.first?.forEach { if (it.provider.isEmpty()) it.provider = p }
                 if (i > 0) note = "${name(ord[0])} failed, used ${name(p)}"
                 return r
             }
