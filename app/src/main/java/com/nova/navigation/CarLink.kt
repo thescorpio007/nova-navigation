@@ -101,7 +101,8 @@ object CarLink {
     }
 
     /** Car link health for the GPS page: name and whether Nova encrypts the link, for every phone linked now. */
-    fun linkInfos(): List<Pair<String, Boolean>> = peers.map { it.name to (it.key != null) }
+    class LinkInfo(val name: String, val addr: String, val encrypted: Boolean)
+    fun linkInfos(): List<LinkInfo> = peers.map { LinkInfo(it.name, it.addr, it.key != null) }
 
     fun isLinked(r: Remote): Boolean = r.at != 0L && peers.any { (it.addr.ifEmpty { it.name }) == r.key } && SystemClock.elapsedRealtime() - r.at < 5000
 
@@ -610,12 +611,13 @@ object CarLink {
     fun forgetKnown(c: Context) { Prefs.setCarLinkQr(c, "[]") }
 
     /** Removes one phone's code secret (the phone must be linked by code again). */
-    fun forgetCodePhone(c: Context, addr: String) {
+    fun forgetCodePhone(c: Context, addr: String, name: String = "") {
         val list = known(c).filter { it.addr != addr }
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("a", it.addr).put("n", it.name).put("s", hex(it.secret))) }
         Prefs.setCarLinkQr(c, a.toString())
-        peers.filter { it.addr == addr }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
+        peers.filter { it.addr == addr || (name.isNotEmpty() && it.name == name) }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
+        remotes.entries.removeIf { it.key == addr || (name.isNotEmpty() && it.value.name == name) }
     }
 
     @Volatile private var pendingSecret: ByteArray? = null

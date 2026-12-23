@@ -156,17 +156,23 @@ class GpsActivity : NovaActivity() {
             }
         }
 
+    /** Build 82: long press on another phone's column header offers Unlink and delete. */
+    private fun hdrLongs(cols: List<CarLink.Remote>): List<(() -> Unit)?> =
+        listOf<(() -> Unit)?>(null) + cols.map { r -> { LinkedPhones.askUnlink(this, r.key, r.name) { render() } } }
+
     /** A row with a label and one column per phone: (text, small line, dimmed). */
-    private fun lineN(left: String, cells: List<Triple<String, String, Boolean>>, bold: Boolean = false, color: Int = p.text): LinearLayout {
+    private fun lineN(left: String, cells: List<Triple<String, String, Boolean>>, bold: Boolean = false, color: Int = p.text, longs: List<(() -> Unit)?>? = null): LinearLayout {
         val ts = when { cells.size <= 2 -> 14f; cells.size == 3 -> 13f; else -> 12f }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(5), 0, dp(5))
             addView(NTextView(context).apply { text = left; textSize = ts; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1.1f))
-            for ((t, sub, dim) in cells) {
+            for ((ci, cell) in cells.withIndex()) {
+                val (t, sub, dim) = cell
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.END
+                    longs?.getOrNull(ci)?.let { f -> setOnLongClickListener { f(); true } }
                     val col = if (dim) p.sub else color
                     addView(NTextView(context).apply { text = t; textSize = ts; setTextColor(col); gravity = Gravity.END; if (bold) setTypeface(typeface, Typeface.BOLD) })
                     if (sub.isNotEmpty()) addView(NTextView(context).apply { text = sub; textSize = 11f; setTextColor(p.sub); gravity = Gravity.END })
@@ -216,7 +222,7 @@ class GpsActivity : NovaActivity() {
                 c1.addView(line("Total", String.format(Locale.US, "%d / %d", s.seen, s.used), true))
             } else {
                 val hdr = listOf(Triple(T.t("This phone"), T.t("Seen / used"), false)) + cols.mapIndexed { i, r -> Triple(r.name.ifEmpty { "?" }, T.t("Seen / used"), !live[i]) }
-                c1.addView(lineN("Satellite system", hdr, true, p.sub))
+                c1.addView(lineN("Satellite system", hdr, true, p.sub, hdrLongs(cols)))
                 val types = (s.systems.map { it.type } + cols.flatMap { r -> r.sys?.map { it.type } ?: emptyList() }).distinct().sorted()
                 for (t in types) {
                     val m = s.systems.firstOrNull { it.type == t }
@@ -260,7 +266,7 @@ class GpsActivity : NovaActivity() {
                     cols.forEachIndexed { i, r -> cells.add(Triple(if (live[i] || always) f(r) else "–", "", !live[i])) }
                     c2.addView(lineN(label, cells))
                 }
-                c2.addView(lineN("", listOf(Triple(T.t("This phone"), "", false)) + cols.mapIndexed { i, r -> Triple(r.name.ifEmpty { "?" }, "", !live[i]) }, true, p.sub))
+                c2.addView(lineN("", listOf(Triple(T.t("This phone"), "", false)) + cols.mapIndexed { i, r -> Triple(r.name.ifEmpty { "?" }, "", !live[i]) }, true, p.sub, hdrLongs(cols)))
                 c2.addView(lineN("Link", listOf(Triple("–", "", false)) + cols.mapIndexed { i, _ -> Triple(if (live[i]) T.t("Linked") else T.t("Not linked"), "", !live[i]) }))
                 row("Accuracy", myAcc, { r -> if (r.acc >= 0f) String.format(Locale.US, "±%.0f m", r.acc) else "–" })
                 row("Speed", mySpd, { r -> if (r.spd >= 0f) Units.speed(r.spd.toDouble()) else "–" })
@@ -291,7 +297,9 @@ class GpsActivity : NovaActivity() {
             hc.addView(NTextView(this).apply { text = "Car link health"; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD); setPadding(0, 0, 0, dp(4)) })
             val infos = CarLink.linkInfos()
             if (infos.isEmpty()) hc.addView(line("Link", T.t("Not connected")))
-            for ((nm, enc) in infos) hc.addView(line(nm, T.t(if (enc) "Encrypted code link" else "Paired link, not encrypted by Nova"), false, if (enc) 0xFF2E9E4F.toInt() else 0xFFFFA000.toInt()))
+            for (li in infos) hc.addView(line(li.name, T.t(if (li.encrypted) "Encrypted code link" else "Paired link, not encrypted by Nova"), false, if (li.encrypted) 0xFF2E9E4F.toInt() else 0xFFFFA000.toInt()).also { v ->
+                v.setOnLongClickListener { LinkedPhones.askUnlink(this, li.addr.ifEmpty { li.name }, li.name) { render() }; true } })
+            if (infos.isNotEmpty()) hc.addView(NTextView(this).apply { text = "Long press a phone to unlink and delete it."; textSize = 12f; setTextColor(p.sub); setPadding(0, dp(4), 0, 0) })
             val dl = CarLink.remote.delayMs
             hc.addView(line("Delay", if (infos.isNotEmpty() && dl >= 0) "$dl ms" else "–"))
             hc.addView(line("Fixes refused as implausible", LocationHub.remoteRejected.toString()))

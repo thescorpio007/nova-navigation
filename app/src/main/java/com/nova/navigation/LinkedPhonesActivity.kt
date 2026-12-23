@@ -88,6 +88,7 @@ class LinkedPhonesActivity : NovaActivity() {
                         .show()
                 }
             })
+            c.setOnLongClickListener { LinkedPhones.askUnlink(this, ph.addr, ph.name) { render() }; true }
             content.addView(c)
         }
     }
