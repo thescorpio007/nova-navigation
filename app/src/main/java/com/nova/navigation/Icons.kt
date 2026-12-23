@@ -155,20 +155,33 @@ class ArrowView(c: Context) : View(c) {
         head(cv, cx - r, s * 0.6f + k * 1.4f, 180f, k)
     }
 
+    /** Build 72: ring, stem from the bottom and one bold exit arrow at the real angle (solid, sharp). */
     private fun roundabout(cv: Canvas, s: Float) {
         val cx = s / 2
-        val r = s * 0.2f
-        val oy = s * 0.4f
-        val k = s * 0.17f
+        val oy = s * 0.5f
+        val r = s * 0.16f
+        val sw = line.strokeWidth * 0.8f
+        val hl = sw * 1.7f
+        val hh = sw * 1.45f
+        val saved = line.strokeWidth
+        line.strokeWidth = sw
         cv.drawCircle(cx, oy, r, line)
-        cv.drawLine(cx, s * 0.94f, cx, oy + r, line)
+        cv.drawLine(cx, s * 0.97f, cx, oy + r, line)
         val ang = exitAngle ?: (angle(modifier) * 0.6f)
         val rad = Math.toRadians(ang.toDouble())
-        val ex = cx + (r * 2.1f) * sin(rad).toFloat()
-        val ey = oy - (r * 2.1f) * cos(rad).toFloat()
-        cv.drawLine(cx + r * sin(rad).toFloat(), oy - r * cos(rad).toFloat(),
-            ex - sin(rad).toFloat() * k * 1.1f, ey + cos(rad).toFloat() * k * 1.1f, line)
-        head(cv, ex, ey, ang, k)
+        val dx = sin(rad).toFloat()
+        val dy = -cos(rad).toFloat()
+        val reach = r + s * 0.28f
+        val tx = cx + dx * reach
+        val ty = oy + dy * reach
+        cv.drawLine(cx + dx * r, oy + dy * r, tx - dx * (hl - 1f), ty - dy * (hl - 1f), line)
+        line.strokeWidth = saved
+        cv.save()
+        cv.translate(tx, ty)
+        cv.rotate(ang)
+        val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
+        cv.drawPath(hp, fillP)
+        cv.restore()
     }
 
     /** Triangle head with its tip at (x, y) pointing in direction deg (0 up, 90 right); k is the half width. */

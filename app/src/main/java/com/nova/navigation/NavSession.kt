@@ -168,6 +168,7 @@ class NavSession(
     private lateinit var gpsBanner: TextView
     private lateinit var bannerBox: LinearLayout
     private lateinit var arrowSlotV: FrameLayout
+    @Volatile private var rbActive = false
     private lateinit var arrowView: ArrowView
     private lateinit var signalSign: SignalSignView
     private lateinit var markerView: ImageView
@@ -515,6 +516,7 @@ class NavSession(
     fun start() {
         Supervisor.reset()
         if (Prefs.pipOn(act)) NavService.start(act)
+        applyLayout(true)
         LocationHub.jumpBaseM = if (Brain.on(act, "gps_jump")) Brain.num(act, "gps_jump") else 0.0
         lastJumps = LocationHub.jumpsIgnored
         if (Prefs.keepScreen(act)) act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -958,6 +960,22 @@ class NavSession(
     private val pipSaved = HashMap<View, Int>()
 
     @Volatile private var pipMode = false
+
+    /** Build 72: the saved Edit layout (offsets, size, colour, hidden) put on the driving-screen elements. */
+    private fun applyLayout(on: Boolean = true) {
+        try {
+            val rc = rightColView
+            val n = rc.childCount
+            val map = listOf(
+                "arrow" to arrowView, "signal" to signalSign, "dist" to bannerDist, "chips" to bannerRef,
+                "street" to bannerText, "then" to thenRow, "sat" to satBadge?.view, "ai" to robotBtn,
+                "zin" to rc.getChildAt(2), "zout" to rc.getChildAt(3), "items" to itemsBtn, "compass" to compassView,
+                "sound" to muteBtn, "end" to rc.getChildAt(n - 2), "menu" to rc.getChildAt(n - 1),
+                "spd" to speedChip, "lim" to signView, "ret" to (targetView.parent as? View), "eta" to (barTitle.parent as? View), "ovw" to overviewPill
+            )
+            for ((id, v) in map) LayoutStore.apply(act, id, v, on)
+        } catch (e: Throwable) { NovaLog.warn("LAYOUT", "Layout not applied: ${e.javaClass.simpleName} ${e.message}") }
+    }
     private val pipTick = object : Runnable {
         override fun run() {
             if (!pipMode || ended) return
@@ -997,6 +1015,7 @@ class NavSession(
             pipSaved.clear()
             for (v in ownViews) { if (v === topBox) continue; pipSaved[v] = v.visibility }
             pipMode = true
+            applyLayout(false)
             root.addOnLayoutChangeListener(pipLayoutL)
             pipEnforce()
             handler.post(pipTick)
@@ -1018,6 +1037,7 @@ class NavSession(
                 TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             } catch (_: Throwable) {}
             for ((v, vis) in pipSaved) v.visibility = vis
+            applyLayout(true)
             for (i in 0 until topBox.childCount) { val c = topBox.getChildAt(i); if (c !== bannerBox && c !== gpsBanner && c !== turnsPanel) c.visibility = View.VISIBLE }
             pipSaved.clear()
         }
@@ -1054,7 +1074,7 @@ class NavSession(
         add(markerView, FrameLayout.LayoutParams(markerSize, markerSize, Gravity.LEFT or Gravity.TOP))
 
         // ---- top: GPS note, banner, lanes, next-turns panel
-        topBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.bg) }
+        topBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0B5D4A")) }
         bannerSpacer = View(act)
         topBox.addView(bannerSpacer, LinearLayout.LayoutParams(-1, dp(8)))
         root.post {
@@ -1082,11 +1102,11 @@ class NavSession(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), dp(4))
-            setOnClickListener { toggleTurns() }
+            setOnClickListener { if (rbActive) showBigRoundabout() else toggleTurns() }
         }
         val arrowSlot = FrameLayout(act)
         arrowSlotV = arrowSlot
-        arrowView = ArrowView(act).apply { color = pal.text; weight = 1.8f }
+        arrowView = ArrowView(act).apply { color = Color.WHITE; weight = 1.8f }
         signalSign = SignalSignView(act).apply { visibility = View.GONE }
         arrowSlot.addView(signalSign, FrameLayout.LayoutParams(dp(34), dp(74), Gravity.START or Gravity.CENTER_VERTICAL))
         arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.END or Gravity.CENTER_VERTICAL))
@@ -1099,7 +1119,7 @@ class NavSession(
         arrowSlot.addView(roundabout, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.END or Gravity.CENTER_VERTICAL))
         bannerBox.addView(arrowSlot, LinearLayout.LayoutParams(dp(110), dp(84)).apply { marginEnd = dp(6) })
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        bannerDist = NTextView(act).apply { textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
+        bannerDist = NTextView(act).apply { textSize = 28f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
         val streetRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bannerRef = NTextView(act).apply {
             textSize = 18f
@@ -1110,7 +1130,7 @@ class NavSession(
             visibility = View.GONE
         }
         bannerText = NTextView(act).apply {
-            textSize = 17f; setTextColor(pal.accent); setTypeface(typeface, Typeface.BOLD)
+            textSize = 17f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -1128,7 +1148,7 @@ class NavSession(
         lanesRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
         junctionBox = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)); visibility = View.GONE
-            background = Ui.round((pal.card and 0x00FFFFFF) or (0xE0 shl 24), dp(14).toFloat())
+            setBackgroundColor(Color.parseColor("#06443A"))
         }
         junctionBox.addView(lanesRow, LinearLayout.LayoutParams(0, -2, 1f))
         junctionView = JunctionView(act).apply { mineColor = pal.accent; otherColor = pal.sub; cellColor = pal.chip }
@@ -1143,15 +1163,15 @@ class NavSession(
         thenRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.round(pal.chip, dp(16).toFloat())
+            background = Ui.round(0x40000000, dp(16).toFloat())
             setPadding(dp(8), dp(2), dp(10), dp(2))
             visibility = View.GONE
         }
-        thenRow.addView(NTextView(act).apply { text = "Then"; textSize = 12f; setTextColor(pal.sub); setTypeface(typeface, Typeface.BOLD) },
+        thenRow.addView(NTextView(act).apply { text = "Then"; textSize = 12f; setTextColor(0xCCFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD) },
             LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(5) })
-        thenArrow = ArrowView(act).apply { color = pal.text }
+        thenArrow = ArrowView(act).apply { color = Color.WHITE }
         thenRow.addView(thenArrow, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(5) })
-        thenText = NTextView(act).apply { textSize = 13f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) }
+        thenText = NTextView(act).apply { textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD) }
         thenRow.addView(thenText)
         distRow.addView(thenRow, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
 
@@ -1190,7 +1210,7 @@ class NavSession(
         laneWrap.addView(junctionBox, LinearLayout.LayoutParams(-1, -2))
         laneWrap.addView(lanePill, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4) })
         laneWrap.addView(laneChip, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(3) })
-        add(laneWrap, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), dp(8), 0) })
+        add(laneWrap, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).apply { setMargins(0, dp(120), 0, 0) })
         topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
             if (bt > 0) {
                 val jl = laneWrap.layoutParams as FrameLayout.LayoutParams
@@ -1348,16 +1368,16 @@ class NavSession(
             setTypeface(typeface, Typeface.BOLD)
             visibility = View.GONE
         }
-        add(signView, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(78), 0, 0, dp(lift)) })
+        add(signView, FrameLayout.LayoutParams(dp(66), dp(66), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(90), 0, 0, dp(lift)) })
         speedChip = NTextView(act).apply {
             textSize = 22f
             gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(pal.text)
-            background = Ui.round(pal.card, dp(14).toFloat())
+            background = Ui.round(pal.card, dp(33).toFloat())
             elevation = dp(4).toFloat()
         }
-        add(speedChip, FrameLayout.LayoutParams(dp(66), dp(62), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(4), 0, 0, dp(lift)) })
+        add(speedChip, FrameLayout.LayoutParams(dp(66), dp(66), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, 0, dp(lift)) })
 
         camChip = NTextView(act).apply {
             textSize = 17f
@@ -1810,7 +1830,7 @@ class NavSession(
             speedChip.text = sb
             if (edge != speedEdge) {
                 speedEdge = edge
-                speedChip.background = Ui.round(pal.card, dp(14).toFloat(), edge, dp(3))
+                speedChip.background = Ui.round(pal.card, dp(33).toFloat(), edge, dp(3))
             }
         } catch (e: Throwable) {
             NovaLog.warn("SPEED", "Speed sign failed: ${e.message}")
@@ -2573,6 +2593,15 @@ class NavSession(
         return Lanes.Info(List(n) { Routing.Lane(listOf("straight"), false) }, "Estimate", true)
     }
 
+    private fun refColor(ref: String): Int {
+        val r = ref.trim().uppercase()
+        return when {
+            r.startsWith("E") -> Color.parseColor("#2E9E55")
+            r.startsWith("A") || r.startsWith("M") || r.startsWith("D") -> Color.parseColor("#D64545")
+            else -> Color.parseColor("#33474F")
+        }
+    }
+
     private fun dashedBox(fill: Int, stroke: Int): android.graphics.drawable.Drawable =
         android.graphics.drawable.GradientDrawable().apply {
             setColor(fill); cornerRadius = dp(8).toFloat(); setStroke(dp(1), stroke, dp(4).toFloat(), dp(3).toFloat())
@@ -2594,27 +2623,26 @@ class NavSession(
         val screenW = if (root.width > 0) root.width else act.resources.displayMetrics.widthPixels
         val per = (screenW - dp(16) - dp(16)) / list.size - dp(6)
         val maxArrows = list.maxOf { if (it.active) 1 else it.directions.size.coerceAtLeast(1) }
-        val sz = (per / maxArrows - dp(8)).coerceIn(dp(16), dp(32))
+        val sz = ((per / maxArrows - dp(8)) * 1.1f).toInt().coerceIn(dp(18), dp(36))
         list.forEachIndexed { k, lane ->
             val box = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(2), dp(4), dp(2), dp(4))
-                background = when {
-                    info.estimated -> dashedBox(0x00000000, pal.sub and 0x00FFFFFF or 0x99000000.toInt())
-                    lane.active -> Ui.round(pal.accent, dp(8).toFloat())
-                    else -> Ui.round(pal.chip, dp(8).toFloat())
-                }
+                if (info.estimated) background = dashedBox(0x00000000, 0x99FFFFFF.toInt())
             }
             val dirs = if (lane.active) listOf(if (lane.activeDir.isNotEmpty() && (mod == "straight" || info.source != "Mapbox")) lane.activeDir else mod)
             else lane.directions.ifEmpty { listOf("straight") }
             dirs.forEach { d ->
+                val ls = LayoutStore.lane(act, d == "straight")
+                val sz2 = (sz * ls.scale / 100f).toInt()
                 box.addView(ArrowView(act).apply {
-                    color = if (lane.active) Color.BLACK else pal.sub and 0x00FFFFFF or 0xCC000000.toInt()
+                    color = if (ls.col != 0) (if (lane.active) ls.col else (ls.col and 0x00FFFFFF) or 0x80000000.toInt()) else if (lane.active) Color.WHITE else 0x80FFFFFF.toInt()
+                    weight = 1.3f * ls.thick / 6f
                     set("turn", d)
-                }, LinearLayout.LayoutParams(sz, sz))
+                }, LinearLayout.LayoutParams(sz2, sz2))
             }
-            lanesRow.addView(box, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(if (k == 0) 0 else dp(3), 0, if (k == list.size - 1) 0 else dp(3), 0) })
+            lanesRow.addView(box, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(if (k == 0) 0 else dp(3), 0, if (k == list.size - 1) 0 else dp(3), 0) })
         }
         lanesRow.visibility = View.VISIBLE
         // build 69: the notices under the lane row are gone; the voice advice stays
@@ -2799,6 +2827,7 @@ class NavSession(
             if (ov == "wrong") nameText = T.t("Continue straight")
             bannerText.text = nameText
             bannerRef.text = ref
+            bannerRef.background = Ui.round(refColor(ref), dp(6).toFloat())
             bannerRef.visibility = if (ref.isNotEmpty()) View.VISIBLE else View.GONE
             try { renderLanes(steps, idx, remain, banner, ov) } catch (e: Throwable) {
                 lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
@@ -2835,12 +2864,16 @@ class NavSession(
             val rb = roundBearings(entryIdx)
             val osm = osmFor(entryIdx)
             roundabout.show(real, rb?.first, rb?.second, osm)
-            roundabout.visibility = View.VISIBLE
-            arrowView.visibility = View.INVISIBLE
+            roundabout.visibility = View.GONE
+            arrowView.exitAngle = roundabout.chosenAngleDeg.toFloat()
+            arrowView.set("roundabout", "")
+            arrowView.visibility = View.VISIBLE
+            rbActive = true
             bigRoundView?.show(real, rb?.first, rb?.second, osm)
             logRound(show, real, entryIdx)
         } else {
             roundabout.visibility = View.GONE
+            rbActive = false
             dismissBigRoundabout()
         }
 

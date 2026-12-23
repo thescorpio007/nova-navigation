@@ -187,6 +187,9 @@ object Prefs {
     /** Tunnel mode: keep the place on the route up to 10 minutes without GPS and dim the screen (Settings 6.18). */
     fun tunnelMode(c: Context) = sp(c).getBoolean("tunnel_mode", true)
     fun setTunnelMode(c: Context, v: Boolean) = sp(c).edit().putBoolean("tunnel_mode", v).apply()
+    /** Build 72: the saved Edit layout (JSON). */
+    fun layoutJson(c: Context): String = sp(c).getString("layout_v1", "") ?: ""
+    fun setLayoutJson(c: Context, v: String) = sp(c).edit().putString("layout_v1", v).apply()
     /** Build 70: download updates by itself on Wi-Fi (Settings 20.3); the install always asks. */
     fun autoWifiUpdate(c: Context) = sp(c).getBoolean("auto_wifi_update", true)
     fun setAutoWifiUpdate(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_wifi_update", v).apply()

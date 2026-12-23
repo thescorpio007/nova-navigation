@@ -72,6 +72,11 @@
             android:foregroundServiceType="connectedDevice" />
 
         <activity
+            android:name=".EditLayoutActivity"
+            android:exported="false"
+            android:label="Edit layout" />
+
+        <activity
             android:name=".GpsActivity"
             android:exported="false"
             android:label="GPS status" />

@@ -844,7 +844,11 @@ open class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "〰", "#8E6CF0", "6.10", "Smooth car movement", Prefs.smoothMove(ctx)) { Prefs.setSmoothMove(ctx, it) },
                     Ui.switchRow(ctx, p, "🚇", "#5C6BC0", "6.18", "Tunnel mode (keep my place, dark screen)", Prefs.tunnelMode(ctx)) { Prefs.setTunnelMode(ctx, it) },
                     Ui.switchRow(ctx, p, "🚦", "#E53935", "6.19", "Traffic lights ahead (bigger, with a warning)", Prefs.trafficLights(ctx)) { Prefs.setTrafficLights(ctx, it) },
-                    Ui.switchRow(ctx, p, "🪟", "#1CA3DC", "6.20", "Floating window while driving (when I leave Nova)", Prefs.pipOn(ctx)) { Prefs.setPipOn(ctx, it) }
+                    Ui.switchRow(ctx, p, "🪟", "#1CA3DC", "6.20", "Floating window while driving (when I leave Nova)", Prefs.pipOn(ctx)) { Prefs.setPipOn(ctx, it) },
+                    Ui.row(ctx, p, "🧩", "#7E57C2", "6.21", "Edit layout", "Move, resize, recolour or hide each element of the driving screen") {
+                        if (LocationHub.tracking) T.toast(ctx, "Not while a trip is running.", android.widget.Toast.LENGTH_LONG).show()
+                        else startActivity(Intent(ctx, EditLayoutActivity::class.java))
+                    }
                 ))
                 val maxVals = listOf(1, 2, 3, 4, 6, 8)
                 val maxRow = Ui.row(ctx, p, "🧭", "#1EA7E8", "6.11", "Maximum routes", "${Prefs.routeMax(ctx)}")
