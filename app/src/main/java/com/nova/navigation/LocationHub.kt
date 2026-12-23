@@ -19,6 +19,7 @@ import android.os.SystemClock
 import com.mapbox.geojson.Point
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -207,6 +208,8 @@ object LocationHub {
 
     @Volatile var phoneFirst = false
     private var lastRemoteAt = 0L
+    /** Car link health (build 81): fixes from the other phone that were refused as implausible. */
+    @Volatile var remoteRejected = 0L
 
     fun stop() {
         if (refs <= 0) return
@@ -246,6 +249,12 @@ object LocationHub {
             val now = SystemClock.elapsedRealtime()
             val accR = if (r.hasAccuracy()) r.accuracy else 50f
             if (accR > 40f) return@post
+            // build 81: a phone cannot honestly claim better than 2 m, and no car goes 250 km/h: such a line is refused
+            if (accR < 2f || (r.hasSpeed() && r.speed > 70f)) {
+                remoteRejected++
+                if (remoteRejected % 10L == 1L) NovaLog.warn("GPS", "Car link: fix from $name refused (accuracy ${"%.1f".format(accR)} m, speed ${"%.0f".format(if (r.hasSpeed()) r.speed.toDouble() else 0.0)} m/s)")
+                return@post
+            }
             lastRemoteAt = now
             if (phoneFirst) { commit(r, "Car link", accR); return@post }
             val own = lastOwn
@@ -258,12 +267,15 @@ object LocationHub {
                 val f = Location("carlink")
                 f.latitude = (own.latitude * wo + r.latitude * wr) / (wo + wr)
                 f.longitude = (own.longitude * wo + r.longitude * wr) / (wo + wr)
-                f.accuracy = (1.0 / Math.sqrt(wo + wr)).toFloat()
+                f.accuracy = min(accO, accR)          // build 81: both phones share the same sky, so the average is not more accurate than the better one
                 f.speed = if (accR < accO && r.hasSpeed()) r.speed else own.speed
                 if (own.hasBearing() && own.speed > 2f) f.bearing = own.bearing else if (r.hasBearing()) f.bearing = r.bearing
                 f.time = r.time
                 f.elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
                 commit(f, "Car link", f.accuracy)
+            } else if (d > 500.0) {
+                remoteRejected++
+                if (remoteRejected % 10L == 1L) NovaLog.warn("GPS", "Car link: fix from $name is ${d.toInt()} m from our own position: refused")
             } else if (accR < accO * 0.6f) {
                 NovaLog.info("GPS", "Car link: $name has a clearly better fix (${accR.toInt()} m against ${accO.toInt()} m), using it")
                 commit(r, "Car link", accR)
@@ -337,6 +349,7 @@ object LocationHub {
         lastLoc = l
         lastSource = src
         lastAcceptedAt = now
+        try { SensorFusion.learn(l) } catch (_: Throwable) {}
         try { updateSpeed(l, src, now) } catch (e: Throwable) { NovaLog.warn("SPEED", "Speed update failed: ${e.message}") }
         if (src != "Car link" && src != "Sim") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
         listeners.forEach { try { it(l, src) } catch (e: Throwable) { NovaLog.error("GPS", "Listener failed", e) } }
@@ -354,6 +367,11 @@ object SensorAssist : SensorEventListener {
     private var lastNs = 0L
     @Volatile var turnedDeg = 0.0
         private set
+    /** Turn rate about the vertical, clockwise degrees per second (build 81); any phone position. */
+    @Volatile var yawRate = 0.0
+        private set
+    /** The car's forward axis in the phone's frame when it has been learned well enough, else null (build 81). */
+    fun forward(): DoubleArray? = if (drOk) fwd.copyOf() else null
     var running = false
         private set
 
@@ -473,6 +491,7 @@ object SensorAssist : SensorEventListener {
                     if (n > 1.0 && dt in 0.0..0.5) {
                         val up = (e.values[0] * g[0] + e.values[1] * g[1] + e.values[2] * g[2]) / n   // rad/s about the vertical, counter-clockwise from above
                         turnedDeg += -Math.toDegrees(up) * dt                                         // clockwise bearing change
+                        yawRate = -Math.toDegrees(up)
                     }
                 }
                 lastNs = ns

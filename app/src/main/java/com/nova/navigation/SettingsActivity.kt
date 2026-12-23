@@ -482,8 +482,14 @@ open class SettingsActivity : NovaActivity() {
             Ui.switchRow(ctx, p, "📡", "#FF6F00", "11.11", "Use the phone's position first", Prefs.phonePosFirst(ctx)) { Prefs.setPhonePosFirst(ctx, it); LocationHub.phoneFirst = it },
             dlRow,
             Ui.switchRow(ctx, p, "📲", "#FF6F00", "11.13", "Accept instructions from the linked device", Prefs.carCmdOn(ctx)) { Prefs.setCarCmdOn(ctx, it) },
-            dlSend, stopSend, offSend
+            dlSend, stopSend, offSend,
+            Ui.row(ctx, p, "📱", "#FF6F00", "11.17", "Linked phones", "Permanent, paired link allowed, commands, forget") {
+                startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
+            },
+            Ui.switchRow(ctx, p, "🔒", "#FF6F00", "11.18", "Secure links only", Prefs.carSecureOnly(ctx)) { Prefs.setCarSecureOnly(ctx, it) },
+            Ui.switchRow(ctx, p, "⌛", "#FF6F00", "11.19", "Phones expire after 90 days", Prefs.carExpire(ctx)) { Prefs.setCarExpire(ctx, it) }
         ))
+        addNote("11.17 to 11.19 (build 81): 11.17 lists every phone that linked, with the switches Permanent (never expires; use it for the car box), Allowed on the paired link and Accept commands from this phone, and Forget. 11.18 Secure links only: only phones linked by code (encrypted by Nova) can connect; a phone marked Allowed on the paired link is the exception. Switch it on only after your phones are linked by code and work. 11.19: a phone that was not used for 90 days must be linked again by code, unless it is marked Permanent. Commands (11.13) are off until you switch them on, and every command asks first on the device.")
         addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger; the layout is the phone layout, scaled). 11.11 makes the box use the phone's position while it arrives, so the box needs no GPS. 11.12 chooses the internet the map download may use: Wi-Fi, or Bluetooth tethering from the phone (turn on Bluetooth tethering on the phone and pair it; it is slow). 11.13 to 11.16: the phone can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth: the box downloads them from the internet.")
         addNote("A code (11.6 and 11.7) is the fastest way to link two phones: the master shows it, the other phone scans it, and they connect at once without Android pairing; the position lines are then encrypted and the phones remember each other, so the code is needed only the first time. Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
     }
@@ -1085,6 +1091,9 @@ open class SettingsActivity : NovaActivity() {
                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     },
                     Ui.switchRow(ctx, p, "🧭", "#26A69A", "10.3", "Use phone motion sensors when the position is lost", Prefs.motionAssist(ctx)) { Prefs.setMotionAssist(ctx, it) },
+                    Ui.switchRow(ctx, p, "🧭", "#26A69A", "10.5", "Compass heading when slow or stopped", Prefs.fuseHeading(ctx)) { Prefs.setFuseHeading(ctx, it) },
+                    Ui.switchRow(ctx, p, "🌡", "#26A69A", "10.6", "Barometer: flyovers, ramps and tunnels", Prefs.fuseBaro(ctx)) { Prefs.setFuseBaro(ctx, it) },
+                    Ui.switchRow(ctx, p, "🔄", "#26A69A", "10.7", "Gyroscope: steadier arrow in curves", Prefs.fuseGyro(ctx)) { Prefs.setFuseGyro(ctx, it) },
                     Ui.row(ctx, p, "⏳", "#26A69A", "10.4", "Keep GPS running after leaving Nova", graceLabel(Prefs.gpsGraceMin(ctx))) {
                         val opts = listOf(1, 5, 30, 0)
                         choose("Keep GPS running after leaving Nova", opts.map { graceLabel(it) }, opts.indexOf(Prefs.gpsGraceMin(ctx)).coerceAtLeast(0)) { i ->
@@ -1093,6 +1102,7 @@ open class SettingsActivity : NovaActivity() {
                     }
                 ))
                 addNote("10.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.")
+                addNote("10.5 to 10.7 (build 81, need 10.3 on): 10.5 uses the phone's compass, tied to the car's direction that Nova learns while driving, to keep the arrow pointing the right way when GPS gives no heading (slow, stopped, just after a tunnel); the other linked phone's compass is used only when both phones agree. 10.6 watches pressure changes to notice climbing or descending (flyover, ramp, tunnel); in this build it is written to the log and shown in the Sensors window, ready to be tuned after drives. 10.7 uses the gyroscope to turn the arrow smoothly between GPS fixes. Each one writes a log line (HEADING, BARO, GYRO).")
                 addNote("10.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
             }
             "connector" -> {

@@ -151,6 +151,19 @@ object Prefs {
     fun setPoiOn(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean("poi_$key", v).apply()
     fun myCams(c: Context): String = sp(c).getString("my_cams", "[]") ?: "[]"
     fun setMyCams(c: Context, v: String) = sp(c).edit().putString("my_cams", v).apply()
+    // build 81: Car link security, linked phones, sensor fusion
+    fun carSecureOnly(c: Context) = sp(c).getBoolean("car_secure_only", false)
+    fun setCarSecureOnly(c: Context, v: Boolean) = sp(c).edit().putBoolean("car_secure_only", v).apply()
+    fun carExpire(c: Context) = sp(c).getBoolean("car_expire", false)
+    fun setCarExpire(c: Context, v: Boolean) = sp(c).edit().putBoolean("car_expire", v).apply()
+    fun linkedPhonesJson(c: Context): String = sp(c).getString("linked_phones", "{}") ?: "{}"
+    fun setLinkedPhonesJson(c: Context, v: String) = sp(c).edit().putString("linked_phones", v).apply()
+    fun fuseHeading(c: Context) = sp(c).getBoolean("fuse_heading", true)
+    fun setFuseHeading(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_heading", v).apply()
+    fun fuseBaro(c: Context) = sp(c).getBoolean("fuse_baro", true)
+    fun setFuseBaro(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_baro", v).apply()
+    fun fuseGyro(c: Context) = sp(c).getBoolean("fuse_gyro", true)
+    fun setFuseGyro(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_gyro", v).apply()
     // build 79: Road events screen
     fun reMerge(c: Context) = sp(c).getBoolean("re_merge", true)
     fun setReMerge(c: Context, v: Boolean) = sp(c).edit().putBoolean("re_merge", v).apply()
@@ -362,7 +375,7 @@ object Prefs {
     fun setPhonePosFirst(c: Context, v: Boolean) = sp(c).edit().putBoolean("phone_pos_first", v).apply()
     fun dlNet(c: Context) = sp(c).getString("dl_net", "any") ?: "any"
     fun setDlNet(c: Context, v: String) = sp(c).edit().putString("dl_net", v).apply()
-    fun carCmdOn(c: Context) = sp(c).getBoolean("car_cmd_on", true)
+    fun carCmdOn(c: Context) = sp(c).getBoolean("car_cmd_on", false)
     fun setCarCmdOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("car_cmd_on", v).apply()
     fun ttsEngine(c: Context) = sp(c).getString("tts_engine", "") ?: ""
     fun setTtsEngine(c: Context, v: String) = sp(c).edit().putString("tts_engine", v).apply()

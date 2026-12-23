@@ -100,6 +100,9 @@ object CarLink {
         return remotes.values.sortedBy { it.seq }
     }
 
+    /** Car link health for the GPS page: name and whether Nova encrypts the link, for every phone linked now. */
+    fun linkInfos(): List<Pair<String, Boolean>> = peers.map { it.name to (it.key != null) }
+
     fun isLinked(r: Remote): Boolean = r.at != 0L && peers.any { (it.addr.ifEmpty { it.name }) == r.key } && SystemClock.elapsedRealtime() - r.at < 5000
 
     private val peers = CopyOnWriteArrayList<Peer>()
@@ -325,6 +328,25 @@ object CarLink {
     private fun adopt(s: BluetoothSocket, outbound: Boolean, g: Int, key: ByteArray? = null, reader: BufferedReader? = null) {
         val name = try { s.remoteDevice.name ?: s.remoteDevice.address } catch (_: Throwable) { "phone" }
         val addr = try { s.remoteDevice.address } catch (_: Throwable) { "" }
+        val cx = ctx
+        if (cx != null) {
+            if (key != null && addr == LinkedPhones.freshAddr) { LinkedPhones.freshAddr = ""; LinkedPhones.get(cx, addr)?.let { it.lastAt = System.currentTimeMillis(); LinkedPhones.save(cx, it) } }
+            if (LinkedPhones.expired(cx, addr)) {
+                NovaLog.warn("CARLINK", "$name refused: not used for 90 days. Link it again by code (Settings 11.6 and 11.7), or mark it Permanent in Linked phones.")
+                try { s.close() } catch (_: Throwable) {}
+                return
+            }
+            if (key == null && Prefs.carSecureOnly(cx) && !LinkedPhones.allowedPaired(cx, addr)) {
+                NovaLog.warn("CARLINK", "$name refused: Secure links only is on and this phone has no code link (allow it in Linked phones, or link it by code).")
+                try { s.close() } catch (_: Throwable) {}
+                return
+            }
+            val isNew = LinkedPhones.touch(cx, addr, name, if (key != null) "code" else "paired")
+            if (isNew) {
+                NovaLog.warn("CARLINK", "New phone linked: $name (${if (key != null) "by code, encrypted" else "paired, not encrypted by Nova"})")
+                handler.post { try { android.widget.Toast.makeText(cx, T.t("New phone linked") + ": " + name, android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
+            }
+        }
         val p = Peer(s, name, addr, outbound, key)
         peers.add(p)
         lastError = ""
@@ -390,6 +412,12 @@ object CarLink {
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
             if (j.has("cmd")) {
+                val cx = ctx
+                if (cx != null && !LinkedPhones.commandsOk(cx, p.addr)) {
+                    NovaLog.warn("CARLINK", "Command from ${p.name} refused (commands are off for this phone or on this device)")
+                    ack(j.optString("cid"), "no", 0, "Commands are switched off on ${myName()}.")
+                    return
+                }
                 val h = commandHandler
                 if (h != null) h(j, p.name) else ack(j.optString("cid"), "fail", 0, "Nova is not open on ${myName()}.")
                 return
@@ -408,6 +436,7 @@ object CarLink {
                 r.acc = j.optDouble("acc", -1.0).toFloat(); r.spd = j.optDouble("spd", -1.0).toFloat()
                 r.src = j.optString("rsrc", ""); r.age = j.optDouble("age", -1.0)
                 if (j.has("wsen")) r.wantAt = now
+                j.optJSONObject("sf")?.let { sf -> SensorFusion.setRemote(r.name, sf.optDouble("h", Double.NaN), sf.optBoolean("ok", false), sf.optDouble("p", Double.NaN), sf.optString("tr", ""), sf.optDouble("yr", Double.NaN)) }
                 j.optString("sen", "").let { sv -> if (sv.isNotEmpty()) { r.sen = PhoneSensors.fromCar(sv); r.senAt = now } }
                 val arr = j.optJSONArray("sys")
                 r.sys = if (arr == null) null else (0 until arr.length()).map {
@@ -429,6 +458,16 @@ object CarLink {
                 if (j.has("brg")) l.bearing = j.getDouble("brg").toFloat()
                 l.time = j.optLong("t", System.currentTimeMillis())
                 l.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+                // build 81: the line is a little old when it arrives (Bluetooth delay): move the fix forward along its own heading and speed
+                try {
+                    val dtS = ((if (r.delayMs >= 0) r.delayMs else 150) / 1000.0 + 0.05).coerceAtMost(1.5)
+                    if (l.hasSpeed() && l.speed > 1f && l.hasBearing()) {
+                        val dd = l.speed * dtS
+                        val br = Math.toRadians(l.bearing.toDouble())
+                        l.latitude += dd * Math.cos(br) / 110540.0
+                        l.longitude += dd * Math.sin(br) / (111320.0 * Math.cos(Math.toRadians(l.latitude)))
+                    }
+                } catch (_: Throwable) {}
                 lastFrom = p.name
                 lastAt = now
                 LocationHub.onRemote(l, p.name)
@@ -458,6 +497,7 @@ object CarLink {
         }
         if (ping || pingDue) { j.put("ping", SystemClock.elapsedRealtime()); pingDue = false }
         try {
+            SensorFusion.carJson()?.let { j.put("sf", it) }
             if (wantSensors) j.put("wsen", 1)
             val asked = remote.wantAt > 0 && SystemClock.elapsedRealtime() - remote.wantAt < 6000
             val cx = ctx
@@ -569,6 +609,15 @@ object CarLink {
 
     fun forgetKnown(c: Context) { Prefs.setCarLinkQr(c, "[]") }
 
+    /** Removes one phone's code secret (the phone must be linked by code again). */
+    fun forgetCodePhone(c: Context, addr: String) {
+        val list = known(c).filter { it.addr != addr }
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("a", it.addr).put("n", it.name).put("s", hex(it.secret))) }
+        Prefs.setCarLinkQr(c, a.toString())
+        peers.filter { it.addr == addr }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
+    }
+
     @Volatile private var pendingSecret: ByteArray? = null
     @Volatile private var pendingUntil = 0L
     private var advCb: AdvertiseCallback? = null
@@ -631,6 +680,7 @@ object CarLink {
                 val dev = r.device
                 NovaLog.info("CARLINK", "Code signal found, connecting")
                 thread {
+                    LinkedPhones.freshAddr = dev.address
                     val err = connectQr(ad, dev, secret, g)
                     handler.post {
                         if (err == null) { remember(cx, dev.address, dev.name ?: dev.address, secret); Prefs.setCarLinkLast(cx, dev.address); done(true, "Connected to ${dev.name ?: dev.address}") }
@@ -712,6 +762,7 @@ object CarLink {
             s.outputStream.write((JSONObject().put("ok", 1).toString() + "\n").toByteArray()); s.outputStream.flush()
             handler.removeCallbacks(killer)
             if (hit.second) {
+                LinkedPhones.freshAddr = addr
                 remember(c, addr, s.remoteDevice.name ?: addr, hit.first)
                 pendingSecret = null
                 handler.post { stopCode() }

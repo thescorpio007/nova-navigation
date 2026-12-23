@@ -87,6 +87,11 @@
             android:label="Sensors" />
 
         <activity
+            android:name=".LinkedPhonesActivity"
+            android:exported="false"
+            android:label="Linked phones" />
+
+        <activity
             android:name=".RoadEventsActivity"
             android:exported="false"
             android:label="Road events" />

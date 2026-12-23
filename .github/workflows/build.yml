@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (sensors window, Road events, thinner camera ring)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: thinner orange ring on camera icons; Phone sensors card and Sensors window on GPS status (gyroscope, accelerometer, compass, barometer and more, with the other phone over the Car link); new Road events screen (jams and slow traffic from TomTom, Mapbox and Google in one list, filters, merge or show separately, map icons). Earlier: all arrows redrawn as in the v10 sheet."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Car link security, linked phones, sensor fusion)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Car link: commands off by default and every command asks first, Linked phones list (Permanent, Allowed on the paired link, Accept commands, Forget), Secure links only switch, optional 90-day expiry, notice for a new phone, delay-corrected and sanity-checked fixes from the other phone, honest accuracy, Car link health on GPS status. Sensors: compass heading tied to the car (Settings 10.5), barometer trend log (10.6), gyroscope arrow between fixes (10.7), other phone's heading and barometer shared over the Car link. Earlier: Road events screen, Sensors window."

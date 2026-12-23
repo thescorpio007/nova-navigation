@@ -76,6 +76,27 @@ class SensorsActivity : NovaActivity() {
             text = "Live readings from this phone's own sensors. Nova only reads them here; what it uses is stated under each one."
             textSize = 13f; setTextColor(p.sub); setPadding(dp(4), dp(2), dp(4), dp(6))
         })
+        // Nova's own readings (build 81): compass heading tied to the car, barometer trend, turn rate
+        run {
+            val c = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
+            c.addView(NTextView(this).apply { text = "What Nova works out"; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+            fun ln(l: String, r: String) = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3))
+                addView(NTextView(context).apply { text = l; textSize = 13f; setTextColor(p.sub) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(NTextView(context).apply { text = r; textSize = 13f; setTextColor(p.text); gravity = Gravity.END }, LinearLayout.LayoutParams(0, -2, 1.3f))
+            }
+            if (!SensorFusion.running) {
+                c.addView(NTextView(this).apply { text = "These start when a trip runs with Settings 10.3 on."; textSize = 13f; setTextColor(p.sub) })
+            } else {
+                val h = SensorFusion.ownHeading
+                c.addView(ln("Compass heading (car)", if (h.isNaN()) "–" else String.format(Locale.US, "%.0f°", h) + " · " + T.t(if (SensorFusion.ownTrusted) "trusted" else "not trusted yet")))
+                c.addView(ln("Magnetic field", String.format(Locale.US, "%.0f µT", SensorFusion.fieldUt)))
+                c.addView(ln("Barometer trend", T.t(SensorFusion.baroState) + String.format(Locale.US, " (%+.1f m / 20 s)", SensorFusion.baroDeltaM)))
+                c.addView(ln("Turn rate", String.format(Locale.US, "%.1f °/s", SensorAssist.yawRate)))
+                SensorFusion.baroAgree()?.let { ag -> c.addView(ln(SensorFusion.remoteName, T.t(if (ag) "barometer agrees" else "barometer differs"))) }
+            }
+            content.addView(c)
+        }
         val list = PhoneSensors.all()
         if (list.isEmpty()) {
             content.addView(NTextView(this).apply { text = "No sensors found on this phone."; textSize = 16f; setTextColor(p.text); setPadding(dp(8), dp(8), dp(8), dp(8)) })

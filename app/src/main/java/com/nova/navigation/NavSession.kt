@@ -163,6 +163,7 @@ class NavSession(
     private var mapPicker: MapPicker? = null
     private var markerPoint: Point? = null
     private var markerBearing = 0.0
+    private var gyroLogged = false
 
     // simulation
     private var simMult = Prefs.simSpeed(act)
@@ -490,7 +491,21 @@ class NavSession(
         val now = SystemClock.elapsedRealtime()
         val dt = if (dispAt == 0L) 0.033 else ((now - dispAt) / 1000.0).coerceIn(0.0, 0.2)
         dispAt = now
-        if (!smoothActive()) { dispAlong = Double.NaN; return }
+        if (!smoothActive()) {
+            dispAlong = Double.NaN
+            // build 81: off the route the arrow turns with the gyroscope between GPS fixes (the next fix puts it right again)
+            try {
+                val rb = rawBearing
+                val y = SensorAssist.yawRate
+                if (smoothOn && offM > offLimit && rb != null && SensorAssist.running && Prefs.fuseGyro(act) && abs(y) > 0.5) {
+                    rawBearing = (rb + y * dt + 360.0) % 360.0
+                    markerBearing = rawBearing!!
+                    if (!gyroLogged) { gyroLogged = true; NovaLog.info("GYRO", "Arrow follows the gyroscope between fixes (off the route)") }
+                    updateMarker()
+                }
+            } catch (_: Throwable) {}
+            return
+        }
         val a = engine.along
         val v = speed * gapFactor()
         val old = dispAlong
@@ -594,7 +609,7 @@ class NavSession(
             try {
                 LocationHub.addListener(hubL)
                 LocationHub.tracking = true
-                if (Prefs.motionAssist(act)) SensorAssist.start(act)
+                if (Prefs.motionAssist(act)) { SensorAssist.start(act); SensorFusion.start(act) }
             } catch (e: Throwable) {
                 NovaLog.error("NAV", "Could not start GPS updates", e)
             }
@@ -612,7 +627,7 @@ class NavSession(
         RoadEvents.engine = null
         NavService.stop(act)
         handler.removeCallbacksAndMessages(null)
-        try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop() } catch (_: Throwable) {}
+        try { satBadge?.detach(); LocationHub.removeListener(hubL); LocationHub.tracking = false; if (sim) LocationHub.simEnd(); LocationHub.stop(); SensorAssist.stop(); SensorFusion.stop() } catch (_: Throwable) {}
         try {
             mv.gestures.removeOnMoveListener(moveListener)
             mapTapL?.let { mv.mapboxMap.removeOnMapClickListener(it) }; mapTapL = null
@@ -653,7 +668,7 @@ class NavSession(
         SensorAssist.reset()
         if (l.hasSpeed() && (!l.hasAccuracy() || l.accuracy < 25f)) SensorAssist.onGpsSpeed(l.speed.toDouble(), SystemClock.elapsedRealtimeNanos())
         rawPos = Point.fromLngLat(l.longitude, l.latitude)
-        rawBearing = if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) l.bearing.toDouble() else null
+        rawBearing = if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) l.bearing.toDouble() else try { SensorFusion.heading(act) } catch (_: Throwable) { null }
         if (LocationHub.speedAgeS() < 3.0) speed = speed * 0.5 + LocationHub.speedMs * 0.5     // smoothed, from the best source (GPS, movement, other phone)
         else if (l.hasSpeed()) speed = speed * 0.5 + l.speed.toDouble() * 0.5
         val tunnelBefore = engine.along

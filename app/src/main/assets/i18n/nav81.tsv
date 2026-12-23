@@ -1,0 +1,44 @@
+Linked phones	الهواتف المرتبطة	Téléphones liés
+Permanent	دائم	Permanent
+Never expires, even when the 90-day expiry is on	لا تنتهي صلاحيته أبدًا حتى عند تشغيل انتهاء 90 يومًا	N'expire jamais, même avec l'expiration à 90 jours
+Allowed on the paired link	مسموح على الرابط المقترن	Autorisé sur la liaison appairée
+Exception to Secure links only (for a car box that cannot use the code)	استثناء من الروابط الآمنة فقط (لصندوق السيارة الذي لا يستطيع استخدام الرمز)	Exception à Liaisons sécurisées uniquement (pour un boîtier voiture qui ne peut pas utiliser le code)
+Accept commands from this phone	قبول الأوامر من هذا الهاتف	Accepter les commandes de ce téléphone
+Map download, trip, stop, shut off (each asks first)	تنزيل خريطة، رحلة، إيقاف، إغلاق (كل أمر يسأل أولًا)	Téléchargement de carte, trajet, arrêt, extinction (chacun demande d'abord)
+Needs Settings 11.13 switched on	يتطلب تشغيل الإعدادات 11.13	Nécessite Réglages 11.13 activé
+Forget this phone	نسيان هذا الهاتف	Oublier ce téléphone
+Forget this phone?	نسيان هذا الهاتف؟	Oublier ce téléphone ?
+Forget	نسيان	Oublier
+No phone has linked yet.	لم يرتبط أي هاتف بعد.	Aucun téléphone n'est encore lié.
+Phones that linked with this one over the Car link. A code link is encrypted by Nova; a paired link is not. Switches apply to each phone.	الهواتف التي ارتبطت بهذا الهاتف عبر رابط السيارة. رابط الرمز مشفّر من نوفا، والرابط المقترن ليس كذلك. المفاتيح تخص كل هاتف.	Téléphones liés à celui-ci par la liaison voiture. Une liaison par code est chiffrée par Nova, pas une liaison appairée. Les interrupteurs s'appliquent à chaque téléphone.
+Linked by code (encrypted)	مرتبط بالرمز (مشفّر)	Lié par code (chiffré)
+Paired link (not encrypted by Nova)	رابط مقترن (غير مشفّر من نوفا)	Liaison appairée (non chiffrée par Nova)
+last used	آخر استخدام	dernière utilisation
+linked now	مرتبط الآن	lié maintenant
+expired	منتهي	expiré
+Stop this trip?	إيقاف هذه الرحلة؟	Arrêter ce trajet ?
+Stop	إيقاف	Arrêter
+New phone linked	تم ربط هاتف جديد	Nouveau téléphone lié
+Secure links only	الروابط الآمنة فقط	Liaisons sécurisées uniquement
+Phones expire after 90 days	تنتهي صلاحية الهواتف بعد 90 يومًا	Les téléphones expirent après 90 jours
+Compass heading when slow or stopped	اتجاه البوصلة عند البطء أو التوقف	Cap de la boussole à faible vitesse ou à l'arrêt
+Barometer: flyovers, ramps and tunnels	البارومتر: الجسور والمنحدرات والأنفاق	Baromètre : viaducs, bretelles et tunnels
+Gyroscope: steadier arrow in curves	الجيروسكوب: سهم أثبت في المنحنيات	Gyroscope : flèche plus stable dans les virages
+Car link health	حالة رابط السيارة	État de la liaison voiture
+Encrypted code link	رابط رمز مشفّر	Liaison par code chiffrée
+Paired link, not encrypted by Nova	رابط مقترن، غير مشفّر من نوفا	Liaison appairée, non chiffrée par Nova
+Delay	التأخير	Délai
+Fixes refused as implausible	مواقع مرفوضة لعدم معقوليتها	Positions refusées car invraisemblables
+What Nova works out	ما يستنتجه نوفا	Ce que Nova calcule
+These start when a trip runs with Settings 10.3 on.	تبدأ هذه عند تشغيل رحلة مع تفعيل الإعدادات 10.3.	Ils démarrent quand un trajet est en cours avec Réglages 10.3 activé.
+Compass heading (car)	اتجاه البوصلة (السيارة)	Cap de la boussole (voiture)
+Magnetic field	المجال المغناطيسي	Champ magnétique
+Barometer trend	اتجاه البارومتر	Tendance du baromètre
+Turn rate	معدل الدوران	Vitesse de rotation
+trusted	موثوق	fiable
+not trusted yet	غير موثوق بعد	pas encore fiable
+climbing	صعود	montée
+descending	هبوط	descente
+level	مستوٍ	plat
+barometer agrees	البارومتر متفق	le baromètre est d'accord
+barometer differs	البارومتر مختلف	le baromètre diffère

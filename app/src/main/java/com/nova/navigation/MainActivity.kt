@@ -1175,8 +1175,13 @@ class MainActivity : NovaActivity() {
         when (j.optString("cmd")) {
             "stop" -> {
                 if (nav == null) { CarLink.ack(cid, "done", 100, "No trip was running."); return }
-                nav?.end(false)
-                CarLink.ack(cid, "done", 100, "Trip stopped.")
+                CarLink.ack(cid, "asked", 0, "Waiting for approval on ${CarLink.myDeviceName()}")
+                TBuilder(this).setTitle("Stop this trip?")
+                    .setMessage("$from asks to stop the trip running on this device.")
+                    .setCancelable(false)
+                    .setNegativeButton("Cancel") { _, _ -> CarLink.ack(cid, "no", 0, "Declined on the device.") }
+                    .setPositiveButton("Stop") { _, _ -> nav?.end(false); CarLink.ack(cid, "done", 100, "Trip stopped.") }
+                    .show()
             }
             "off" -> {
                 CarLink.ack(cid, "asked", 0, "Waiting for approval on ${CarLink.myDeviceName()}")

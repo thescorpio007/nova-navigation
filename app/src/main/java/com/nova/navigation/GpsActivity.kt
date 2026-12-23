@@ -286,6 +286,17 @@ class GpsActivity : NovaActivity() {
             else -> "✓ Good signal." to 0xFF2E9E4F.toInt()
         }
         content.addView(NTextView(this).apply { text = msg; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(col); setPadding(dp(4), dp(6), dp(4), dp(6)) })
+        if (Prefs.carLinkOn(this)) {
+            val hc = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
+            hc.addView(NTextView(this).apply { text = "Car link health"; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD); setPadding(0, 0, 0, dp(4)) })
+            val infos = CarLink.linkInfos()
+            if (infos.isEmpty()) hc.addView(line("Link", T.t("Not connected")))
+            for ((nm, enc) in infos) hc.addView(line(nm, T.t(if (enc) "Encrypted code link" else "Paired link, not encrypted by Nova"), false, if (enc) 0xFF2E9E4F.toInt() else 0xFFFFA000.toInt()))
+            val dl = CarLink.remote.delayMs
+            hc.addView(line("Delay", if (infos.isNotEmpty() && dl >= 0) "$dl ms" else "–"))
+            hc.addView(line("Fixes refused as implausible", LocationHub.remoteRejected.toString()))
+            content.addView(hc)
+        }
         val sb = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
         senBox = sb
         content.addView(sb)
