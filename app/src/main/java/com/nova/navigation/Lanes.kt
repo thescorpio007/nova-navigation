@@ -153,16 +153,16 @@ object Lanes {
         return Math.sqrt(cx * cx + cy * cy)
     }
 
-    /** Number of lanes guessed from the road class, else from the speed limit (km/h, 0 when unknown). */
-    fun estimateCount(hw: String?, limitKmh: Double): Int = when (hw) {
-        "motorway", "trunk" -> 3
-        "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" -> 1
-        "primary", "secondary" -> 2
-        "tertiary", "unclassified", "residential", "living_street", "service" -> 1
+    /** Guess for roads without lane data (build 75): always 2 to 4 lanes, never a single arrow on a big road. */
+    fun estimateCount(hw: String?, limitKmh: Double, speedKmh: Double = 0.0): Int = when (hw) {
+        "motorway", "trunk" -> 4
+        "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link" -> 2
+        "primary", "secondary" -> 3
+        "tertiary", "unclassified", "residential", "living_street", "service" -> 2
         else -> when {
-            limitKmh >= 100 -> 3
-            limitKmh >= 60 -> 2
-            else -> 1
+            limitKmh >= 100 || speedKmh >= 85 -> 4
+            limitKmh >= 60 || speedKmh >= 50 -> 3
+            else -> 2
         }
     }
 

@@ -1218,7 +1218,7 @@ class NavSession(
         topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
             if (bt > 0) {
                 val jl = laneWrap.layoutParams as FrameLayout.LayoutParams
-                val want = bt + dp(6)
+                val want = bt   // build 75: the lane strip touches the banner, no gap
                 if (jl.topMargin != want) { jl.topMargin = want; laneWrap.layoutParams = jl }
                 placeBadge()
             }
@@ -2596,7 +2596,7 @@ class NavSession(
             } ?: List(osm.count) { Routing.Lane(listOf("straight"), false) }
             return Lanes.Info(lanes, "OpenStreetMap", false)
         }
-        val n = Lanes.estimateCount(osm?.highway, engine.speedLimitKmh())
+        val n = Lanes.estimateCount(osm?.highway, engine.speedLimitKmh(), speed * 3.6)
         return Lanes.Info(List(n) { Routing.Lane(listOf("straight"), false) }, "Estimate", true)
     }
 
@@ -2617,6 +2617,8 @@ class NavSession(
     /** The lane row under the banner: always shown, full width, with the advice pill. */
     private fun renderLanes(steps: List<Routing.Step>, idx: Int, remain: Double, banner: Routing.Banner?, ov: String?) {
         lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
+        // build 75: no lane strip while the banner shows a roundabout (the numbered diagram is there instead)
+        if (steps.getOrNull(idx + 1)?.isRoundabout == true || steps.getOrNull(idx)?.isRoundabout == true) return
         val info = laneInfo(steps, idx, remain, banner, ov)
         val all = info.lanes
         if (all.isEmpty()) return
@@ -2813,24 +2815,25 @@ class NavSession(
             lanesRow.removeAllViews(); lanesRow.visibility = View.GONE; lanePill.visibility = View.GONE; laneChip.visibility = View.GONE
             thenRow.visibility = View.GONE
         } else {
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 16, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             arrowView.visibility = View.VISIBLE
             bannerDist.visibility = View.VISIBLE
-            bannerText.maxLines = 1
+            bannerText.maxLines = if (pipMode) 1 else 2
             val here = cur?.name.orEmpty()
             nowOn.text = if (here.isNotEmpty()) T.t("Now on") + " " + here else ""
             nowOn.visibility = View.GONE   // the compact banner has no room for a third line
             arrowView.exitAngle = if (steps.getOrNull(idx + 1)?.isRoundabout == true) roundExitAngle(idx) else null
             if (ov != null) arrowView.set("turn", "straight") else arrowView.set(banner?.type ?: "", banner?.modifier ?: "")
             bannerDist.text = Units.distanceShort(remain)
-            val ref = (steps.getOrNull(idx + 1)?.ref ?: cur?.ref).orEmpty()
-            var nameText = banner?.text ?: cur?.name.orEmpty()
+            // build 75: road number and full road name only (no instruction sentence); when the next road has none, the road after it, then the road we are on
+            val s1 = steps.getOrNull(idx + 1); val s2 = steps.getOrNull(idx + 2)
+            val ref = listOf(s1?.ref, if (s1?.name.isNullOrBlank()) s2?.ref else null, cur?.ref).firstOrNull { !it.isNullOrBlank() }.orEmpty()
+            var nameText = listOf(banner?.text, s1?.name, if (s1?.name.isNullOrBlank()) s2?.name else null, cur?.name).firstOrNull { !it.isNullOrBlank() }.orEmpty()
             if (ref.isNotEmpty()) {
                 // the number is in the shield already: take it off the front of the name
                 val stripped = nameText.replace(Regex("^\\s*" + Regex.escape(ref) + "\\s*[/\\-–|·:]?\\s*", RegexOption.IGNORE_CASE), "").trim()
                 if (stripped.isNotEmpty()) nameText = stripped
             }
-            if (ov == "wrong") nameText = VoiceGuide.continueStraight(lang)
             bannerText.text = nameText
             bannerRef.text = ref
             bannerRef.background = Ui.round(refColor(ref), dp(6).toFloat())

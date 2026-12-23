@@ -61,7 +61,7 @@ object Instr {
             if (s.distance > 1300) v.add(Routing.Voice(1000.0, "${inPhrase(lang, 1000)} $txt"))
             if (s.distance > 400) v.add(Routing.Voice(300.0, "${inPhrase(lang, 300)} $txt"))
             if (s.distance > 100) v.add(Routing.Voice(60.0, txt)) else v.add(Routing.Voice(s.distance, txt))
-            val banner = Routing.Banner(s.distance, nx.name.takeIf { it.isNotBlank() } ?: txt, nx.type, nx.modifier, emptyList())
+            val banner = Routing.Banner(s.distance, nx.name.takeIf { it.isNotBlank() } ?: "", nx.type, nx.modifier, emptyList())
             Routing.Step(
                 s.distance, s.name, s.type, s.modifier, s.exit, s.bearingBefore, s.bearingAfter,
                 s.drivingSide, v, listOf(banner), s.intersections, s.ref, s.toll, s.duration, s.tunnel
