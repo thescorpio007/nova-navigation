@@ -398,6 +398,7 @@ class NavSession(
     private var tunnelCap: Double? = null
     private var tunnelEndedAt = 0L
     private var tunnelDark = false
+    private var tunnelMotion = false
     private var scrim: View? = null
     private var zoomHold = false
     private var liftPx = 0
@@ -640,6 +641,7 @@ class NavSession(
         lostLogged = false
         holdSpeed = 0.0
         SensorAssist.reset()
+        if (l.hasSpeed() && (!l.hasAccuracy() || l.accuracy < 25f)) SensorAssist.onGpsSpeed(l.speed.toDouble(), SystemClock.elapsedRealtimeNanos())
         rawPos = Point.fromLngLat(l.longitude, l.latitude)
         rawBearing = if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) l.bearing.toDouble() else null
         if (LocationHub.speedAgeS() < 3.0) speed = speed * 0.5 + LocationHub.speedMs * 0.5     // smoothed, from the best source (GPS, movement, other phone)
@@ -652,6 +654,8 @@ class NavSession(
             tunnel = false
             tunnelCap = null
             tunnelEndedAt = now0
+            NovaLog.info("TUNNEL", if (tunnelMotion) "Motion speed was used in the tunnel (ended at ${"%.0f".format(Locale.US, SensorAssist.estSpeed * 3.6)} km/h; real GPS speed ${if (l.hasSpeed()) "%.0f".format(Locale.US, l.speed * 3.6) else "unknown"} km/h; ${SensorAssist.fitInfo()})" else "Last speed was kept in the tunnel (motion speed not trusted: ${SensorAssist.fitInfo()})")
+            SensorAssist.endDeadReckon()
             gapDeviated = false
         }
         offM = fix.offRouteM
@@ -753,7 +757,7 @@ class NavSession(
         if (lastFixAt != 0L && age in 1500..(if (tunnel) tunnelMaxMs() else 60_000L) && speed > 1.5) {
             // keep going along the route; after 15 s the speed fades so a long gap does not run far ahead (not in a tunnel: up to 10 minutes at the last speed)
             val f = if (tunnel) 1.0 else if (age <= 15000) 1.0 else max(0.0, 1.0 - (age - 15000) / 45000.0)
-            var sp = speed * f
+            var sp = if (tunnel && tunnelMotion) SensorAssist.estSpeed else speed * f
             val capNow = tunnelCap
             if (tunnel && capNow != null && engine.along >= capNow) sp = 0.0
             if (!tunnel && age > 4000 && SensorAssist.running) {
@@ -1717,6 +1721,8 @@ class NavSession(
                 if (silent && moving) {
                     tunnel = true
                     tunnelStart = now
+                    SensorAssist.beginDeadReckon(speed)
+                    tunnelMotion = SensorAssist.drOk
                     tunnelFrom = engine.along
                     tunnelCap = if (known) engine.stepEndAlong(idx) + 120.0 else null
                     gapDeviated = false
@@ -1727,6 +1733,7 @@ class NavSession(
             }
         } else if (age > tunnelMaxMs()) {
             NovaLog.warn("TUNNEL", "No GPS for ${tunnelMaxMs() / 60_000L} minutes: tunnel mode off")
+            SensorAssist.endDeadReckon()
             tunnel = false
             tunnelCap = null
             tunnelEndedAt = now

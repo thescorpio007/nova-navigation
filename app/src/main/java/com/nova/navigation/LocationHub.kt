@@ -366,6 +366,7 @@ object SensorAssist : SensorEventListener {
             sm = m
             m.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)
             m.registerListener(this, grav, SensorManager.SENSOR_DELAY_GAME)
+            m.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
             running = true
             lastNs = 0L
             haveG = false
@@ -385,7 +386,78 @@ object SensorAssist : SensorEventListener {
 
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
 
+    // ---- build 74: speed from the phone's own motion while GPS is silent (tunnel)
+    private val fwd = DoubleArray(3)          // forward axis in the phone's frame (horizontal), learned while GPS is good
+    private var fitN = 0
+    private var fitErr = 1.0
+    private val accSum = DoubleArray(3)
+    private var accCnt = 0
+    private var prevSp = -1.0
+    private var prevSpNs = 0L
+    private var lastLinNs = 0L
+    @Volatile var estSpeed = 0.0
+        private set
+    @Volatile private var drOn = false
+    private var drTopSpeed = 0.0
+
+    /** True when the forward axis has been learned well enough to trust the motion speed. */
+    val drOk: Boolean get() = running && fitN >= 8 && fitErr < 0.6
+
+    fun fitInfo(): String = "forward axis fits: $fitN updates, error ${"%.2f".format(java.util.Locale.US, fitErr)}"
+
+    /** Called with every good GPS fix (speed in m/s): the forward axis is learned from how GPS speed changes against the felt acceleration. */
+    fun onGpsSpeed(v: Double, ns: Long) {
+        if (drOn || !running) return
+        if (prevSp >= 0 && accCnt > 0 && ns > prevSpNs) {
+            val dt = (ns - prevSpNs) / 1e9
+            if (dt in 0.4..2.5) {
+                val aG = (v - prevSp) / dt
+                val ax = accSum[0] / accCnt; val ay = accSum[1] / accCnt; val az = accSum[2] / accCnt
+                val n2 = ax * ax + ay * ay + az * az
+                if (kotlin.math.abs(aG) > 0.35 && n2 > 0.01) {
+                    val pred = fwd[0] * ax + fwd[1] * ay + fwd[2] * az
+                    val err = aG - pred
+                    val mu = 0.5 / (n2 + 0.05)
+                    fwd[0] += mu * err * ax; fwd[1] += mu * err * ay; fwd[2] += mu * err * az
+                    fitErr = if (fitN == 0) 1.0 else fitErr * 0.8 + 0.2 * kotlin.math.min(1.0, kotlin.math.abs(err) / kotlin.math.abs(aG))
+                    fitN++
+                }
+            }
+        }
+        prevSp = v; prevSpNs = ns
+        accSum[0] = 0.0; accSum[1] = 0.0; accSum[2] = 0.0; accCnt = 0
+    }
+
+    /** GPS went quiet in a tunnel: from now on the speed comes from the phone's motion. */
+    fun beginDeadReckon(v: Double) { estSpeed = v; drTopSpeed = max(v * 1.3, 8.0); lastLinNs = 0L; drOn = true }
+    fun endDeadReckon() { drOn = false }
+
+    private fun horizontal(e: SensorEvent, out: DoubleArray): Boolean {
+        val n = sqrt((g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).toDouble())
+        if (!haveG || n < 1.0) return false
+        val ux = g[0] / n; val uy = g[1] / n; val uz = g[2] / n
+        val dot = e.values[0] * ux + e.values[1] * uy + e.values[2] * uz
+        out[0] = e.values[0] - dot * ux; out[1] = e.values[1] - dot * uy; out[2] = e.values[2] - dot * uz
+        return true
+    }
+    private val tmp = DoubleArray(3)
+
     override fun onSensorChanged(e: SensorEvent) {
+        when (e.sensor.type) {
+            Sensor.TYPE_LINEAR_ACCELERATION -> {
+                if (!horizontal(e, tmp)) return
+                if (!drOn) { accSum[0] += tmp[0]; accSum[1] += tmp[1]; accSum[2] += tmp[2]; accCnt++ }
+                else if (drOk) {
+                    val dt = if (lastLinNs == 0L) 0.0 else (e.timestamp - lastLinNs) / 1e9
+                    lastLinNs = e.timestamp
+                    if (dt in 0.0..0.5) {
+                        var a = fwd[0] * tmp[0] + fwd[1] * tmp[1] + fwd[2] * tmp[2]
+                        if (kotlin.math.abs(a) < 0.15) a = 0.0           // dead band: sensor noise and road vibration
+                        estSpeed = (estSpeed + a * dt).coerceIn(0.0, drTopSpeed)
+                    }
+                }
+            }
+        }
         when (e.sensor.type) {
             Sensor.TYPE_GRAVITY -> { g[0] = e.values[0]; g[1] = e.values[1]; g[2] = e.values[2]; haveG = true }
             Sensor.TYPE_ACCELEROMETER -> {
