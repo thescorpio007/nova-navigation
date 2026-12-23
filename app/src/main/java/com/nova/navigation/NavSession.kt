@@ -1118,7 +1118,7 @@ class NavSession(
         }
         val arrowSlot = FrameLayout(act)
         arrowSlotV = arrowSlot
-        arrowView = ArrowView(act).apply { color = Color.WHITE; weight = 1.8f }
+        arrowView = ArrowView(act).apply { color = Color.WHITE; weight = 1.4f; outline = true }
         signalSign = SignalSignView(act).apply { visibility = View.GONE }
         arrowSlot.addView(signalSign, FrameLayout.LayoutParams(dp(34), dp(74), Gravity.START or Gravity.CENTER_VERTICAL))
         arrowSlot.addView(arrowView, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.END or Gravity.CENTER_VERTICAL))
@@ -1181,7 +1181,7 @@ class NavSession(
         }
         thenRow.addView(NTextView(act).apply { text = "Then"; textSize = 12f; setTextColor(0xCCFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD) },
             LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(5) })
-        thenArrow = ArrowView(act).apply { color = Color.WHITE }
+        thenArrow = ArrowView(act).apply { color = Color.WHITE; weight = 1.4f; outline = true }
         thenRow.addView(thenArrow, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(5) })
         thenText = NTextView(act).apply { textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD) }
         thenRow.addView(thenText)
@@ -1932,7 +1932,7 @@ class NavSession(
             setPadding(dp(20), dp(14), dp(20), dp(14))
             setBackgroundColor(if (alt) pal.bg else pal.card)
         }
-        r.addView(ArrowView(act).apply { color = pal.text; set(type, mod) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(18) })
+        r.addView(ArrowView(act).apply { color = pal.text; weight = 1.4f; outline = true; set(type, mod) }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(18) })
         val c = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         c.addView(NTextView(act).apply { text = Units.distanceShort(dist); textSize = 28f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD) })
         val nr = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

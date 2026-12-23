@@ -64,6 +64,11 @@ object VehicleIcon {
                 }
                 val sh = Path(path).apply { offset(0f, s * 0.03f) }
                 c.drawPath(sh, shadow)
+                // build 78: thin red outline around the arrow and its white edge
+                c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE; color = 0xFFFF1A1A.toInt(); strokeJoin = Paint.Join.ROUND
+                    strokeWidth = edge.strokeWidth + s * 0.036f
+                })
                 c.drawPath(path, p(Paint.Style.FILL, accent))
                 c.drawPath(path, edge)
             }

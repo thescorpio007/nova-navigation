@@ -82,7 +82,7 @@ class EditLayoutActivity : NovaActivity() {
         holder.addView(View(this).apply { background = Ui.topRound(pal.card, dp(24).toFloat()) }, FrameLayout.LayoutParams(-1, dp(96), Gravity.BOTTOM))
         // top bar elements
         place("signal", SignalSignView(this).apply { setDistance("150 m") }, dp(34), dp(74), dp(10), dp(28))
-        place("arrow", ArrowView(this).apply { color = Color.WHITE; weight = 1.8f; set("turn", "right") }, dp(72), dp(72), dp(46), dp(28))
+        place("arrow", ArrowView(this).apply { color = Color.WHITE; weight = 1.4f; outline = true; set("turn", "right") }, dp(72), dp(72), dp(46), dp(28))
         place("dist", NTextView(this).apply { text = "500 m"; textSize = 28f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD) }, -2, -2, dp(126), dp(26))
         place("chips", NTextView(this).apply {
             text = "E35"; textSize = 15f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD)

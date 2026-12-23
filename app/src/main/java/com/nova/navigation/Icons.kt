@@ -1,31 +1,65 @@
 package com.nova.navigation
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.view.View
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /** Own drawn icons (no images): manoeuvre arrow, re-centre target, compass. */
 
+/** Build 78: thin red outline helper. Red band of radius d around everything that [draw] paints (interior cleared). */
+object Outline {
+    const val RED = 0xFFFF1A1A.toInt()
+
+    fun ring(w: Int, h: Int, d: Float, draw: (Canvas) -> Unit): Bitmap {
+        val m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        draw(Canvas(m))
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val oc = Canvas(out)
+        val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = PorterDuffColorFilter(RED, PorterDuff.Mode.SRC_IN) }
+        val n = 24
+        for (i in 0 until n) {
+            val a = 2.0 * Math.PI * i / n
+            oc.drawBitmap(m, (d * cos(a)).toFloat(), (d * sin(a)).toFloat(), tint)
+        }
+        val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+        oc.drawBitmap(m, 0f, 0f, clear)
+        m.recycle()
+        return out
+    }
+}
+
 /**
- * Manoeuvre arrow, one grid for the banner and the lane icons: a stem from the bottom, a rounded bend,
- * a straight run at the exact angle and a triangle head. Same stroke and head size for every type.
+ * Manoeuvre arrow, one grid for the banner and the lane icons: a stem from the bottom, a bend,
+ * a straight run at the exact angle and a triangle head. Build 78: stretched turn arrows, curved fork / slight /
+ * off-ramp arrows, roundabout icon with the exit arrow growing out of the ring, chequered race flag for arrival,
+ * and an optional thin red outline.
  */
 class ArrowView(c: Context) : View(c) {
     var type = ""
     var modifier = ""
     /** Roundabout icon: the exact exit angle in degrees from straight ahead (+ right); null = from the modifier. */
     var exitAngle: Float? = null
-    /** build 66: 1 = normal; the banner arrow uses 1.8 (about twice as thick, bigger head). */
+    /** build 66: 1 = normal; the banner arrow uses 1.4 (build 78). */
     var weight = 1f
         set(v) { field = v; invalidate() }
     var color = 0xFFFFFFFF.toInt()
         set(v) { field = v; invalidate() }
+    /** Build 78: thin red outline around the whole arrow (banner, Then pill, Next turns list). */
+    var outline = false
+        set(v) { field = v; ring = null; invalidate() }
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -34,6 +68,9 @@ class ArrowView(c: Context) : View(c) {
         strokeMiter = 6f
     }
     private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private var ring: Bitmap? = null
+    private var ringKey = ""
+    private var mask = false
 
     fun set(t: String, m: String) { type = t; modifier = m; invalidate() }
 
@@ -49,17 +86,37 @@ class ArrowView(c: Context) : View(c) {
 
     private fun isLeft(m: String) = m.contains("left")
 
+    /** Slight / fork / off-ramp arrows get a thinner outline. */
+    private val thin: Boolean get() = type == "fork" || type == "off ramp" || modifier == "slight left" || modifier == "slight right"
+
     override fun onDraw(cv: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val s = min(w, h)
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        if (outline) {
+            val key = "$w,$h,$type,$modifier,$exitAngle,$weight"
+            if (ring == null || key != ringKey) {
+                val s = min(w, h) * 0.94f
+                val d = max(1f, s * (if (thin) 0.009f else 0.017f))
+                ring = Outline.ring(w, h, d) { c2 -> mask = true; try { drawShape(c2, w.toFloat(), h.toFloat()) } finally { mask = false } }
+                ringKey = key
+            }
+            ring?.let { cv.drawBitmap(it, 0f, 0f, null) }
+        }
+        mask = false
+        drawShape(cv, w.toFloat(), h.toFloat())
+    }
+
+    private fun drawShape(cv: Canvas, w: Float, h: Float) {
+        val s = min(w, h) * (if (outline) 0.94f else 1f)
         val ox = (w - s) / 2
         val oy = (h - s) / 2
         cv.save()
         cv.translate(ox, oy)
+        val ink = if (mask) Color.BLACK else color
         line.strokeWidth = s * 0.115f * weight
-        line.color = color
-        fillP.color = color
+        line.color = ink
+        fillP.color = ink
         when {
             type == "arrive" -> arrive(cv, s)
             type == "roundabout" || type == "rotary" || type == "roundabout turn" -> roundabout(cv, s)
@@ -71,16 +128,37 @@ class ArrowView(c: Context) : View(c) {
         cv.restore()
     }
 
+    /** Build 78: chequered race flag on a pole, slightly waving. */
     private fun arrive(cv: Canvas, s: Float) {
-        val x = s * 0.34f
-        cv.drawLine(x, s * 0.12f, x, s * 0.9f, line)
-        val p = Path().apply { moveTo(x, s * 0.14f); lineTo(s * 0.8f, s * 0.3f); lineTo(x, s * 0.5f); close() }
-        cv.drawPath(p, fillP)
+        val px = s * 0.20f
+        val pw = s * 0.07f
+        val pole = Paint(line).apply { strokeWidth = pw }
+        cv.drawLine(px, s * 0.06f, px, s * 0.95f, pole)
+        val fx0 = px + pw / 2
+        val fx1 = s * 0.90f
+        val fy0 = s * 0.08f
+        val fh = s * 0.50f
+        val nc = 4
+        val nr = 4
+        val amp = s * 0.035f
+        fun wy(x: Float) = amp * sin((x - fx0) / (fx1 - fx0) * 2f * Math.PI.toFloat())
+        val lum = (Color.red(color) * 0.299f + Color.green(color) * 0.587f + Color.blue(color) * 0.114f) / 255f
+        val alt = (if (lum > 0.5f) 0x0F0F0F else 0xF2F2F2) or (color.toLong() and 0xFF000000L).toInt()
+        val p = Path()
+        for (i in 0 until nc) for (j in 0 until nr) {
+            val x0 = fx0 + (fx1 - fx0) * i / nc
+            val x1 = fx0 + (fx1 - fx0) * (i + 1) / nc
+            val y0 = fy0 + fh * j / nr
+            val y1 = fy0 + fh * (j + 1) / nr
+            fillP.color = if (mask) Color.BLACK else if ((i + j) % 2 == 0) color else alt
+            p.reset()
+            p.moveTo(x0, y0 + wy(x0)); p.lineTo(x1, y0 + wy(x1)); p.lineTo(x1, y1 + wy(x1)); p.lineTo(x0, y1 + wy(x0)); p.close()
+            cv.drawPath(p, fillP)
+        }
     }
 
-    /** Build 71: one solid shape, thick stem, sharp corner, big flat-based head (like a road sign). */
+    /** Straight (0) and merge / on-ramp (+-28) keep the solid shape of build 71; turns of 80 degrees or more are stretched (build 78). */
     private fun bend(cv: Canvas, s: Float, ang: Float) {
-        val cx = s / 2
         val w = line.strokeWidth
         val hl = w * 1.6f           // head length
         val hh = w * 1.35f          // head half width
@@ -90,17 +168,26 @@ class ArrowView(c: Context) : View(c) {
         val bottom = s * 0.96f
         val p = Path()
         if (ang == 0f) {
+            val cx = s / 2
             val tipY = s * 0.03f
             p.moveTo(cx - w / 2, bottom); p.lineTo(cx - w / 2, tipY + hl); p.lineTo(cx - hh, tipY + hl)
             p.lineTo(cx, tipY); p.lineTo(cx + hh, tipY + hl); p.lineTo(cx + w / 2, tipY + hl); p.lineTo(cx + w / 2, bottom); p.close()
             cv.drawPath(p, fillP)
             return
         }
-        val corner = s * 0.56f
-        val tipLen = s * 0.42f
-        val tx = cx + dx * tipLen
-        val ty = corner + dy * tipLen
-        // centre line: (cx,bottom) -> (cx,corner) -> tip; stroke it with a sharp miter, then add the head
+        val cx: Float
+        val corner: Float
+        val run: Float
+        if (abs(ang) < 80f) {
+            cx = s / 2; corner = s * 0.56f; run = s * 0.42f
+        } else {
+            val sharp = abs(ang) > 100f
+            cx = s * (if (ang > 0f) 0.30f else 0.70f)
+            corner = s * (if (sharp) 0.26f else 0.58f)
+            run = s * (if (sharp) 0.66f else 0.62f)
+        }
+        val tx = cx + dx * run
+        val ty = corner + dy * run
         val body = Path().apply {
             moveTo(cx, bottom); lineTo(cx, corner)
             lineTo(tx - dx * (hl - 1f), ty - dy * (hl - 1f))
@@ -114,32 +201,42 @@ class ArrowView(c: Context) : View(c) {
         cv.restore()
     }
 
+    /** Build 78: the change of direction is a smooth curve; the other road is a faint curve (or straight for an off-ramp). */
     private fun fork(cv: Canvas, s: Float) {
         val cx = s / 2
-        val k = s * 0.17f
-        val left = isLeft(modifier)
-        val sign = if (left) -1f else 1f
-        val fx = cx
-        val fy = s * 0.6f
-        val a = 28f
-        val rad = Math.toRadians(a.toDouble())
-        val len = s * 0.46f
-        val ex = fx + sign * sin(rad).toFloat() * len
-        val ey = fy - cos(rad).toFloat() * len
-        val dim = color and 0x00FFFFFF or 0x38000000
-        line.color = dim; fillP.color = dim
-        val fullW = line.strokeWidth
-        line.strokeWidth = fullW * 0.38f
-        val ox = if (type == "off ramp") fx else fx - sign * sin(rad).toFloat() * len
-        val oy = if (type == "off ramp") s * 0.1f else ey
-        val lx = if (type == "off ramp") ox else ox + sign * sin(rad).toFloat() * k * 1.1f
-        cv.drawLine(fx, fy, lx, oy + (if (type == "off ramp") 1f else cos(rad).toFloat()) * k * 1.1f, line)
-        head(cv, ox, oy, if (type == "off ramp") 0f else -sign * a, k * 0.5f)
-        line.strokeWidth = fullW
-        line.color = color; fillP.color = color
-        cv.drawLine(cx, s * 0.94f, fx, fy, line)
-        cv.drawLine(fx, fy, ex - sign * sin(rad).toFloat() * k * 1.1f, ey + cos(rad).toFloat() * k * 1.1f, line)
-        head(cv, ex, ey, sign * a, k)
+        val sign = if (isLeft(modifier)) -1f else 1f
+        val off = type == "off ramp"
+        val a = Math.toRadians(28.0).toFloat()
+        val full = line.strokeWidth
+        val ink = if (mask) Color.BLACK else color
+        val dim = if (mask) Color.BLACK else (color and 0x00FFFFFF) or 0x38000000
+        val sy = s * 0.80f
+        fun curve(side: Float, tipx: Float, tipy: Float, width: Float, col: Int, stem: Boolean) {
+            val ux = side * sin(a)
+            val uy = -cos(a)
+            val hl = width * 1.6f
+            val hh = width * 1.35f
+            val hx = tipx - ux * hl
+            val hy = tipy - uy * hl
+            line.color = col; fillP.color = col; line.strokeWidth = width
+            val p = Path()
+            if (stem) { p.moveTo(cx, s * 0.94f); p.lineTo(cx, sy) } else p.moveTo(cx, sy)
+            p.cubicTo(cx, s * 0.52f, hx - ux * s * 0.20f, hy - uy * s * 0.20f, hx + ux, hy + uy)
+            cv.drawPath(p, line)
+            cv.save(); cv.translate(tipx, tipy); cv.rotate(side * 28f)
+            val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
+            cv.drawPath(hp, fillP)
+            cv.restore()
+        }
+        if (off) {
+            line.color = dim; fillP.color = dim; line.strokeWidth = full * 0.38f
+            cv.drawLine(cx, s * 0.62f, cx, s * 0.20f, line)
+            head(cv, cx, s * 0.06f, 0f, s * 0.085f)
+        } else {
+            curve(-sign, cx - sign * s * 0.25f, s * 0.16f, full * 0.38f, dim, false)
+        }
+        curve(sign, cx + sign * (if (off) s * 0.30f else s * 0.27f), s * (if (off) 0.24f else 0.09f), full, ink, true)
+        line.strokeWidth = full
     }
 
     private fun uturn(cv: Canvas, s: Float) {
@@ -155,23 +252,33 @@ class ArrowView(c: Context) : View(c) {
         head(cv, cx - r, s * 0.6f + k * 1.4f, 180f, k)
     }
 
-    /** Build 72: ring, stem from the bottom and one bold exit arrow at the real angle (solid, sharp). */
+    /** Build 78: ring, stem from the bottom and one bold exit arrow growing straight out of the ring edge. */
     private fun roundabout(cv: Canvas, s: Float) {
         val cx = s / 2
-        val oy = s * 0.5f
-        val r = s * 0.16f
-        val sw = line.strokeWidth * 0.8f
-        val hl = sw * 1.7f
-        val hh = sw * 1.45f
+        val oy = s * 0.60f
+        val r = s * 0.15f
+        val sw = line.strokeWidth * 0.7f
+        val hl = sw * 1.9f
+        val hh = sw * 1.6f
         val saved = line.strokeWidth
         line.strokeWidth = sw
         cv.drawCircle(cx, oy, r, line)
         cv.drawLine(cx, s * 0.97f, cx, oy + r, line)
         val ang = exitAngle ?: (angle(modifier) * 0.6f)
+        val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
+        if (abs(ang) >= 170f) {
+            val ax = cx - r
+            val ty = s * 0.95f
+            cv.drawLine(ax, oy, ax, ty - (hl - 1f), line)
+            cv.save(); cv.translate(ax, ty); cv.rotate(180f); cv.drawPath(hp, fillP); cv.restore()
+            line.strokeWidth = saved
+            return
+        }
         val rad = Math.toRadians(ang.toDouble())
         val dx = sin(rad).toFloat()
         val dy = -cos(rad).toFloat()
-        val reach = r + s * 0.28f
+        var reach = r + s * 0.40f
+        if (dy > 0.01f) reach = min(reach, (s * 0.95f - oy) / dy)
         val tx = cx + dx * reach
         val ty = oy + dy * reach
         cv.drawLine(cx + dx * r, oy + dy * r, tx - dx * (hl - 1f), ty - dy * (hl - 1f), line)
@@ -179,7 +286,6 @@ class ArrowView(c: Context) : View(c) {
         cv.save()
         cv.translate(tx, ty)
         cv.rotate(ang)
-        val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
         cv.drawPath(hp, fillP)
         cv.restore()
     }
@@ -252,6 +358,11 @@ class CompassView(c: Context) : View(c) {
         val k = s * 0.26f
         val north = Path().apply { moveTo(w / 2, h / 2 - k * 1.5f); lineTo(w / 2 - k * 0.6f, h / 2); lineTo(w / 2 + k * 0.6f, h / 2); close() }
         val south = Path().apply { moveTo(w / 2, h / 2 + k * 1.5f); lineTo(w / 2 - k * 0.6f, h / 2); lineTo(w / 2 + k * 0.6f, h / 2); close() }
+        // build 78: thin red outline around both needles
+        val rs = p.strokeWidth; val rj = p.strokeJoin
+        p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.04f; p.strokeJoin = Paint.Join.ROUND; p.color = Outline.RED
+        cv.drawPath(north, p); cv.drawPath(south, p)
+        p.style = Paint.Style.FILL; p.strokeWidth = rs; p.strokeJoin = rj
         p.color = 0xFFE5484D.toInt()
         cv.drawPath(north, p)
         p.color = ink
@@ -290,6 +401,10 @@ class ReturnArrowView(c: Context) : View(c) {
             lineTo(X(0.36f), Y(0.70f)); lineTo(X(0.36f), Y(0.92f)); lineTo(X(0.0f), Y(0.60f))
             lineTo(X(0.36f), Y(0.28f)); lineTo(X(0.36f), Y(0.48f)); lineTo(X(0.78f), Y(0.48f)); close()
         }
+        // build 78: thin red outline around the arrow
+        p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.036f; p.strokeJoin = Paint.Join.ROUND; p.color = Outline.RED
+        cv.drawPath(path, p)
+        p.style = Paint.Style.FILL; p.color = ink
         cv.drawPath(path, p)
     }
 }

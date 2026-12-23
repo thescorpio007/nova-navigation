@@ -205,22 +205,24 @@ class RoundaboutView(ctx: Context) : View(ctx) {
         armSource = if (approx) "own exit only" else "provider"
     }
 
+    /** Build 78: smaller ring, long arms, your exit's blue head set well away from the ring, black entry head touching the ring. */
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
         val w = width.toFloat()
         val h = height.toFloat()
         val s = min(w, h)
         val cx = w / 2
-        val cy = if (compact) h * 0.5f else h * 0.56f
+        val cy = if (compact) h * 0.52f else h * 0.56f
         val frac = ((ringM.coerceIn(8.0, 60.0) - 8.0) / 52.0).toFloat()
-        val r = s * (0.12f + 0.09f * frac)
-        val labelR = s * (if (compact) 0.075f else 0.065f)
-        val extent = if (compact) 0.49f else 0.44f
-        val len = s * extent - r - labelR * 1.6f
+        val r = s * (0.095f + 0.06f * frac)
+        val labelR = s * (if (compact) 0.07f else 0.062f)
+        val extent = if (compact) 0.48f else 0.46f
+        val len = s * extent - r - labelR * 1.5f
         ring.strokeWidth = s * 0.04f
-        grey.strokeWidth = s * 0.05f
-        blue.strokeWidth = s * 0.07f
-        dark.strokeWidth = s * 0.07f
+        ring.strokeCap = Paint.Cap.ROUND
+        grey.strokeWidth = s * 0.045f
+        blue.strokeWidth = s * 0.06f
+        dark.strokeWidth = s * 0.06f
         txt.textSize = labelR * 1.15f
 
         if (!compact) {
@@ -229,44 +231,36 @@ class RoundaboutView(ctx: Context) : View(ctx) {
             else if (numApprox) c.drawText("exit numbers approximate", 16f, 80f, small)
         }
 
-        // entry road from the bottom
-        c.drawLine(cx, h - 4f, cx, cy + r, dark)
-        // build 66: big entry arrow (black) on the road you come in on, pointing up into the ring
-        val ap = Path().apply {
-            moveTo(cx, cy + r + s * 0.02f)
-            lineTo(cx - s * 0.12f, cy + r + s * 0.22f)
-            lineTo(cx + s * 0.12f, cy + r + s * 0.22f)
-            close()
-        }
+        // entry road from the bottom, with its own arrow: shaft visible, the head touches the ring
+        val hb = cy + r + s * 0.15f
+        c.drawLine(cx, h - 3f, cx, hb, dark)
+        val ap = Path().apply { moveTo(cx, hb - s * 0.15f); lineTo(cx - s * 0.085f, hb); lineTo(cx + s * 0.085f, hb); close() }
         c.drawPath(ap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark.color })
 
         c.drawCircle(cx, cy, r, ring)
 
         for (a in arms.sortedBy { if (it.chosen) 1 else 0 }) {
             val rad = Math.toRadians(a.angle)
-            val sx = cx + (r * sin(rad)).toFloat()
-            val sy = cy - (r * cos(rad)).toFloat()
-            val ex = cx + ((r + len) * sin(rad)).toFloat()
-            val ey = cy - ((r + len) * cos(rad)).toFloat()
+            val ux = sin(rad).toFloat(); val uy = -cos(rad).toFloat()
+            val sx = cx + r * ux; val sy = cy + r * uy
+            val ex = cx + (r + len) * ux; val ey = cy + (r + len) * uy
             c.drawLine(sx, sy, ex, ey, if (a.chosen) blue else grey)
             if (a.chosen) {
-                // build 66: big blue exit arrow on your exit
-                val tipD = r + len * 0.5f
-                val tx = cx + (tipD * sin(rad)).toFloat(); val ty = cy - (tipD * cos(rad)).toFloat()
-                val hw = s * 0.12f; val hl = s * 0.2f
-                val ux = sin(rad).toFloat(); val uy = -cos(rad).toFloat()
+                val hl = s * 0.15f; val hw = s * 0.085f
+                val tip = r + len * 0.88f
+                val bx = cx + (tip - hl) * ux; val by = cy + (tip - hl) * uy
                 val px = -uy; val py = ux
                 val ar = Path().apply {
-                    moveTo(tx + ux * hl * 0.5f, ty + uy * hl * 0.5f)
-                    lineTo(tx - ux * hl * 0.5f + px * hw, ty - uy * hl * 0.5f + py * hw)
-                    lineTo(tx - ux * hl * 0.5f - px * hw, ty - uy * hl * 0.5f - py * hw)
+                    moveTo(bx + ux * hl, by + uy * hl)
+                    lineTo(bx + px * hw, by + py * hw)
+                    lineTo(bx - px * hw, by - py * hw)
                     close()
                 }
                 c.drawPath(ar, fillBlue)
             }
-            val lr = r + len + labelR * 0.6f
-            val lx = cx + (lr * sin(rad)).toFloat()
-            val ly = cy - (lr * cos(rad)).toFloat()
+            val lr = r + len + labelR * 0.7f
+            val lx = cx + lr * ux
+            val ly = cy + lr * uy
             c.drawCircle(lx, ly, labelR, if (a.chosen) fillBlue else fillGrey)
             c.drawText(a.number.toString(), lx, ly + txt.textSize * 0.35f, txt)
         }
