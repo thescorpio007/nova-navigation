@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (TomTom traffic back as in build 99)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: TomTom traffic flow on all roads (thick, opacity 70, any zoom) and incidents are back on as in build 99; key rotation kept"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (resume crash fixed, crash note sent through the connector)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: fixes the crash of the Resume navigation window; after a crash the crash note and full log go to the relay the next time the connector (Settings 9.0) is on"

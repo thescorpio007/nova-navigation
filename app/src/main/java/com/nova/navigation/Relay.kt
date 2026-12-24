@@ -96,6 +96,13 @@ object Relay {
         val d = device()
         put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
         put(c, "navigation/$d/record.log", Report.errors(300), "Log $d")
+        // Build 106: after a crash, the crash note and the whole log go up once while the connector is on
+        val crash = NovaLog.pendingCrash()
+        if (crash != null) {
+            val ok1 = put(c, "navigation/$d/last-crash.txt", crash, "Crash $d")
+            val ok2 = put(c, "navigation/$d/full.log", NovaLog.read().takeLast(600_000), "Full log $d")
+            if (ok1 && ok2) { NovaLog.clearPendingCrash(); NovaLog.info("RELAY", "Crash note and full log sent") }
+        }
     }
 
     private fun put(c: Context, path: String, text: String, msg: String): Boolean = try {

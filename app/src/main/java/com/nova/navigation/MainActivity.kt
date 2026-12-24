@@ -1736,7 +1736,7 @@ class MainActivity : NovaActivity() {
             .show()
         // a trip interrupted a few minutes ago carries on by itself
         if (System.currentTimeMillis() - t.savedAt < TripResume.AUTO_MS) handler.postDelayed({
-            if (!done && !isFinishing && d.isShowing) { done = true; d.dismiss(); resumeTrip(t) }
+            if (!done && !isFinishing && !isDestroyed && d.isShowing) { done = true; try { d.dismiss() } catch (_: Throwable) {}; resumeTrip(t) }
         }, 5_000)
     }
 
@@ -2015,6 +2015,6 @@ class MainActivity : NovaActivity() {
             .setNegativeButton("No") { _, _ -> finish(false) }
             .create()
         dlg.show()
-        handler.postDelayed({ if (!decided) { dlg.dismiss(); finish(false) } }, 120_000)
+        handler.postDelayed({ if (!decided) { try { dlg.dismiss() } catch (_: Throwable) {}; finish(false) } }, 120_000)
     }
 }

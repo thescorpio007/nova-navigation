@@ -32,6 +32,8 @@ object NovaLog {
                         " · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL + "\nthread " + t.name + "\n\n" + e.stackTraceToString() +
                         "\n\n--- last log lines ---\n" + read().lines().takeLast(80).joinToString("\n")
                     DownloadStore.write(app, "Logs", "NovaNavigation-last-crash.txt", head.toByteArray())
+                    // Build 106: kept for the connector; uploaded the next time Settings 9.0 is on
+                    try { File(app.filesDir, "crash-pending.txt").writeText(head) } catch (_: Throwable) {}
                 } catch (_: Throwable) {}
                 app.getSharedPreferences("nova_nav", Context.MODE_PRIVATE)
                     .edit().putString(CRASH_FLAG, e.javaClass.simpleName + ": " + (e.message ?: "")).commit()
@@ -53,6 +55,10 @@ object NovaLog {
         if (v != null) sp.edit().remove(CRASH_FLAG).apply()
         return v
     }
+
+    /** Build 106: a crash note waiting for the connector (null when none). */
+    fun pendingCrash(): String? = try { File(app.filesDir, "crash-pending.txt").takeIf { it.exists() }?.readText() } catch (_: Throwable) { null }
+    fun clearPendingCrash() { try { File(app.filesDir, "crash-pending.txt").delete() } catch (_: Throwable) {} }
 
     fun read(): String = try { file().readText() } catch (_: Exception) { "" }
 
