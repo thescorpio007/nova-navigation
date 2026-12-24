@@ -1306,6 +1306,7 @@ open class SettingsActivity : NovaActivity() {
 
     /** Settings 23 (build 111): files and internet between trusted linked phones, shown below Car link. */
     private fun buildSharing() {
+        val ctx = this
         addCard(listOf(
             Ui.switchRow(ctx, p, "📂", "#FF6F00", "23.1", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
                 if (v) {
@@ -1320,7 +1321,7 @@ open class SettingsActivity : NovaActivity() {
             Ui.row(ctx, p, "🗂️", "#FF6F00", "23.2", "Transfer folder", "Status, Send files, what moved") {
                 startActivity(Intent(ctx, TransferActivity::class.java))
             },
-            Ui.switchRow(ctx, p, "📶", "#FF6F00", "23.3", "Use Wi-Fi for files when both phones share a network", Prefs.ftWifi(ctx)) { Prefs.setFtWifi(ctx, it) },,
+            Ui.switchRow(ctx, p, "📶", "#FF6F00", "23.3", "Use Wi-Fi for files when both phones share a network", Prefs.ftWifi(ctx)) { Prefs.setFtWifi(ctx, it) },
             Ui.switchRow(ctx, p, "🌐", "#FF6F00", "23.4", "Internet sharing through Nova", Prefs.netShareOn(ctx)) { on ->
                 if (on) {
                     TBuilder(ctx).setTitle("Turn on internet sharing?")
