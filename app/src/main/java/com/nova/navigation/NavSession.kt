@@ -106,7 +106,7 @@ class NavSession(
     private val spoken = HashSet<String>()
     private var speed = 0.0
     private var lastFixAt = 0L
-    private val startedAt = SystemClock.elapsedRealtime()
+    private val resumeStartedAt = SystemClock.elapsedRealtime()
     private var offCount = 0
     private var offSince = 0L
     private var offHeld = false
@@ -645,13 +645,13 @@ class NavSession(
         if (smoothOn) handler.postDelayed(smoothTicker, 33)
     }
 
-    private val startedAt = SystemClock.elapsedRealtime()
+    private val resumeStartedAt = SystemClock.elapsedRealtime()
     private var resumeSavedAt = 0L
 
     private fun saveResume() {
         resumeSavedAt = SystemClock.elapsedRealtime()
         if (arrivedAt != 0L) TripResume.clear(act)
-        else TripResume.save(act, destName, dest, Providers.activeVia, resumeSavedAt - startedAt > 30_000)
+        else TripResume.save(act, destName, dest, Providers.activeVia, resumeSavedAt - resumeStartedAt > 30_000)
     }
 
     fun end(arrived: Boolean, keepTrip: Boolean = false) {
