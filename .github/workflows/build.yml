@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Android 9 crash fix)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: fixes the crash on Android 9 and older when the position provider reports a change (the location listener was missing three methods those versions need). Includes the tick-box restore and Android 9 file saving of build 96."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (shorter Where to? panel)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: the Where to? panel is much shorter: one row with icon buttons on a phone held upright, a side panel in landscape windows (Nox, car box) so the map keeps the full height. The locate button and the scale bar move with it."

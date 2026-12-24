@@ -556,8 +556,8 @@ class MainActivity : NovaActivity() {
                     enabled = true
                     isMetricUnits = true
                     position = Gravity.BOTTOM or Gravity.START
-                    marginBottom = dp(206).toFloat()
-                    marginLeft = dp(84).toFloat()
+                    marginBottom = (if (sideMode) dp(16) else dp(108)).toFloat()
+                    marginLeft = (if (sideMode) panelW() + dp(80) else dp(84)).toFloat()
                     isMetricUnits = true
                     ratio = 0.5f
                 }
@@ -720,6 +720,10 @@ class MainActivity : NovaActivity() {
             .show()
     }
 
+    /** Build 98: wide (landscape) windows put the Where to? panel at the left instead of the bottom. */
+    private val sideMode: Boolean get() = resources.displayMetrics.let { it.widthPixels > it.heightPixels * 1.15 }
+    private fun panelW(): Int = (resources.displayMetrics.widthPixels * 0.35).toInt().coerceIn(dp(260), dp(380))
+
     /** Recentre button, just above the bottom sheet. */
     private fun addFloating() {
         val rc = squareButton("◎") {
@@ -728,7 +732,9 @@ class MainActivity : NovaActivity() {
                 lastPoint?.let { mapView?.mapboxMap?.setCamera(CameraOptions.Builder().center(it).zoom(16.0).build()) }
             } else explainNoLocation()
         }
-        root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, 0, dp(190)) })
+        val locL = if (sideMode) panelW() + dp(20) else dp(16)
+        val locB = if (sideMode) dp(30) else dp(122)
+        root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB) })
         recenterBtn = rc
         chrome.add(rc)
         val gl = NTextView(this).apply {
@@ -738,7 +744,7 @@ class MainActivity : NovaActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(1), dp(8), dp(1))
         }
-        root.addView(gl, FrameLayout.LayoutParams(dp(52), dp(16), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, 0, dp(171)) })
+        root.addView(gl, FrameLayout.LayoutParams(dp(52), dp(16), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB - dp(19)) })
         gpsLabel = gl
         chrome.add(gl)
         updateLocateButton()
@@ -827,16 +833,16 @@ class MainActivity : NovaActivity() {
     private fun addSheet() {
         sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Ui.topRound(pal.card, dp(24).toFloat())
-            setPadding(dp(16), dp(8), dp(16), dp(12))
+            background = if (sideMode) Ui.round(pal.card, dp(20).toFloat()) else Ui.topRound(pal.card, dp(24).toFloat())
+            if (sideMode) setPadding(dp(10), dp(8), dp(10), dp(10)) else setPadding(dp(12), dp(2), dp(12), dp(8))
             elevation = dp(8).toFloat()
         }
         // handle in the middle; while the panel is open, Back on the left and X on the right
         val head = FrameLayout(this)
-        head.minimumHeight = dp(44)
+        head.minimumHeight = dp(28)
         head.addView(View(this).apply {
             background = Ui.round(pal.line, dp(3).toFloat())
-        }, FrameLayout.LayoutParams(dp(56), dp(6), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(8), 0, dp(14)) })
+        }, FrameLayout.LayoutParams(dp(56), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(6), 0, dp(10)) })
         attachSheetDrag(head)
         fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
             text = label
@@ -857,20 +863,20 @@ class MainActivity : NovaActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.round(pal.chip, dp(28).toFloat())
-            setPadding(dp(16), 0, dp(8), 0)
+            setPadding(dp(12), 0, dp(6), 0)
         }
-        bar.addView(NTextView(this).apply { text = "🔍"; textSize = 20f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        if (sideMode) bar.addView(NTextView(this).apply { text = "🔍"; textSize = 18f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         searchBox = NEditText(this).apply {
             hint = "Where to?"
             isSingleLine = true
-            textSize = 18f
+            textSize = 16f
             setTextColor(pal.text)
             setHintTextColor(pal.sub)
             background = null
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setOnFocusChangeListener { _, f -> if (f) expand() }
         }
-        bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(56), 1f))
+        bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(44), 1f))
         bar.addView(NTextView(this).apply {
             text = "AI"
             textSize = 15f
@@ -879,33 +885,43 @@ class MainActivity : NovaActivity() {
             setTypeface(typeface, Typeface.BOLD)
             background = Ui.round(pal.accent, dp(18).toFloat())
             setOnClickListener { openAi() }
-        }, LinearLayout.LayoutParams(dp(40), dp(36)).apply { marginEnd = dp(4) })
+        }, LinearLayout.LayoutParams(dp(36), dp(32)).apply { marginEnd = dp(2) })
         bar.addView(NTextView(this).apply {
             text = "🎤"
-            textSize = 24f
+            textSize = 20f
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             setOnClickListener { startVoiceSearch() }
         })
-        sheet.addView(bar)
-
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(2)) }
         fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
-            text = "$icon $label"
-            textSize = 15f
+            text = icon
+            contentDescription = T.t(label)
+            textSize = 18f
             maxLines = 1
             setTextColor(pal.text)
             gravity = Gravity.CENTER
             background = Ui.round(Color.TRANSPARENT, dp(20).toFloat(), pal.line, dp(2))
-            setPadding(dp(4), dp(14), dp(4), dp(14))
+            setPadding(dp(2), dp(8), dp(2), dp(8))
             setOnClickListener { tap() }
             if (hold != null) setOnLongClickListener { hold(); true }
         }
-        chips.addView(chip("🕘", "History", { expand(); showHistory() }), LinearLayout.LayoutParams(0, -2, 1.25f).apply { marginEnd = dp(6) })
-        chips.addView(chip("🏠", "Home", { goSaved("home") }, { editSaved("home") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        chips.addView(chip("💼", "Work", { goSaved("work") }, { editSaved("work") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        chips.addView(chip("＋", "New", { addFavourite() }), LinearLayout.LayoutParams(0, -2, 1f))
-        sheet.addView(chips)
+        val chipViews = listOf(
+            chip("🕘", "History", { expand(); showHistory() }),
+            chip("🏠", "Home", { goSaved("home") }, { editSaved("home") }),
+            chip("💼", "Work", { goSaved("work") }, { editSaved("work") }),
+            chip("＋", "New", { addFavourite() })
+        )
+        if (sideMode) {
+            sheet.addView(bar, LinearLayout.LayoutParams(-1, -2))
+            chipViews.forEachIndexed { i, v -> chips.addView(v, LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (i < 3) marginEnd = dp(6) }) }
+            sheet.addView(chips)
+        } else {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
+            chipViews.forEach { v -> row.addView(v, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(5) }) }
+            sheet.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
 
         foldBar = NTextView(this).apply {
             textSize = 16f
@@ -921,9 +937,11 @@ class MainActivity : NovaActivity() {
         resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         listScroll = ScrollView(this).apply { visibility = View.GONE }
         listScroll.addView(resultsBox)
-        sheet.addView(listScroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.42).toInt()))
+        if (sideMode) sheet.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        else sheet.addView(listScroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.42).toInt()))
 
-        root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        if (sideMode) root.addView(sheet, FrameLayout.LayoutParams(panelW(), -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), dp(8), 0, dp(8)) })
+        else root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.add(sheet)
 
         searchBox.addTextChangedListener(object : TextWatcher {
@@ -949,6 +967,7 @@ class MainActivity : NovaActivity() {
     private fun maxListH(): Int = (resources.displayMetrics.heightPixels * 0.78).toInt()
 
     private fun setListH(h: Int) {
+        if (sideMode) return
         val lp = listScroll.layoutParams
         if (lp.height != h) { lp.height = h; listScroll.layoutParams = lp }
     }
@@ -982,7 +1001,7 @@ class MainActivity : NovaActivity() {
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     if (!moved && ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
                         if (expanded) collapse() else expand()
-                    } else if (expanded) {
+                    } else if (expanded && !sideMode) {
                         val h = listScroll.layoutParams.height
                         if (h < dp(60)) { listH = (resources.displayMetrics.heightPixels * 0.42).toInt(); collapse() }
                         else listH = h
@@ -1002,6 +1021,11 @@ class MainActivity : NovaActivity() {
         listScroll.visibility = View.VISIBLE
         if (listH <= 0) listH = (resources.displayMetrics.heightPixels * 0.42).toInt()
         setListH(listH)
+        if (sideMode) {
+            (sheet.layoutParams as FrameLayout.LayoutParams).height = -1
+            sheet.setPadding(dp(10), dp(30), dp(10), dp(10))
+            sheet.requestLayout()
+        }
         recenterBtn?.visibility = View.GONE
         mapCol?.visibility = View.GONE
         if (searchBox.text.toString().trim().length < 3) showRecents()
@@ -1013,6 +1037,11 @@ class MainActivity : NovaActivity() {
         sheetBack?.visibility = View.GONE
         sheetClose?.visibility = View.GONE
         listScroll.visibility = View.GONE
+        if (sideMode) {
+            (sheet.layoutParams as FrameLayout.LayoutParams).height = -2
+            sheet.setPadding(dp(10), dp(8), dp(10), dp(10))
+            sheet.requestLayout()
+        }
         clearSearchPins()
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
@@ -1376,7 +1405,7 @@ class MainActivity : NovaActivity() {
             foldBar?.visibility = View.VISIBLE
             root.postDelayed({
                 try {
-                    if (SearchMap.active) MapFit.fit(mv, SearchMap.points() + listOfNotNull(lastPoint), dp(130), sheet.height + dp(20), 70, 16.0)
+                    if (SearchMap.active) MapFit.fit(mv, SearchMap.points() + listOfNotNull(lastPoint), dp(130), (if (sideMode) dp(20) else sheet.height + dp(20)), 70, 16.0)
                 } catch (_: Throwable) {}
             }, 250)
         } catch (e: Throwable) {
