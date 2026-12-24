@@ -22,13 +22,14 @@ import kotlin.math.sin
 /** Build 78: thin red outline helper. Red band of radius d around everything that [draw] paints (interior cleared). */
 object Outline {
     const val RED = 0xFFFF1A1A.toInt()
+    const val BLACK = 0xFF000000.toInt()
 
     fun ring(w: Int, h: Int, d: Float, draw: (Canvas) -> Unit): Bitmap {
         val m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         draw(Canvas(m))
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val oc = Canvas(out)
-        val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = PorterDuffColorFilter(RED, PorterDuff.Mode.SRC_IN) }
+        val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = PorterDuffColorFilter(BLACK, PorterDuff.Mode.SRC_IN) }
         val n = 24
         for (i in 0 until n) {
             val a = 2.0 * Math.PI * i / n
@@ -130,6 +131,11 @@ class ArrowView(c: Context) : View(c) {
 
     /** Build 78: chequered race flag on a pole, slightly waving. */
     private fun arrive(cv: Canvas, s: Float) {
+        // build 101: destination on the left = the flag mirrored
+        if (modifier.contains("left")) { cv.save(); cv.scale(-1f, 1f, s / 2f, 0f); arrive0(cv, s); cv.restore() } else arrive0(cv, s)
+    }
+
+    private fun arrive0(cv: Canvas, s: Float) {
         val px = s * 0.20f
         val pw = s * 0.07f
         val pole = Paint(line).apply { strokeWidth = pw }
@@ -228,7 +234,9 @@ class ArrowView(c: Context) : View(c) {
             cv.drawPath(hp, fillP)
             cv.restore()
         }
-        if (off) {
+        if (mask) {
+            // build 101: the outline goes round the main arrow only, not round the small grey one
+        } else if (off) {
             line.color = dim; fillP.color = dim; line.strokeWidth = full * 0.38f
             cv.drawLine(cx, s * 0.62f, cx, s * 0.20f, line)
             head(cv, cx, s * 0.06f, 0f, s * 0.085f)
@@ -294,7 +302,9 @@ class ArrowView(c: Context) : View(c) {
         line.strokeWidth = sw
         cv.drawCircle(cx, oy, r, line)
         cv.drawLine(cx, s * 0.97f, cx, oy + r, line)
-        val ang = exitAngle ?: (angle(modifier) * 0.6f)
+        val raw = exitAngle ?: (angle(modifier) * 0.6f)
+        // build 101: four exits only (left, straight, right, U-turn)
+        val ang = if (abs(raw) >= 170f) 180f else if (raw <= -68f) -90f else if (raw >= 68f) 90f else 0f
         val hp = Path().apply { moveTo(0f, 0f); lineTo(-hh, hl); lineTo(hh, hl); close() }
         if (abs(ang) >= 170f) {
             val ax = cx - r
@@ -390,7 +400,7 @@ class CompassView(c: Context) : View(c) {
         val south = Path().apply { moveTo(w / 2, h / 2 + k * 1.5f); lineTo(w / 2 - k * 0.6f, h / 2); lineTo(w / 2 + k * 0.6f, h / 2); close() }
         // build 78: thin red outline around both needles
         val rs = p.strokeWidth; val rj = p.strokeJoin
-        p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.04f; p.strokeJoin = Paint.Join.ROUND; p.color = Outline.RED
+        p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.04f; p.strokeJoin = Paint.Join.ROUND; p.color = Outline.BLACK
         cv.drawPath(north, p); cv.drawPath(south, p)
         p.style = Paint.Style.FILL; p.strokeWidth = rs; p.strokeJoin = rj
         p.color = 0xFFE5484D.toInt()

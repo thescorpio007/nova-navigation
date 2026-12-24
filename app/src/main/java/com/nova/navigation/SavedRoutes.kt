@@ -31,6 +31,9 @@ object SavedRoutes {
         val fromName: String, val fromLon: Double, val fromLat: Double,
         var created: Long, var kind: String, var mapId: String, var distM: Double, var durS: Double, var provider: String
     ) {
+        /** Build 101: the name you gave a route you saved by hand (kind "mine"); empty for the automatic ones. */
+        var label: String = ""
+        fun title() = label.ifEmpty { destName }
         fun dest() = Point.fromLngLat(destLon, destLat)
         fun from() = Point.fromLngLat(fromLon, fromLat)
     }
@@ -64,7 +67,7 @@ object SavedRoutes {
             (0 until a.length()).map {
                 val o = a.getJSONObject(it)
                 Item(o.getString("id"), o.getString("dn"), o.getDouble("dx"), o.getDouble("dy"), o.optString("fn", ""), o.getDouble("fx"), o.getDouble("fy"),
-                    o.optLong("t", 0L), o.optString("k", "trip"), o.optString("m", ""), o.optDouble("d", 0.0), o.optDouble("s", 0.0), o.optString("p", ""))
+                    o.optLong("t", 0L), o.optString("k", "trip"), o.optString("m", ""), o.optDouble("d", 0.0), o.optDouble("s", 0.0), o.optString("p", "")).also { x -> x.label = o.optString("lb", "") }
             }.sortedByDescending { it.created }
         }
     } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Could not read the list: ${e.message}"); emptyList() }
@@ -75,7 +78,7 @@ object SavedRoutes {
             l.forEach {
                 a.put(JSONObject().put("id", it.id).put("dn", it.destName).put("dx", it.destLon).put("dy", it.destLat).put("fn", it.fromName)
                     .put("fx", it.fromLon).put("fy", it.fromLat).put("t", it.created).put("k", it.kind).put("m", it.mapId)
-                    .put("d", it.distM).put("s", it.durS).put("p", it.provider))
+                    .put("d", it.distM).put("s", it.durS).put("p", it.provider).put("lb", it.label))
             }
             idxFile(c).writeText(a.toString())
         } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Could not write the list: ${e.message}") }
@@ -97,7 +100,7 @@ object SavedRoutes {
         NovaLog.info("SAVEDROUTE", "Deleted saved route to ${it.destName}")
     }
 
-    fun oldest(c: Context): Item? = list(c).filter { it.mapId.isNotEmpty() }.minByOrNull { it.created }
+    fun oldest(c: Context): Item? = list(c).filter { it.mapId.isNotEmpty() && it.kind != "mine" }.minByOrNull { it.created }
 
     // ---------------------------------------------------------------- JSON
 
@@ -193,7 +196,7 @@ object SavedRoutes {
         if (!onWifi(c)) { NovaLog.info("SAVEDROUTE", "Not saved: not on Wi-Fi (mobile data is never used for this)"); return }
         val from = r.points.first()
         val l = list(c)
-        val old = l.firstOrNull { km(it.dest(), dest) < 0.15 && km(it.from(), from) < 1.5 }
+        val old = l.firstOrNull { it.kind != "mine" && km(it.dest(), dest) < 0.15 && km(it.from(), from) < 1.5 }
         val id = old?.id ?: System.currentTimeMillis().toString()
         try { routeFile(c, id).writeText(toJson(r).toString()) } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Could not write the route: ${e.message}"); return }
         val item = Item(id, destName, dest.longitude(), dest.latitude(), fromName, from.longitude(), from.latitude(), System.currentTimeMillis(),
@@ -272,7 +275,7 @@ object SavedRoutes {
                 val dests = Recents.usual(c, 3).filter { km(home, it.point) > 1.0 }
                 val have = list(c)
                 for (d in dests) {
-                    val old = have.firstOrNull { km(it.dest(), d.point) < 0.15 && km(it.from(), home) < 1.5 }
+                    val old = have.firstOrNull { it.kind != "mine" && km(it.dest(), d.point) < 0.15 && km(it.from(), home) < 1.5 }
                     if (old != null && now - old.created < DAY && mapReady(c, old)) continue
                     val (rs, fail) = Providers.routes(c, home, d.point, Prefs.voiceLang(c))
                     val r = rs?.firstOrNull()
@@ -282,6 +285,49 @@ object SavedRoutes {
                 fillMissing(c)
             } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Usual routes failed: ${e.javaClass.simpleName} ${e.message}") }
         }
+    }
+
+    // ---------------------------------------------------------------- saved by hand (build 101)
+
+    /** True when this route (same ends, same length) was already saved by hand. */
+    fun hasMine(c: Context, r: Routing.RouteInfo, dest: Point): Boolean = try {
+        val from = r.points.first()
+        list(c).any { it.kind == "mine" && km(it.dest(), dest) < 0.15 && km(it.from(), from) < 1.5 && Math.abs(it.distM - r.distanceM) < 100 }
+    } catch (_: Throwable) { false }
+
+    /** Saves the route exactly as it is, under your name. Never replaced by the automatic saves. The map strip is added when on Wi-Fi. */
+    fun saveMine(c: Context, r: Routing.RouteInfo, label: String, destName: String, dest: Point, fromName: String): Boolean {
+        if (r.points.size < 2) return false
+        val from = r.points.first()
+        val id = "m" + System.currentTimeMillis()
+        try { routeFile(c, id).writeText(toJson(r).toString()) } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Could not write the route: ${e.message}"); return false }
+        val item = Item(id, destName, dest.longitude(), dest.latitude(), fromName, from.longitude(), from.latitude(), System.currentTimeMillis(), "mine", "", r.distanceM, r.durationS, r.provider)
+        item.label = label
+        writeList(c, list(c) + item)
+        NovaLog.info("SAVEDROUTE", "Saved by hand: $label (${"%.1f".format(Locale.US, r.distanceM / 1000.0)} km)")
+        if (onWifi(c)) thread { try { ensureMap(c, id) } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Map strip failed: ${e.message}") } }
+        return true
+    }
+
+    /** Asks for a name (suggested from the two places) and saves the route by hand. [done] runs after a successful save. */
+    fun askSave(c: Context, r: Routing.RouteInfo, fromName: String, destName: String, dest: Point, done: () -> Unit = {}) {
+        val et = NEditText(c).apply {
+            setText(fromName.ifBlank { T.t("My location") } + " " + T.t("to") + " " + destName)
+            setSelectAllOnFocus(true)
+            maxLines = 1
+        }
+        val box = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0) }
+        box.addView(et)
+        TBuilder(c).setTitle("Save this route")
+            .setMessage("Nova keeps this exact path with the cameras, signals and tunnels on it. Start it later from the menu, Saved routes.")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val nm = et.text.toString().trim().ifEmpty { destName }.take(60)
+                if (saveMine(c, r, nm, destName, dest, fromName)) { T.toast(c, "Route saved", android.widget.Toast.LENGTH_SHORT).show(); done() }
+                else T.toast(c, "The route could not be saved.", android.widget.Toast.LENGTH_LONG).show()
+            }
+            .show()
     }
 
     // ---------------------------------------------------------------- offline place search

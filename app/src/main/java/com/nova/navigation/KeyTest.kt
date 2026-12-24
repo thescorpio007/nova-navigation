@@ -37,7 +37,16 @@ object KeyTest {
     fun tomtom(key: String): String {
         val k = key.trim()
         if (k.isEmpty()) return "Paste the TomTom key first."
-        fun code(url: String): Int = try { http.newCall(Request.Builder().url(url).build()).execute().use { it.code } } catch (e: Throwable) {
+        var credit = false
+        fun code(url: String): Int = try {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (r.code == 403 || r.code == 429) {
+                    val b = try { r.body?.string() ?: "" } catch (_: Throwable) { "" }
+                    if (b.contains("InsufficientFunds", true) || b.contains("not enough credits", true)) credit = true
+                }
+                r.code
+            }
+        } catch (e: Throwable) {
             NovaLog.warn("KEYTEST", "TomTom test failed: ${e.javaClass.simpleName} ${e.message}"); -1 }
         val search = code("https://api.tomtom.com/search/2/search/london.json?limit=1&key=$k")
         if (search == -1) return "No internet connection or TomTom is unreachable."
@@ -47,6 +56,8 @@ object KeyTest {
         fun st(c: Int) = if (c in 200..299) "✓" else "✗ ($c)"
         val detail = "Search ${st(search)}, Routing ${st(route)}, Traffic tiles ${st(tile)}"
         return when {
+            credit -> "✗ TomTom has no credits left (the daily allowance is used up). $detail. Search, routes and traffic work again when the allowance renews, or check the plan in MyTomTom."
+            search == 429 || route == 429 -> "✗ TomTom says too many requests (429). $detail. Wait a while and try again."
             search == 401 || search == 403 -> "✗ TomTom refused this key ($search). Check it in MyTomTom › API & SDK Keys."
             search in 200..299 && route in 200..299 -> "✓ The TomTom key works. $detail" + if (tile in 200..299) "" else ". The traffic layers need Traffic tiles enabled for the key."
             search in 200..299 -> "✗ Search works but Routing does not. $detail. Enable Routing for this key in MyTomTom."

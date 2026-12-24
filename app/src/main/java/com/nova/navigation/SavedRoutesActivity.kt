@@ -58,24 +58,24 @@ class SavedRoutesActivity : NovaActivity() {
             val c = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(8), dp(10)) }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(NTextView(this).apply { text = sr.destName; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+            col.addView(NTextView(this).apply { text = sr.title(); textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
             col.addView(NTextView(this).apply {
-                text = T.t("From") + " " + sr.fromName.ifEmpty { "–" } + " · " + String.format(Locale.US, "%.1f km", sr.distM / 1000.0) + " · " + Math.round(sr.durS / 60.0) + " min"
+                text = (if (sr.kind == "mine") T.t("To") + " " + sr.destName + " · " else "") + T.t("From") + " " + sr.fromName.ifEmpty { "–" } + " · " + String.format(Locale.US, "%.1f km", sr.distM / 1000.0) + " · " + Math.round(sr.durS / 60.0) + " min"
                 textSize = 12f; setTextColor(p.sub)
             })
             col.addView(NTextView(this).apply {
-                text = T.t(if (sr.kind == "usual") "Usual route" else "Started route") + " · " + T.t("saved") + " " + df.format(Date(sr.created)) + " · " +
+                text = T.t(if (sr.kind == "usual") "Usual route" else if (sr.kind == "mine") "Saved by you" else "Started route") + " · " + T.t("saved") + " " + df.format(Date(sr.created)) + " · " +
                     T.t(if (SavedRoutes.mapReady(context, sr)) "map saved" else "no map saved")
                 textSize = 12f; setTextColor(p.sub)
             })
             row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(NTextView(this).apply {
                 text = "✕"; textSize = 20f; setTextColor(0xFFE53935.toInt()); gravity = Gravity.CENTER; setPadding(dp(14), dp(8), dp(14), dp(8))
-                setOnClickListener { askDelete(Pick(sr.id, sr.destName)) }
+                setOnClickListener { askDelete(Pick(sr.id, sr.title())) }
             })
             c.addView(row)
             c.setOnClickListener { SavedRoutes.pendingStart = sr.id; finish() }
-            c.setOnLongClickListener { askDelete(Pick(sr.id, sr.destName)); true }
+            c.setOnLongClickListener { askDelete(Pick(sr.id, sr.title())); true }
             content.addView(c)
         }
     }

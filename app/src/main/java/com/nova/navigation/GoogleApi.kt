@@ -109,8 +109,10 @@ object GoogleApi {
         m == "TURN_SHARP_RIGHT" -> "turn" to "sharp right"
         m == "TURN_SLIGHT_LEFT" || m == "FORK_LEFT" || m == "KEEP_LEFT" -> "turn" to "slight left"
         m == "TURN_SLIGHT_RIGHT" || m == "FORK_RIGHT" || m == "KEEP_RIGHT" -> "turn" to "slight right"
-        m == "TURN_LEFT" || m == "RAMP_LEFT" -> "turn" to "left"
-        m == "TURN_RIGHT" || m == "RAMP_RIGHT" -> "turn" to "right"
+        m == "RAMP_LEFT" -> "on ramp" to "left"
+        m == "RAMP_RIGHT" -> "on ramp" to "right"
+        m == "TURN_LEFT" -> "turn" to "left"
+        m == "TURN_RIGHT" -> "turn" to "right"
         else -> "continue" to "straight"
     }
 

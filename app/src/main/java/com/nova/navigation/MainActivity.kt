@@ -536,8 +536,8 @@ class MainActivity : NovaActivity() {
             zoomPending = true
             camLat = 999.0
             mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
-                NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
-                try { BaseMaps.onError(this, err.sourceId, mv.mapboxMap.style); BaseMaps.takeNote()?.let { n -> runOnUiThread { T.toast(this, n, Toast.LENGTH_LONG).show() } } } catch (_: Throwable) {}
+                if (!BaseMaps.quiet(err.message)) NovaLog.error("MAP", "Map loading error: ${err.type} ${err.message}")
+                try { BaseMaps.onError(this, err.sourceId, err.message, mv.mapboxMap.style); BaseMaps.takeNote()?.let { n -> runOnUiThread { T.toast(this, n, Toast.LENGTH_LONG).show() } } } catch (_: Throwable) {}
             })
             mapSig = BaseMaps.signature(this, pal.night)
             mv.mapboxMap.loadStyle(BaseMaps.styleUri(this, pal.night)) { st ->
@@ -765,37 +765,44 @@ class MainActivity : NovaActivity() {
         val layer = FrameLayout(this).apply { visibility = View.GONE; isClickable = true; elevation = dp(60).toFloat() }
         layer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#99000000")); setOnClickListener { showMenu(false) } },
             FrameLayout.LayoutParams(-1, -1))
+        val dm = resources.displayMetrics
+        // Build 101: the 11 rows share the screen height, so the whole menu fits a portrait phone without scrolling.
+        val availDp = dm.heightPixels / dm.density - 24f - 20f - 56f - 34f
+        val rowDp = (availDp / 11f).coerceIn(34f, 56f)
+        val txtSp = (rowDp * 0.36f / resources.configuration.fontScale.coerceAtLeast(0.85f)).coerceIn(12f, 19f)
         val panelV = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.card)
-            setPadding(dp(20), dp(36), dp(20), dp(20))
+            setPadding(dp(16), dp(24), dp(16), dp(10))
             isClickable = true
         }
         val name = Prefs.userName(this).ifEmpty { "Driver" }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(24)) }
-        head.addView(NTextView(this).apply {
-            text = name.take(1).uppercase()
-            textSize = 30f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            background = Ui.round(pal.accent, dp(36).toFloat())
-        }, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(16) })
-        head.addView(NTextView(this).apply { text = name; textSize = 24f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(10)) }
+        head.addView(android.widget.ImageView(this).apply {
+            try { setImageResource(R.mipmap.ic_launcher) } catch (_: Throwable) {}
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+        val headTxt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        headTxt.addView(NTextView(this).apply { text = "Nova Navigation"; textSize = 17f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1 })
+        headTxt.addView(NTextView(this).apply { text = name; textSize = 12f; setTextColor(pal.sub); maxLines = 1 })
+        head.addView(headTxt)
         panelV.addView(head)
         fun item(icon: String, label: String, f: () -> Unit) {
             panelV.addView(NTextView(this).apply {
                 text = "$icon   $label"
-                textSize = 19f
+                textSize = txtSp
                 setTextColor(pal.text)
-                setPadding(0, dp(16), 0, dp(16))
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setOnClickListener { showMenu(false); f() }
-            })
+            }, LinearLayout.LayoutParams(-1, dp(rowDp.toInt())))
         }
+        item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         item("🎬", "Simulation") { enterSimulation() }
         item("🛣", "Saved routes") { startActivity(Intent(this, SavedRoutesActivity::class.java)) }
         item("🕘", "Trips & reports") { startActivity(Intent(this, TripsActivity::class.java)) }
         item("🤖", "Ask AI") { startActivity(Intent(this, AskActivity::class.java)) }
-        item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         item("🚧", "Road events") { startActivity(Intent(this, RoadEventsActivity::class.java)) }
         item("📡", "GPS status") { startActivity(Intent(this, GpsActivity::class.java)) }
         item("📖", "Help & tutorials") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", "overview")) }

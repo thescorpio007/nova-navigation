@@ -1732,6 +1732,17 @@ class NavSession(
         try {
             TBuilder(act).setTitle(if (arrived) "Trip finished" else "Trip ended")
                 .setMessage(text)
+                .apply {
+                    if (!sim && SavedRoutes.hasMine(act, route0, dest).not()) {
+                        val box = android.widget.LinearLayout(act).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(act, 20), Ui.dp(act, 4), Ui.dp(act, 20), Ui.dp(act, 4)) }
+                        box.addView(NTextView(act).apply {
+                            this.text = "🔖 " + T.t("Save the route you started") + "?"
+                            textSize = 15f; setTextColor(Theme.pal(act).accent); setPadding(0, Ui.dp(act, 10), 0, Ui.dp(act, 10))
+                            setOnClickListener { SavedRoutes.askSave(act, route0, fromName, destName, dest) { visibility = android.view.View.GONE } }
+                        })
+                        setView(box)
+                    }
+                }
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Review this trip") { _, _ -> (act as? androidx.appcompat.app.AppCompatActivity)?.let { TripReview.start(it, t) } }
                 .apply { if (Recorder.active || Recorder.preparing || Recorder.lastName != null) setNeutralButton("Share the record") { _, _ ->

@@ -479,8 +479,29 @@ open class SettingsActivity : NovaActivity() {
                 startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
             },
             Ui.switchRow(ctx, p, "🔒", "#FF6F00", "11.18", "Secure links only", Prefs.carSecureOnly(ctx)) { Prefs.setCarSecureOnly(ctx, it) },
-            Ui.switchRow(ctx, p, "⌛", "#FF6F00", "11.19", "Phones expire after 90 days", Prefs.carExpire(ctx)) { Prefs.setCarExpire(ctx, it) }
+            Ui.switchRow(ctx, p, "⌛", "#FF6F00", "11.19", "Phones expire after 90 days", Prefs.carExpire(ctx)) { Prefs.setCarExpire(ctx, it) },
+            Ui.row(ctx, p, "🔢", "#FF6F00", "11.20", "Link with numbers: show them", "This phone shows 6 numbers; the other phone types them (no camera needed)") {
+                if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+                if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return@row
+                }
+                TBuilder(ctx).setTitle("Show 6 numbers?")
+                    .setMessage("Nova shows 6 numbers for 5 minutes and starts a Bluetooth signal. On the other phone open 11.21 Link with numbers: type them, and type what you see here.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Show numbers") { _, _ -> showNumbersDialog() }
+                    .show()
+            },
+            Ui.row(ctx, p, "⌨️", "#FF6F00", "11.21", "Link with numbers: type them", "The other phone shows 6 numbers; type them here (no camera needed)") {
+                if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+                if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+                TBuilder(ctx).setTitle("Type the 6 numbers?")
+                    .setMessage("First open 11.20 Link with numbers: show them on the other phone. Then Nova looks for it and asks you for the 6 numbers it shows.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
+                    .show()
+            }
         ))
+        addNote("11.20 and 11.21 (build 101): link two phones with 6 numbers when one of them has no camera, for example the car box. One phone shows 6 numbers, the other types them (either phone can show). The numbers are worked out from a one-time key that the two phones make between them, so they only match if nobody is listening in the middle; nothing secret is sent. The showing phone allows 3 wrong tries, then stops. The link is encrypted and remembered like a link made with the code (11.6 and 11.7).")
         addNote("11.17 to 11.19 (build 81): 11.17 lists every phone that linked, with the switches Permanent (never expires; use it for the car box), Allowed on the paired link and Accept commands from this phone, and Forget. 11.18 Secure links only: only phones linked by code (encrypted by Nova) can connect; a phone marked Allowed on the paired link is the exception. Switch it on only after your phones are linked by code and work. 11.19: a phone that was not used for 90 days must be linked again by code, unless it is marked Permanent. Commands (11.13) are off until you switch them on, and every command asks first on the device.")
         addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger; the layout is the phone layout, scaled). 11.11 makes the box use the phone's position while it arrives, so the box needs no GPS. 11.12 chooses the internet the map download may use: Wi-Fi, or Bluetooth tethering from the phone (turn on Bluetooth tethering on the phone and pair it; it is slow). 11.13 to 11.16: the phone can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth: the box downloads them from the internet.")
         addNote("A code (11.6 and 11.7) is the fastest way to link two phones: the master shows it, the other phone scans it, and they connect at once without Android pairing; the position lines are then encrypted and the phones remember each other, so the code is needed only the first time. Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
@@ -502,6 +523,49 @@ open class SettingsActivity : NovaActivity() {
             dlg.show()
             Handler(Looper.getMainLooper()).postDelayed({ try { if (dlg.isShowing) dlg.dismiss() } catch (_: Throwable) {} }, 5 * 60_000L)
         }, { msg -> T.toast(ctx, msg, Toast.LENGTH_LONG).show() })
+    }
+
+    /** Build 101: this phone SHOWS the 6 numbers (they appear when the other phone connects). */
+    private fun showNumbersDialog() {
+        val ctx = this
+        val num = NTextView(ctx).apply { text = "…"; textSize = 40f; setTextColor(p.text); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12)); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val info = NTextView(ctx).apply { text = "Waiting for the other phone. On it open 11.21 Link with numbers: type them."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 8), Ui.dp(ctx, 16), 0) }
+        box.addView(num); box.addView(info)
+        val dlg = TBuilder(ctx).setTitle("Numbers for the other phone").setView(box).setNegativeButton("Close", null).create()
+        dlg.setOnDismissListener { CarLink.stopNumbers() }
+        dlg.show()
+        CarLink.startNumbers(ctx,
+            { },
+            { code, tryNo -> num.text = code.substring(0, 3) + " " + code.substring(3); info.text = T.t("Type these 6 numbers on the other phone.") + " (" + tryNo + "/3)" },
+            { ok, msg -> try { if (dlg.isShowing) dlg.dismiss() } catch (_: Throwable) {}; T.toast(ctx, if (ok) "Linked. The phones are connected." else msg, Toast.LENGTH_LONG).show(); if (ok) recreate() })
+        Handler(Looper.getMainLooper()).postDelayed({ try { if (dlg.isShowing) dlg.dismiss() } catch (_: Throwable) {} }, 5 * 60_000L)
+    }
+
+    /** Build 101: this phone TYPES the 6 numbers that the other phone shows. */
+    private fun typeNumbersNow() {
+        val ctx = this
+        T.toast(ctx, "Looking for the other phone…", Toast.LENGTH_SHORT).show()
+        CarLink.joinNumbers(ctx,
+            { deliver ->
+                val et = NEditText(ctx).apply {
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+                    gravity = android.view.Gravity.CENTER
+                    textSize = 30f
+                    hint = "000000"
+                }
+                val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
+                box.addView(et)
+                val dlg = TBuilder(ctx).setTitle("Type the 6 numbers shown on the other phone")
+                    .setView(box)
+                    .setNegativeButton("Cancel") { _, _ -> deliver(null) }
+                    .setPositiveButton("Link") { _, _ -> deliver(et.text.toString()) }
+                    .create()
+                dlg.setOnDismissListener { deliver(null) }
+                dlg.show()
+            },
+            { ok, msg -> T.toast(ctx, msg, Toast.LENGTH_LONG).show(); if (ok) recreate() })
     }
 
     private fun scanCodeNow() {
@@ -1247,23 +1311,31 @@ open class SettingsActivity : NovaActivity() {
         rows.add(Ui.switchRow(ctx, p, "⏺", "#E53935", "21.1", "Show the Record button", Prefs.recShow(ctx)) { Prefs.setRecShow(ctx, it) })
         rows.add(Ui.switchRow(ctx, p, "✅", "#E53935", "21.2", "Record everything", all) { Prefs.setRecAll(ctx, it); recreate() })
         addCard(rows)
-        content.addView(Ui.header(ctx, p, "What to record"))
+        val chosen = Prefs.recChosen(ctx)
+        content.addView(Ui.header(ctx, p, T.t("What to record") + " (" + chosen.size + "/" + Recorder.ITEM_NAMES.size + ")"))
         val items = ArrayList<View>()
         Recorder.ITEM_NAMES.forEachIndexed { i, n ->
-            val on = all || (i + 1) in sel
-            val row = Ui.row(ctx, p, if (on) "☑" else "☐", "#E53935", "21.${i + 3}", n, if (all) "Included in Record everything" else if (on) "Recorded" else "Not recorded") {
-                if (all) T.toast(ctx, "Record everything is on. Turn it off in 21.2 to choose items.", Toast.LENGTH_LONG).show()
-                else {
-                    val cur = Prefs.recItems(ctx).toMutableSet()
-                    if (!cur.add(i + 1)) cur.remove(i + 1)
-                    Prefs.setRecItems(ctx, cur); recreate()
-                }
+            val on = (i + 1) in chosen
+            val row = Ui.row(ctx, p, if (on) "☑" else "☐", "#E53935", "21.${i + 3}", n, if (on) "Recording (tap to change)" else "Not recording (tap to change)") {
+                var pick = if (on) 0 else 1
+                TBuilder(ctx).setTitle(n)
+                    .setSingleChoiceItems(T.arr(arrayOf("Record", "Don't record")), pick) { _, w -> pick = w }
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        val cur = Prefs.recChosen(ctx).toMutableSet()
+                        if (pick == 0) cur.add(i + 1) else cur.remove(i + 1)
+                        Prefs.setRecItems(ctx, cur)
+                        Prefs.setRecAll(ctx, cur.size == Recorder.ITEM_NAMES.size)
+                        recreate()
+                    }
+                    .show()
             }
             items.add(row)
         }
         addCard(items)
         content.addView(Ui.header(ctx, p, "Records"))
         addCard(listOf(Ui.row(ctx, p, "🎞", "#E53935", "21.12", "Trip records", "${Recorder.records(ctx).size} kept (the last ${Recorder.KEEP}); tap to share or delete") { openRecords(this) }))
+        addNote("21.3 to 21.11 (build 101): tap any item and choose Record or Don't record, then Save. If you leave any item out, 21.2 Record everything switches itself off and only the items marked Record are saved; switching 21.2 on again records all items. The title shows how many items are recorded. Keys and tokens are never recorded, whatever you choose.")
         addNote("21.1: with the switch on, a small round Record button appears at the top left of the driving screen, under the lane row (driving screen only). Tap it, confirm Start, and a red REC tag replaces it; tap the tag and confirm to stop. A trip that ends while recording is saved by itself. With the switch on the map is drawn in a way that lets the pictures show it (build 84); the change applies the next time Nova opens.")
         addNote("What is saved (one ZIP per trip in Download/NovaNavigation/TripRecords): a data line every second, screen pictures of Nova's own window (every 5 seconds and at every important change: new manoeuvre, alert, off-route, reroute, tunnel), a contact-sheet PDF of the key moments, the spoken messages, the error and supervisor lines, and the Settings values (never keys or tokens). Nothing is sent by itself: you share the file with the Share button on the end-of-trip card or in Trips & reports. Limit 200 MB per trip (pictures slow down and then stop near the limit); Nova keeps the last 5 records and asks before deleting older ones. Recording uses more battery and storage. It does not record sound or the camera.")
     }

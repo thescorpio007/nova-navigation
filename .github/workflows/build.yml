@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (jam card with Where, warn limit, traffic layer fix)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the Faster route card is now a narrow card at the left edge with Where, Keep and Switch; Where shows the jam on the map with its distance and time; Settings 6.22 warns only if the problem is within 10, 20 (default), 30 or 40 minutes or any distance; the TomTom flow layer shows only slow roads, thinner, and hides when zoomed in (Settings 2.5, 2.6); the light sensor (10.8) is switched off by default."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (TomTom credits fix, 6-number link, editable recorder, new menu, Save route, black arrows)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: TomTom layers switch off by themselves when the credits run out; Car link with 6 numbers (no camera needed); the recorder items can be changed one by one; the menu starts with Settings and fits the screen; Save route on the route overview and after a trip; arrows have black outlines, 4 roundabout exits and a mirrored arrival flag."

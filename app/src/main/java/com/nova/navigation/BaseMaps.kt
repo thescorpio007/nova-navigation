@@ -36,6 +36,9 @@ object BaseMaps {
     private var hidden: List<String> = emptyList()
     private var rasterActive = false
     private var errors = 0
+    private var ttErrors = 0
+    private var ttCreditHits = 0
+    @Volatile private var ttCut = false
     @Volatile var note: String? = null      // message to show once (a fallback happened)
 
     fun title(c: Context): String = bases.firstOrNull { it.id == Prefs.baseMap(c) }?.title ?: bases[0].title
@@ -59,6 +62,9 @@ object BaseMaps {
     fun apply(c: Context, style: Style, night: Boolean) {
         rasterActive = false
         errors = 0
+        ttErrors = 0
+        ttCreditHits = 0
+        ttCut = false
         hidden = emptyList()
         localize(c, style)
         val base = Prefs.baseMap(c)
@@ -89,11 +95,11 @@ object BaseMaps {
                             else "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=3"
                         val hideZoom = Prefs.flowHideZoom(c)
                         style.addSource(rasterSource(SRC_FLOW) { tiles(listOf(flowUrl)); tileSize(256L); maxzoom(22L) })
-                        style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op); if (hideZoom) maxZoom(17.0) })
+                        style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op); minZoom(10.0); if (hideZoom) maxZoom(17.0) })
                     }
                     if (Prefs.ttIncidents(c)) {
                         style.addSource(rasterSource(SRC_INC) { tiles(listOf("https://api.tomtom.com/traffic/map/4/tile/incidents/s1/{z}/{x}/{y}.png?key=$key")); tileSize(256L); maxzoom(18L) })
-                        style.addLayer(rasterLayer(LYR_INC, SRC_INC) { rasterOpacity(op) })
+                        style.addLayer(rasterLayer(LYR_INC, SRC_INC) { rasterOpacity(op); minZoom(10.0) })
                     }
                     NovaLog.info("MAP", "TomTom layers: flow ${Prefs.ttFlow(c)}, incidents ${Prefs.ttIncidents(c)}, opacity ${(op * 100).toInt()}%")
                 }
@@ -125,9 +131,47 @@ object BaseMaps {
         }
     }
 
-    /** Tile errors from our own sources: after a few, go back to Mapbox and say so. */
-    fun onError(c: Context, sourceId: String?, style: Style?) {
-        if (sourceId != SRC_BASE || !rasterActive || style == null) return
+    private fun isCredit(msg: String?): Boolean =
+        msg != null && (msg.contains("InsufficientFunds", true) || msg.contains("not enough credits", true))
+
+    /** True when the error is a repeat of the TomTom credit error after the layers were already switched off (no log line needed). */
+    fun quiet(msg: String?): Boolean = ttCut && isCredit(msg)
+
+    /** Build 101: TomTom says the allowance is used up (HTTP 403 InsufficientFunds, or 429): switch every TomTom layer off at once. */
+    private fun cutTomTom(c: Context, style: Style?, why: String) {
+        if (ttCut) return
+        ttCut = true
+        try { Prefs.setTtFlow(c, false); Prefs.setTtIncidents(c, false) } catch (_: Throwable) {}
+        val wasBase = Prefs.baseMap(c) == "tomtom"
+        if (wasBase) { try { Prefs.setBaseMap(c, "auto") } catch (_: Throwable) {} }
+        if (style != null) {
+            for (id in listOf(LYR_FLOW, LYR_INC)) { try { if (style.styleLayerExists(id)) style.removeStyleLayer(id) } catch (_: Throwable) {} }
+            for (id in listOf(SRC_FLOW, SRC_INC)) { try { if (style.styleSourceExists(id)) style.removeStyleSource(id) } catch (_: Throwable) {} }
+            if (wasBase && rasterActive) restore(style)
+        }
+        NovaLog.warn("MAP", "TomTom allowance used up ($why): TomTom traffic layers" + (if (wasBase) " and base map" else "") + " switched off. Switch them on again in Settings 2.2 and 2.3 when the allowance renews.")
+        note = "TomTom allowance used up. TomTom traffic layers are off" + (if (wasBase) " and the base map is back to Mapbox" else "") + " until you switch them on again (Settings 2.2 and 2.3)."
+    }
+
+    /** Tile errors from our own sources: TomTom credit errors switch the TomTom layers off; a layer that keeps failing is hidden (no stretched tiles); a failing base map goes back to Mapbox. */
+    fun onError(c: Context, sourceId: String?, msg: String?, style: Style?) {
+        val ttSrc = sourceId == SRC_FLOW || sourceId == SRC_INC || sourceId == SRC_BASE
+        if (isCredit(msg) || (ttSrc && msg != null && msg.contains("status code 429"))) {
+            ttCreditHits++
+            if (ttCreditHits >= 3) cutTomTom(c, style, if (isCredit(msg)) "HTTP 403, no credits" else "HTTP 429, too many requests")
+            return
+        }
+        if (style == null) return
+        if ((sourceId == SRC_FLOW || sourceId == SRC_INC) && !ttCut) {
+            ttErrors++
+            if (ttErrors == 8) {
+                for (id in listOf(LYR_FLOW, LYR_INC)) { try { if (style.styleLayerExists(id)) style.setStyleLayerProperty(id, "visibility", Value.valueOf("none")) } catch (_: Throwable) {} }
+                NovaLog.warn("MAP", "TomTom traffic tiles keep failing: layers hidden until the map reloads")
+                note = "TomTom traffic could not load (internet or key). Hidden for now."
+            }
+            return
+        }
+        if (sourceId != SRC_BASE || !rasterActive) return
         errors++
         if (errors == 6) {
             NovaLog.warn("MAP", "The chosen base map keeps failing: back to Mapbox")

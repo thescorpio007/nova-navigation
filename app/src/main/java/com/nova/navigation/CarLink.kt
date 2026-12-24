@@ -774,4 +774,229 @@ object CarLink {
             try { s.close() } catch (_: Throwable) {}
         }
     }
+
+    // ---- Build 101: link with 6 numbers (no camera needed, for a car box). Both phones make a one-time key (ECDH);
+    // one phone SHOWS 6 numbers worked out from that exchange, the other phone TYPES them. If the numbers match, nobody sits in between.
+    private val ID_N: UUID = UUID.fromString("a41e7c52-0d3b-4b6f-9c28-6e5f1b7d3a09")
+    private val ADV_N: UUID = UUID.fromString("c6b2d9f0-71a4-4e83-b5d1-0f9a3e2c8b47")
+    @Volatile private var numGen = 0
+    @Volatile private var numSrv: BluetoothServerSocket? = null
+    private var numAdv: AdvertiseCallback? = null
+    private var numCtx: Context? = null
+
+    private fun b64(b: ByteArray): String = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
+    private fun unb64(t: String): ByteArray = android.util.Base64.decode(t, android.util.Base64.NO_WRAP)
+    private fun newEcKey(): java.security.KeyPair {
+        val g = java.security.KeyPairGenerator.getInstance("EC")
+        g.initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        return g.generateKeyPair()
+    }
+    private fun ecShared(priv: java.security.PrivateKey, otherPub: ByteArray): ByteArray {
+        val pub = java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(otherPub))
+        val ka = javax.crypto.KeyAgreement.getInstance("ECDH")
+        ka.init(priv); ka.doPhase(pub, true)
+        return ka.generateSecret()
+    }
+    private fun numCheck(pka: ByteArray, pkb: ByteArray, na: ByteArray, nb: ByteArray): String {
+        val d = sha("sas".toByteArray(), pka, pkb, na, nb)
+        val v = ((d[0].toLong() and 0xff) shl 24) or ((d[1].toLong() and 0xff) shl 16) or ((d[2].toLong() and 0xff) shl 8) or (d[3].toLong() and 0xff)
+        return String.format(java.util.Locale.US, "%06d", v % 1_000_000L)
+    }
+    private fun numKey(z: ByteArray, pka: ByteArray, pkb: ByteArray, na: ByteArray, nb: ByteArray): ByteArray =
+        sha("novacode".toByteArray(), z, pka, pkb, na, nb)
+    private fun sendLine(sock: BluetoothSocket, o: JSONObject) { sock.outputStream.write((o.toString() + "\n").toByteArray()); sock.outputStream.flush() }
+
+    /**
+     * The phone that SHOWS the 6 numbers. [onWaiting] runs at once; [onNumbers] (main thread) gets the 6 numbers each time the other phone connects;
+     * [onResult] says when the phones are linked or the offer was cancelled (3 wrong tries, 5 minutes, error).
+     */
+    @SuppressLint("MissingPermission")
+    fun startNumbers(c: Context, onWaiting: () -> Unit, onNumbers: (String, Int) -> Unit, onResult: (Boolean, String) -> Unit) {
+        val cx = c.applicationContext
+        val ad = adapter(cx)
+        if (ad == null || !ad.isEnabled) { onResult(false, "Bluetooth is off. Switch it on."); return }
+        if (Build.VERSION.SDK_INT >= 31 && cx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onResult(false, "Nearby devices permission is needed."); return }
+        val adv = ad.bluetoothLeAdvertiser
+        if (adv == null || !ad.isMultipleAdvertisementSupported) { onResult(false, "This phone cannot send the Bluetooth signal. Let the other phone show the numbers, or use Search (11.5) and pair the phones."); return }
+        stopNumbers()
+        numCtx = cx
+        val my = ++numGen
+        if (ctx == null || status == "Off") start(cx)
+        val g = gen
+        val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).setConnectable(false).setTimeout(0).build()
+        val data = AdvertiseData.Builder().setIncludeDeviceName(false).addServiceUuid(ParcelUuid(ADV_N)).build()
+        val cb = object : AdvertiseCallback() {
+            override fun onStartSuccess(s: AdvertiseSettings?) { NovaLog.info("CARLINK", "Numbers link: Bluetooth signal started") }
+            override fun onStartFailure(code: Int) {
+                NovaLog.warn("CARLINK", "Numbers link: signal failed, error $code")
+                handler.post { if (my == numGen) { stopNumbers(); onResult(false, "The Bluetooth signal could not start (error $code). Let the other phone show the numbers, or use Search (11.5).") } }
+            }
+        }
+        numAdv = cb
+        try { adv.startAdvertising(settings, data, cb) } catch (e: Throwable) { onResult(false, "The Bluetooth signal could not start: ${e.message}"); return }
+        onWaiting()
+        thread {
+            var bad = 0
+            val until = SystemClock.elapsedRealtime() + 5 * 60_000L
+            try {
+                val srv = ad.listenUsingInsecureRfcommWithServiceRecord("NovaCarLinkNum", ID_N)
+                numSrv = srv
+                while (my == numGen && SystemClock.elapsedRealtime() < until && bad < 3) {
+                    val s = try { srv.accept(15_000) } catch (_: java.io.IOException) { continue }
+                    val r = numShow(s, cx, g) { code -> handler.post { if (my == numGen) onNumbers(code, bad + 1) } }
+                    if (r == 1) { handler.post { if (my == numGen) { stopNumbers(); onResult(true, "Linked") } }; return@thread }
+                    if (r == 0) bad++
+                }
+            } catch (e: Throwable) {
+                NovaLog.warn("CARLINK", "Numbers link failed: ${e.message}")
+            }
+            handler.post {
+                if (my == numGen) {
+                    stopNumbers()
+                    onResult(false, if (bad >= 3) "Cancelled after 3 wrong tries. Start again." else "No phone linked. Start again.")
+                }
+            }
+        }
+    }
+
+    /** Shows side of one connection. 1 = linked, 0 = the numbers were shown but not confirmed, -1 = failed before the numbers. */
+    @SuppressLint("MissingPermission")
+    private fun numShow(s: BluetoothSocket, c: Context, g: Int, show: (String) -> Unit): Int {
+        val killer = Runnable { try { s.close() } catch (_: Throwable) {} }
+        handler.postDelayed(killer, 120_000)
+        var shown = false
+        try {
+            val rd = BufferedReader(InputStreamReader(s.inputStream))
+            val pka = unb64(JSONObject(rd.readLine() ?: return -1).getString("pk"))
+            val kp = newEcKey()
+            val pkb = kp.public.encoded
+            val nb = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+            sendLine(s, JSONObject().put("pk", b64(pkb)).put("c", hex(sha(pkb, pka, nb))))
+            val na = unhex(JSONObject(rd.readLine() ?: return -1).getString("n"))
+            if (na.size != 16) { s.close(); return -1 }
+            sendLine(s, JSONObject().put("n", hex(nb)))
+            val z = ecShared(kp.private, pka)
+            val code = numCheck(pka, pkb, na, nb)
+            val key = numKey(z, pka, pkb, na, nb)
+            shown = true
+            show(code)
+            val fin = JSONObject(rd.readLine() ?: return 0).optString("fin", "")
+            if (fin.isEmpty() || !MessageDigest.isEqual(hmac(key, "fin".toByteArray()), unhex(fin))) { s.close(); return 0 }
+            sendLine(s, JSONObject().put("ok", 1))
+            handler.removeCallbacks(killer)
+            val addr = s.remoteDevice.address
+            LinkedPhones.freshAddr = addr
+            remember(c, addr, try { s.remoteDevice.name ?: addr } catch (_: Throwable) { addr }, key)
+            NovaLog.info("CARLINK", "Linked with 6 numbers (showing side)")
+            adopt(s, false, g, key, rd)
+            return 1
+        } catch (e: Throwable) {
+            try { s.close() } catch (_: Throwable) {}
+            return if (shown) 0 else -1
+        } finally {
+            handler.removeCallbacks(killer)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopNumbers() {
+        numGen++
+        try { numSrv?.close() } catch (_: Throwable) {}
+        numSrv = null
+        val cx = numCtx ?: ctx ?: return
+        try { numAdv?.let { adapter(cx)?.bluetoothLeAdvertiser?.stopAdvertising(it) } } catch (_: Throwable) {}
+        numAdv = null
+    }
+
+    /**
+     * The phone that TYPES the 6 numbers. It finds the other phone (which must be showing numbers), then calls [ask] with a function:
+     * the screen shows a box, and calls that function with what the person typed (or null to cancel). [done] gets a plain message on the main thread.
+     */
+    @SuppressLint("MissingPermission")
+    fun joinNumbers(c: Context, ask: ((String?) -> Unit) -> Unit, done: (Boolean, String) -> Unit) {
+        val cx = c.applicationContext
+        val ad = adapter(cx)
+        if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
+        if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
+        val scanner = ad.bluetoothLeScanner
+        if (scanner == null) { done(false, "This phone cannot scan for the signal. Let the other phone type the numbers, or use Search (11.5) and pair the phones."); return }
+        if (ctx == null || status == "Off") start(cx)
+        val g = gen
+        var finished = false
+        val cb = object : ScanCallback() {
+            override fun onScanResult(type: Int, r: ScanResult) {
+                if (finished) return
+                finished = true
+                try { scanner.stopScan(this) } catch (_: Throwable) {}
+                val dev = r.device
+                NovaLog.info("CARLINK", "Numbers link: signal found, connecting")
+                thread { numType(ad, dev, cx, g, ask, done) }
+            }
+            override fun onScanFailed(code: Int) { if (!finished) { finished = true; handler.post { done(false, "The scan could not start (error $code).") } } }
+        }
+        try {
+            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(ADV_N)).build()
+            scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+        } catch (e: Throwable) { done(false, "The scan could not start: ${e.message}"); return }
+        handler.postDelayed({
+            if (!finished) { finished = true; try { scanner.stopScan(cb) } catch (_: Throwable) {}; done(false, "The other phone was not found in 20 seconds. On it, open 11.20 Show numbers, keep Bluetooth on, and try again.") }
+        }, 20_000L)
+    }
+
+    /** Typing side of one connection. */
+    @SuppressLint("MissingPermission")
+    private fun numType(ad: BluetoothAdapter, dev: BluetoothDevice, c: Context, g: Int, ask: ((String?) -> Unit) -> Unit, done: (Boolean, String) -> Unit) {
+        var s: BluetoothSocket? = null
+        var adopted = false
+        val killer = Runnable { try { s?.close() } catch (_: Throwable) {} }
+        try {
+            try { ad.cancelDiscovery() } catch (_: Throwable) {}
+            val sock = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
+            s = sock
+            sock.connect()
+            handler.postDelayed(killer, 120_000)
+            val rd = BufferedReader(InputStreamReader(sock.inputStream))
+            val kp = newEcKey()
+            val pka = kp.public.encoded
+            sendLine(sock, JSONObject().put("pk", b64(pka)))
+            val m2 = JSONObject(rd.readLine() ?: throw Exception("no answer"))
+            val pkb = unb64(m2.getString("pk"))
+            val cm = m2.getString("c")
+            val na = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+            sendLine(sock, JSONObject().put("n", hex(na)))
+            val nb = unhex(JSONObject(rd.readLine() ?: throw Exception("no answer")).getString("n"))
+            if (nb.size != 16 || hex(sha(pkb, pka, nb)) != cm) {
+                NovaLog.warn("CARLINK", "Numbers link: the check failed (commitment), connection closed")
+                sock.close(); handler.post { done(false, "The check failed. Someone may be interfering, or the other phone changed. Try again.") }; return
+            }
+            val z = ecShared(kp.private, pkb)
+            val code = numCheck(pka, pkb, na, nb)
+            val key = numKey(z, pka, pkb, na, nb)
+            val q = java.util.concurrent.LinkedBlockingQueue<String>()
+            handler.post { ask { typed -> q.offer(typed ?: "") } }
+            val typed = (q.poll(100, TimeUnit.SECONDS) ?: "").trim()
+            if (typed.isEmpty()) { sock.close(); handler.post { done(false, "Cancelled.") }; return }
+            if (!MessageDigest.isEqual(typed.toByteArray(), code.toByteArray())) {
+                sock.close(); NovaLog.warn("CARLINK", "Numbers link: wrong numbers typed")
+                handler.post { done(false, "Wrong numbers. Try again. The other phone allows 3 tries.") }; return
+            }
+            sendLine(sock, JSONObject().put("fin", hex(hmac(key, "fin".toByteArray()))))
+            val ok = JSONObject(rd.readLine() ?: throw Exception("refused"))
+            if (!ok.has("ok")) { sock.close(); handler.post { done(false, "The other phone refused. Try again.") }; return }
+            handler.removeCallbacks(killer)
+            val name = try { dev.name ?: dev.address } catch (_: Throwable) { dev.address }
+            LinkedPhones.freshAddr = dev.address
+            remember(c, dev.address, name, key)
+            Prefs.setCarLinkLast(c, dev.address)
+            NovaLog.info("CARLINK", "Linked with 6 numbers (typing side)")
+            adopt(sock, true, g, key, rd)
+            adopted = true
+            handler.post { done(true, "Connected to $name") }
+        } catch (e: Throwable) {
+            try { s?.close() } catch (_: Throwable) {}
+            if (!adopted) handler.post { done(false, "Could not connect: ${e.message ?: "no answer"}") }
+        } finally {
+            handler.removeCallbacks(killer)
+        }
+    }
 }

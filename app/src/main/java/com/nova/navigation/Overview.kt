@@ -646,6 +646,20 @@ class Overview(private val m: MainActivity) {
 
         // Add a stop and More routes share one line
         val links = LinearLayout(m).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (!m.simMode) {
+            val cur = rs.getOrNull(m.selected)
+            val dd = m.destination
+            if (cur != null && dd != null && cur.points.size > 1) {
+                val saved = SavedRoutes.hasMine(m, cur, dd.point)
+                links.addView(NTextView(m).apply {
+                    text = if (saved) "🔖 Saved ✓" else "🔖 Save route"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(4), dp(8), dp(8), dp(8))
+                    setOnClickListener {
+                        if (saved) T.toast(m, "This route is already saved. Find it in the menu, Saved routes.", android.widget.Toast.LENGTH_SHORT).show()
+                        else SavedRoutes.askSave(m, cur, m.fromPlace?.name ?: "", dd.name, dd.point) { refresh() }
+                    }
+                })
+            }
+        }
         if (!m.simMode && m.vias.size < 3) links.addView(NTextView(m).apply {
             text = "＋ Add a stop"; textSize = 14f; setTextColor(pal.accent); setPadding(dp(4), dp(8), dp(8), dp(8))
             setOnClickListener { pickPlace("Add a stop", false) { p -> if (p != null) { m.vias = m.vias + p; m.afterEndsChanged() } } }
