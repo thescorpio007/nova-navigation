@@ -25,7 +25,8 @@ object NovaLog {
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
                 write("CRASH", "thread=${t.name}", e)
-                BootGuard.markCrash(app)
+                val glFail = t.name.contains("MapboxRender") && (e.message ?: "").contains("OpenGL ES")
+                if (glFail) GlCheck.noteCrash(app) else BootGuard.markCrash(app)
                 try {
                     val head = "Nova Navigation crash\n" + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()) + "\nbuild " + BuildInfo.label(app) +
                         " · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL + "\nthread " + t.name + "\n\n" + e.stackTraceToString() +

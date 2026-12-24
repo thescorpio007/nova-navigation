@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (shorter Where to? panel)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the Where to? panel is much shorter: one row with icon buttons on a phone held upright, a side panel in landscape windows (Nox, car box) so the map keeps the full height. The locate button and the scale bar move with it."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (map engine check for car boxes)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova now checks that the device can give the map engine an OpenGL ES 3.0 context before it makes the map; if not, the map stays off with a clear message instead of a crash loop (seen on the car box). An engine crash switches to the safe map mode once, then the map stays off until the next update. The GL version and renderer are written to Issues and history."

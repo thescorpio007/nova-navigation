@@ -104,6 +104,7 @@ class MainActivity : NovaActivity() {
     private var sheetClose: View? = null
     private var resumeChecked = false
     private var mapCol: LinearLayout? = null
+    private var glNote: String? = null
     private var hubOn = false
     private val hubStopTask = Runnable {
         if (hubOn && nav == null) { hubOn = false; LocationHub.stop(); NovaLog.info("GPS", "GPS stopped after the wait time away from Nova") }
@@ -519,10 +520,12 @@ class MainActivity : NovaActivity() {
         val token = Prefs.mapboxToken(this)
         if (token.isEmpty()) {
             message("Enter your Mapbox public token in Settings › 1.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
+        } else if (GlCheck.blocked(this).also { glNote = it } != null) {
+            message(glNote ?: "")
         } else {
             MapboxOptions.accessToken = token
             // build 84: with the Record button on, the map is drawn on a TextureView, so screen pictures of the window show the map (a SurfaceView comes out black)
-            val mv = MapView(this, MapInitOptions(this, textureView = Prefs.recShow(this)))
+            val mv = MapView(this, MapInitOptions(this, textureView = Prefs.recShow(this) || GlCheck.mode(this) == 1))
             mapView = mv
             root.addView(mv, FrameLayout.LayoutParams(-1, -1))
             setStartCamera(mv)
