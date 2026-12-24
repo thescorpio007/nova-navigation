@@ -122,7 +122,7 @@ object CarLink {
     private val sender = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val wakeSem = Semaphore(0)
-    private var ctx: Context? = null
+    @Volatile var ctx: Context? = null
     @Volatile private var gen = 0
     private var server: BluetoothServerSocket? = null
     private var receiverOn = false
@@ -148,7 +148,7 @@ object CarLink {
     /** Writes one line to one phone, encrypted when the link is a code link. False when the link is gone. */
     fun sendTo(p: Peer, j: JSONObject): Boolean {
         val w = p.wifi
-        if (w != null && j.has("ft") && p.key != null) {
+        if (w != null && (j.has("ft") || j.has("ish")) && p.key != null) {
             try {
                 val d = (encrypt(p.key, j.toString()) + "\n").toByteArray()
                 w.lock.lock()
@@ -461,6 +461,7 @@ object CarLink {
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
             if (j.has("ft")) { val cx0 = ctx; if (cx0 != null) FileTransfer.onLine(cx0, j, p); return }
+            if (j.has("ish")) { val cx2 = ctx; if (cx2 != null && p.key != null) NetShare.onLine(cx2, j, p); return }
             if (j.has("wf")) {
                 val a = j.optJSONArray("ips")
                 p.wfIps = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }

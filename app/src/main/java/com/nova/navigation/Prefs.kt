@@ -355,7 +355,7 @@ object Prefs {
     /** Build 88: settings that belong to one device (screen, Car link, offline maps, update state). A backup from another device does not replace them. */
     private val DEVICE_PLAIN = setOf(
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
-        "car_cmd_on", "ft_on", "ft_wifi", "ft_sent", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
+        "car_cmd_on", "ft_on", "ft_wifi", "net_share", "ft_sent", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
         "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked", "defaults_v100", "defaults_v105"
     )
@@ -526,6 +526,8 @@ object Prefs {
     /** Build 107: file transfer on this phone (Settings 11.22), off until switched on. */
     fun ftOn(c: Context) = sp(c).getBoolean("ft_on", false)
     fun setFtOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("ft_on", v).apply()
+    fun netShareOn(c: Context) = sp(c).getBoolean("net_share", false)
+    fun setNetShareOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share", v).apply()
     fun ftWifi(c: Context) = sp(c).getBoolean("ft_wifi", true)
     fun setFtWifi(c: Context, v: Boolean) = sp(c).edit().putBoolean("ft_wifi", v).apply()
     fun ftSentJson(c: Context): String = sp(c).getString("ft_sent", "{}") ?: "{}"

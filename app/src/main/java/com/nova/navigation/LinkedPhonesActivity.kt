@@ -87,6 +87,23 @@ class LinkedPhonesActivity : NovaActivity() {
                         .show()
                 } else { ph.trusted = false; LinkedPhones.save(this, ph) }
             })
+            c.addView(sw(T.t("Share my internet with this phone"), T.t("This phone may use my internet for Nova's own requests (search, routes, traffic, AI). Needs Trusted, Settings 11.25 on, and the encrypted code link. Off by default."), ph.netOut) { v ->
+                if (v && !ph.trusted) {
+                    T.toast(this, "Trust this phone first (switch above).", android.widget.Toast.LENGTH_LONG).show(); render()
+                } else if (v) {
+                    TBuilder(this).setTitle("Share your internet with this phone?")
+                        .setMessage(ph.name + ": " + T.t("it can send Nova's own web requests (search, routes, traffic, AI) through this phone's internet. This uses this phone's data plan. Nothing else on that phone gets internet."))
+                        .setNegativeButton("No") { _, _ -> render() }
+                        .setPositiveButton("Yes, share") { _, _ -> ph.netOut = true; LinkedPhones.save(this, ph); render() }
+                        .setOnCancelListener { render() }
+                        .show()
+                } else { ph.netOut = false; LinkedPhones.save(this, ph) }
+            })
+            c.addView(sw(T.t("Use this phone's internet"), T.t("When this phone has no internet, Nova's own requests go through this phone (it must share with me). Needs Trusted and Settings 11.25 on."), ph.netIn) { v ->
+                if (v && !ph.trusted) {
+                    T.toast(this, "Trust this phone first (switch above).", android.widget.Toast.LENGTH_LONG).show(); render()
+                } else { ph.netIn = v; LinkedPhones.save(this, ph) }
+            })
             c.addView(sw(T.t("Permanent"), T.t("Never expires, even when the 90-day expiry is on"), ph.permanent) { ph.permanent = it; LinkedPhones.save(this, ph) })
             c.addView(sw(T.t("Allowed on the paired link"), T.t("Exception to Secure links only (for a car box that cannot use the code)"), ph.paired) { ph.paired = it; LinkedPhones.save(this, ph) })
             c.addView(sw(T.t("Accept commands from this phone"), T.t(if (Prefs.carCmdOn(this)) "Map download, trip, stop, shut off (each asks first)" else "Needs Settings 11.13 switched on"), ph.cmd) { ph.cmd = it; LinkedPhones.save(this, ph) })

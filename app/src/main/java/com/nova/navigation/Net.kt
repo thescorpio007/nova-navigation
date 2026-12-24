@@ -18,12 +18,17 @@ object Net {
     private val slow = http.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
 
     /** One try only, longer wait; for servers where the caller has other servers to fall back on. */
-    fun getJsonOnce(tag: String, url: String): Result = try {
-        slow.newCall(Request.Builder().url(url).header("User-Agent", "NovaNavigation/1.0 (Android)").build()).execute().use { r ->
-            val body = r.body?.string() ?: ""
-            Result(r.code, try { JSONObject(body) } catch (_: Exception) { null }, null, 0L, body.take(500))
-        }
-    } catch (e: Throwable) { Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: "")) }
+    fun getJsonOnce(tag: String, url: String): Result {
+        val c0 = CarLink.ctx
+        val via = if (c0 != null && NetShare.shouldPrefer(c0)) NetShare.fetch("GET", url, emptyMap(), null) else null
+        if (via != null) return via
+        return try {
+            slow.newCall(Request.Builder().url(url).header("User-Agent", "NovaNavigation/1.0 (Android)").build()).execute().use { r ->
+                val body = r.body?.string() ?: ""
+                Result(r.code, try { JSONObject(body) } catch (_: Exception) { null }, null, 0L, body.take(500))
+            }
+        } catch (e: Throwable) { Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: "")) }
+    }
 
     class Result(val code: Int, val json: JSONObject?, val error: String?, val retryAfterS: Long = 0L, val body: String = "")
 
@@ -47,8 +52,13 @@ object Net {
             b.build()
         }
 
+    private fun hdrs(r: Request): Map<String, String> = r.headers.names().associateWith { r.header(it) ?: "" }
+    private fun bodyOf(r: Request): String? = r.body?.let { b -> val buf = okio.Buffer(); b.writeTo(buf); buf.readUtf8() }
+
     private fun run(tag: String, make: () -> Request): Result {
         var last: Result = Result(-1, null, "no attempt")
+        val c0 = CarLink.ctx
+        if (c0 != null && NetShare.shouldPrefer(c0)) { val rq = make(); NetShare.fetch(rq.method, rq.url.toString(), hdrs(rq), bodyOf(rq))?.let { return it } }
         for (attempt in 1..2) {
             try {
                 http.newCall(make()).execute().use { r ->
@@ -68,6 +78,7 @@ object Net {
             }
             if (attempt == 1) Thread.sleep(2000)
         }
+        if (last.code == -1 && c0 != null && Prefs.netShareOn(c0)) { val rq = make(); NetShare.fetch(rq.method, rq.url.toString(), hdrs(rq), bodyOf(rq))?.let { return it } }
         return last
     }
 }
