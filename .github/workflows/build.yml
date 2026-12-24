@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (saved routes, tunnels)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: saved routes (Wi-Fi only, 2 km map strip, drive them with no data, Settings 5.12 and 5.13); tunnel stretches from TomTom, Mapbox and OSM hide signals and cameras and start tunnel mode at the entrance; OSM speed limits; recorder map; barometer hold on ramps; Then pill in the lane strip; curved ramp and U-turn arrows; accidents, closures and roadworks."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (panel, satellite, resume)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: close the Where to panel with X, Back arrow or a map tap; satellite button fixed in the right column; an interrupted trip can be resumed."

@@ -98,6 +98,9 @@ class MainActivity : NovaActivity() {
     override fun canRedraw(): Boolean = nav == null
     private val chrome = ArrayList<View>()
     private var satBadge: SatBadge? = null
+    private var sheetBack: View? = null
+    private var sheetClose: View? = null
+    private var resumeChecked = false
     private var mapCol: LinearLayout? = null
     private var hubOn = false
     private val hubStopTask = Runnable {
@@ -558,6 +561,7 @@ class MainActivity : NovaActivity() {
         }
         addMenuButton()
         if (mapView != null) addMapColumn()
+        if (mapView != null && !resumeChecked) { resumeChecked = true; offerResume() }
         addMenu()
         if (mapView != null && (simMode || routes.isNotEmpty() || destination != null)) {
             showSheet(false)
@@ -605,13 +609,12 @@ class MainActivity : NovaActivity() {
         setOnClickListener { onClick() }
     }
 
-    /** Right-hand buttons of the normal map: satellite status, North, zoom in, zoom out, Layers. */
+    /** Right-hand buttons of the normal map: North, zoom in, zoom out, Layers, AI, satellite status. */
     private fun addMapColumn() {
         try {
             satBadge?.detach()
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-            val sb = SatBadge(this, pal)
-            col.addView(sb.view, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
+            val sb = SatBadge(this, pal, compact = true)
             val comp = CompassView(this).apply {
                 bgColor = pal.card; ink = pal.text; accent = pal.accent
                 northUp = Prefs.northUp(this@MainActivity)
@@ -628,19 +631,13 @@ class MainActivity : NovaActivity() {
             col.addView(roundBtn("＋", 26f) { zoomMap(1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
             col.addView(roundBtn("－", 26f) { zoomMap(-1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(roundBtn("🗂") { MapItemsPanel.show(this) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
-            col.addView(roundBtn("🤖") { openAi() }, LinearLayout.LayoutParams(dp(50), dp(50)))
+            col.addView(roundBtn("🤖") { openAi() }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
+            col.addView(sb.view, LinearLayout.LayoutParams(dp(50), dp(50)))
             root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(40), dp(12), 0) })
             chrome.add(col)
             mapCol = col
             satBadge = sb
             sb.attach()
-            chrome.add(sb.view)
-            sb.onHome = {
-                (sb.view.parent as? ViewGroup)?.removeView(sb.view)
-                col.addView(sb.view, 0, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
-                sb.view.scaleX = 1f; sb.view.scaleY = 1f
-            }
-            sb.enableFloat(root)
         } catch (e: Throwable) { NovaLog.warn("MAP", "Button column failed: ${e.message}") }
     }
 
@@ -823,10 +820,26 @@ class MainActivity : NovaActivity() {
             setPadding(dp(16), dp(8), dp(16), dp(12))
             elevation = dp(8).toFloat()
         }
-        sheet.addView(View(this).apply {
+        // handle in the middle; while the panel is open, Back on the left and X on the right
+        val head = FrameLayout(this)
+        head.addView(View(this).apply {
             background = Ui.round(pal.line, dp(3).toFloat())
             setOnClickListener { if (expanded) collapse() else expand() }
-        }, LinearLayout.LayoutParams(dp(48), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(4), 0, dp(12)) })
+        }, FrameLayout.LayoutParams(dp(48), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(4), 0, dp(12)) })
+        fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
+            text = label
+            textSize = 20f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(pal.text)
+            background = Ui.round(pal.chip, dp(18).toFloat())
+            visibility = View.GONE
+            setOnClickListener { tap() }
+            head.addView(this, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or side).apply { setMargins(0, 0, 0, dp(8)) })
+        }
+        sheetBack = headBtn("←", Gravity.START) { sheetStepBack() }
+        sheetClose = headBtn("✕", Gravity.END) { searchBox.setText(""); collapse() }
+        sheet.addView(head, LinearLayout.LayoutParams(-1, -2))
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -902,9 +915,16 @@ class MainActivity : NovaActivity() {
         })
     }
 
+    /** Back arrow and the phone's Back button: clear what was typed first, then close the panel. */
+    private fun sheetStepBack() {
+        if (searchBox.text.isNotEmpty()) searchBox.setText("") else collapse()
+    }
+
     private fun expand() {
         if (!::sheet.isInitialized) return
         expanded = true
+        sheetBack?.visibility = View.VISIBLE
+        sheetClose?.visibility = View.VISIBLE
         listScroll.visibility = View.VISIBLE
         recenterBtn?.visibility = View.GONE
         mapCol?.visibility = View.GONE
@@ -914,6 +934,8 @@ class MainActivity : NovaActivity() {
     private fun collapse() {
         if (!::sheet.isInitialized) return
         expanded = false
+        sheetBack?.visibility = View.GONE
+        sheetClose?.visibility = View.GONE
         listScroll.visibility = View.GONE
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
@@ -1129,6 +1151,8 @@ class MainActivity : NovaActivity() {
 
     /** Tapping a route line (not only its label) makes that route the main route. */
     private fun onMapTap(p: Point): Boolean {
+        // a tap (not a drag or a zoom) on the map closes the open search panel
+        if (nav == null && expanded && ::sheet.isInitialized && sheet.visibility == View.VISIBLE) { collapse(); return true }
         if (nav != null || mapPicker?.isOpen == true || routes.size < 2 || !overview.isOpen) return false
         val mv = mapView ?: return false
         val z = try { mv.mapboxMap.cameraState.zoom } catch (_: Throwable) { return false }
@@ -1316,6 +1340,7 @@ class MainActivity : NovaActivity() {
                 }
                 overviewLoading = false
                 if (fail != null || list.isNullOrEmpty()) {
+                    TripResume.reset(this)   // no route (e.g. offline) is not a crash
                     overviewMessage = fail?.message ?: "No route found."
                     overview.refresh()
                     return@runOnUiThread
@@ -1452,6 +1477,48 @@ class MainActivity : NovaActivity() {
         return l?.let { Point.fromLngLat(it.longitude, it.latitude) }
     }
 
+    // ---------------------------------------------------------------- resume after a crash or a close
+
+    private fun offerResume() {
+        val t = TripResume.load(this) ?: return
+        if (nav != null || simMode || destination != null || intent?.hasExtra("plan") == true) return
+        if (t.attempts >= 2) {
+            TripResume.clear(this)
+            NovaLog.warn("RESUME", "Resume failed twice: not trying again")
+            T.toast(this, "Nova could not resume your last trip.", Toast.LENGTH_LONG).show()
+            return
+        }
+        var done = false
+        val d = TBuilder(this).setTitle("Resume navigation?")
+            .setMessage(t.destName)
+            .setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> done = true; TripResume.clear(this) }
+            .setPositiveButton("Resume") { _, _ -> done = true; resumeTrip(t) }
+            .show()
+        // a trip interrupted a few minutes ago carries on by itself
+        if (System.currentTimeMillis() - t.savedAt < TripResume.AUTO_MS) handler.postDelayed({
+            if (!done && !isFinishing && d.isShowing) { done = true; d.dismiss(); resumeTrip(t) }
+        }, 5_000)
+    }
+
+    /** Waits for the map and a position (up to a minute), then calculates the route again from here. */
+    private fun resumeTrip(t: TripResume.Trip, tries: Int = 0) {
+        if (isFinishing || isDestroyed || nav != null || destination != null) return
+        if (!styleReady || (lastPoint ?: lastKnown()) == null) {
+            if (tries < 60) handler.postDelayed({ resumeTrip(t, tries + 1) }, 1_000)
+            else T.toast(this, "Waiting for your GPS position… open Nova again to resume.", Toast.LENGTH_LONG).show()
+            return
+        }
+        TripResume.attempt(this)
+        NovaLog.info("RESUME", "Resuming the last trip")
+        simMode = false
+        fromPlace = null
+        departAt = null
+        destination = Routing.Place(t.destName, "", t.dest)
+        vias = t.vias.map { Routing.Place("", "", it) }
+        fetchRoutes(true)
+    }
+
     // ---------------------------------------------------------------- start navigation
 
     private fun startNavigation() {
@@ -1487,8 +1554,7 @@ class MainActivity : NovaActivity() {
                 follow = true
                 zoomPending = true; camLat = 999.0; userMoved = false
                 listenHub()
-                expanded = false
-                listScroll.visibility = View.GONE
+                collapse()
                 showSheet(true)
             }
             nav?.start()
@@ -1515,7 +1581,7 @@ class MainActivity : NovaActivity() {
                 .setPositiveButton("Yes, end") { _, _ -> n.end(false) }
                 .show()
         } else if (expanded) {
-            collapse()
+            sheetStepBack()
         } else if (routes.isNotEmpty() || destination != null || simMode) {
             clearRoute()
         } else {
@@ -1540,7 +1606,7 @@ class MainActivity : NovaActivity() {
         handler.removeCallbacks(autoMapTask)
         handler.removeCallbacks(hubStopTask)
         if (hubOn) { hubOn = false; LocationHub.stop() }
-        nav?.end(false)
+        nav?.end(false, keepTrip = true)   // closed by the system or swiped away: the trip can be resumed
     }
 
     internal fun clearRoute() {

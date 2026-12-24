@@ -228,10 +228,8 @@ class NavSession(
         if (bt <= 0) return
         val laneH = if (laneWrap.visibility == View.VISIBLE) laneWrap.height + dp(6) else 0
         val want = bt + dp(8) + laneH
-        if (!b.floating) {
-            val lp = b.view.layoutParams as? FrameLayout.LayoutParams ?: return
-            if (lp.topMargin != want) { lp.topMargin = want; b.view.layoutParams = lp }
-        }
+        val lp = b.view.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.topMargin != want) { lp.topMargin = want; b.view.layoutParams = lp }
         placeRec(want)
         fitRightButtons(want + dp(62))
     }
@@ -469,6 +467,7 @@ class NavSession(
         override fun run() {
             if (ended) return
             tick()
+            if (!sim && SystemClock.elapsedRealtime() - resumeSavedAt > 5_000) saveResume()
             handler.postDelayed(this, 500)
         }
     }
@@ -560,7 +559,8 @@ class NavSession(
     fun start() {
         if (!sim) try { SavedRoutes.saveAsync(act, route0, destName, dest, fromName) } catch (_: Throwable) {}
         Supervisor.reset()
-        if (Prefs.pipOn(act)) NavService.start(act)
+        if (!sim) saveResume()
+        if (!sim || Prefs.pipOn(act)) NavService.start(act)   // the navigation notification keeps every real trip alive
         applyLayout(true)
         LocationHub.jumpBaseM = if (Brain.on(act, "gps_jump")) Brain.num(act, "gps_jump") else 0.0
         lastJumps = LocationHub.jumpsIgnored
@@ -645,9 +645,19 @@ class NavSession(
         if (smoothOn) handler.postDelayed(smoothTicker, 33)
     }
 
-    fun end(arrived: Boolean) {
+    private val startedAt = SystemClock.elapsedRealtime()
+    private var resumeSavedAt = 0L
+
+    private fun saveResume() {
+        resumeSavedAt = SystemClock.elapsedRealtime()
+        if (arrivedAt != 0L) TripResume.clear(act)
+        else TripResume.save(act, destName, dest, Providers.activeVia, resumeSavedAt - startedAt > 30_000)
+    }
+
+    fun end(arrived: Boolean, keepTrip: Boolean = false) {
         if (ended) return
         ended = true
+        if (!sim && !keepTrip) TripResume.clear(act)
         RoadEvents.engine = null
         NavService.stop(act)
         handler.removeCallbacksAndMessages(null)
@@ -1373,10 +1383,9 @@ class NavSession(
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         rightColView = rightCol
         satBadge = SatBadge(act, pal).also { b ->
-            // default place: under the banner and the lane row, at the right edge; the person can hold and drag it anywhere
+            // default place: under the banner and the lane row, at the right edge
             val lp = FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(190), dp(12), 0) }
             add(b.view, lp)
-            b.locked = true          // build 65: the badge stays at its place under the lane row; no dragging while driving
         }
         robotBtn = circleText("🤖", pal.card).apply { setOnClickListener { if (searchBtn?.visibility == View.GONE) TBuilder(act).setItems(T.arr(arrayOf("🤖  Ask AI", "🔍  Search")), { _, i -> if (i == 0) act.startActivity(android.content.Intent(act, AskActivity::class.java)) else openSearch() }).show() else act.startActivity(android.content.Intent(act, AskActivity::class.java)) } }
         rightCol.addView(robotBtn!!,
@@ -2196,6 +2205,7 @@ class NavSession(
                 swapEngine(NavEngine(list[0]))
                 dest = p.point
                 destName = p.name
+                resumeSavedAt = 0L
                 spoken.clear()
                 camAlerted.clear()
                 offCount = 0
@@ -3014,6 +3024,7 @@ class NavSession(
         // Arrival
         if (engine.remainingRoute() < 25.0 && arrivedAt == 0L) {
             arrivedAt = SystemClock.elapsedRealtime()
+            if (!sim) TripResume.clear(act)
             say(VoiceGuide.phrase(lang, "arrive"))
             T.toast(act, VoiceGuide.phrase(lang, "arrive"), Toast.LENGTH_LONG).show()
         }
