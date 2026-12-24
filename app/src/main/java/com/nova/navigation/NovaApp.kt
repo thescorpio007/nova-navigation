@@ -14,6 +14,7 @@ class NovaApp : Application() {
         try { Prefs.sanitize(this) } catch (_: Throwable) {}
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
         try { Prefs.defaultsV100(this) } catch (_: Throwable) {}
+        try { Prefs.defaultsV105(this) } catch (_: Throwable) {}
         NovaLog.init(this)
         T.init(this)
         try { Thread { DownloadStore.ensureFolders(applicationContext) }.start() } catch (_: Throwable) {}

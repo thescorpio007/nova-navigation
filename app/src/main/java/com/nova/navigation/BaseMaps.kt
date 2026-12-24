@@ -64,7 +64,7 @@ object BaseMaps {
 
     private fun flowUrl(c: Context, key: String): String =
         if (Prefs.flowStyle(c) == "slow") "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=$key&thickness=2"
-        else "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=3"
+        else "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=4"
 
     private fun incUrl(key: String) = "https://api.tomtom.com/traffic/map/4/tile/incidents/s1/{z}/{x}/{y}.png?key=$key"
 
@@ -104,11 +104,11 @@ object BaseMaps {
                         val fUrl = flowUrl(c, key)
                         val hideZoom = Prefs.flowHideZoom(c)
                         style.addSource(rasterSource(SRC_FLOW) { tiles(listOf(fUrl)); tileSize(256L); maxzoom(22L) })
-                        style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op); minZoom(10.0); if (hideZoom) maxZoom(17.0) })
+                        style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op); if (hideZoom) maxZoom(17.0) })
                     }
                     if (Prefs.ttIncidents(c)) {
                         style.addSource(rasterSource(SRC_INC) { tiles(listOf(incUrl(key))); tileSize(256L); maxzoom(18L) })
-                        style.addLayer(rasterLayer(LYR_INC, SRC_INC) { rasterOpacity(op); minZoom(10.0) })
+                        style.addLayer(rasterLayer(LYR_INC, SRC_INC) { rasterOpacity(op) })
                     }
                     NovaLog.info("MAP", "TomTom layers: flow ${Prefs.ttFlow(c)}, incidents ${Prefs.ttIncidents(c)}, opacity ${(op * 100).toInt()}%")
                 }

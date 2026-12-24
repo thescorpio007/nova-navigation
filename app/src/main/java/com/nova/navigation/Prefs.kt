@@ -82,6 +82,14 @@ object Prefs {
         p.edit().putBoolean("defaults_v100", true).putBoolean("fuse_light", false).apply()
     }
 
+    /** Build 105: TomTom traffic back to the build 99 look, once on every install: flow on all roads, thick, opacity 70, no zoom limit, incidents on. */
+    fun defaultsV105(c: Context) {
+        val p = sp(c)
+        if (p.getBoolean("defaults_v105", false)) return
+        p.edit().putBoolean("defaults_v105", true).putBoolean("tt_flow", true).putBoolean("tt_inc", true)
+            .putString("flow_style", "all").putInt("layer_opacity", 70).putBoolean("flow_hide_zoom", false).apply()
+    }
+
     fun provider(c: Context): String = sp(c).getString("provider", MAPBOX) ?: MAPBOX
     fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
 
@@ -349,11 +357,11 @@ object Prefs {
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
         "car_cmd_on", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
-        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked", "defaults_v100"
+        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked", "defaults_v100", "defaults_v105"
     )
     /** Build 95: values that describe this device's state right now; never copied from a backup, even when device settings are ticked. */
     private val TRANSIENT = setOf("connector_until", "connector_notice", "shut_off", "update_notified", "update_seen", "update_snooze", "defaults_v50",
-        "auto_map_state", "offline_asked_day", "last_lat", "last_lon", "storage_asked", "offline_meta", "defaults_v100")
+        "auto_map_state", "offline_asked_day", "last_lat", "last_lon", "storage_asked", "offline_meta", "defaults_v100", "defaults_v105")
     fun isTransient(k: String) = k in TRANSIENT
 
     /** Build 95: which tick-box part of a backup a setting belongs to. */
@@ -571,14 +579,14 @@ object Prefs {
     fun setTtFlow(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_flow", v).apply()
     fun ttIncidents(c: Context): Boolean = sp(c).getBoolean("tt_inc", false)
     fun setTtIncidents(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_inc", v).apply()
-    fun layerOpacity(c: Context): Int = sp(c).getInt("layer_opacity", 50)
+    fun layerOpacity(c: Context): Int = sp(c).getInt("layer_opacity", 70)
     fun setLayerOpacity(c: Context, v: Int) = sp(c).edit().putInt("layer_opacity", v).apply()
 
     /** Build 100, Settings 2.5: TomTom traffic flow shows only slow and jammed roads (slow) or every road (all). */
-    fun flowStyle(c: Context): String = sp(c).getString("flow_style", "slow").let { if (it == "all") "all" else "slow" }
+    fun flowStyle(c: Context): String = sp(c).getString("flow_style", "all").let { if (it == "slow") "slow" else "all" }
     fun setFlowStyle(c: Context, v: String) = sp(c).edit().putString("flow_style", v).apply()
     /** Settings 2.6: the flow tiles are blurry when zoomed in, so the layer is hidden above zoom 17. */
-    fun flowHideZoom(c: Context): Boolean = sp(c).getBoolean("flow_hide_zoom", true)
+    fun flowHideZoom(c: Context): Boolean = sp(c).getBoolean("flow_hide_zoom", false)
     fun setFlowHideZoom(c: Context, v: Boolean) = sp(c).edit().putBoolean("flow_hide_zoom", v).apply()
 
     /** Settings 6.22: cards about a problem further away than this many minutes of driving stay silent. 0 = any distance. */

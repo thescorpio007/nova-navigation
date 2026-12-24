@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (key cards: delete and rename by button or long press)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: key cards in Settings 1 now fit the screen; long press a key for Test, Use again, Rename, Move and Delete (Yes / No, No default)"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (TomTom traffic back as in build 99)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: TomTom traffic flow on all roads (thick, opacity 70, any zoom) and incidents are back on as in build 99; key rotation kept"
