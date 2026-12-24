@@ -158,7 +158,6 @@ object CarLink {
 
     private fun adapter(c: Context): BluetoothAdapter? = try { (c.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter } catch (_: Throwable) { null }
 
-    fun myDeviceName(): String = myName()
 
     /** Instructions between linked devices: the handler runs them (set by the main screen), the ack handler shows the answers. */
     @Volatile var commandHandler: ((JSONObject, String) -> Unit)? = null
