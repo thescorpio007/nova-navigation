@@ -372,6 +372,13 @@ class MainActivity : NovaActivity() {
         offlineUpdateCard()
         reloadMapIfChanged()
         try {
+            if (BootGuard.takeNotice(this)) {
+                TBuilder(this).setTitle("Nova started with default settings")
+                    .setMessage("Nova crashed twice when it opened, so it started again with default settings (your provider keys were kept). The settings it had are saved: Settings 15.4 puts them back, but that may cause the crash again. The error is in Download/NovaNavigation/Logs.")
+                    .setPositiveButton("OK", null).show()
+            }
+        } catch (_: Throwable) {}
+        try {
             if (nav == null) {
                 SavedRoutes.pendingStart?.let { id -> SavedRoutes.pendingStart = null; showSavedRoute(id) }
                 SavedRoutes.askRoom(this) { }

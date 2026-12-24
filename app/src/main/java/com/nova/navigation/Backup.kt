@@ -31,7 +31,7 @@ object Backup {
 
     fun build(c: Context, pw: String): ByteArray {
         val j = JSONObject().put("app", "nova-navigation").put("build", BuildInfo.label(c))
-            .put("data", Prefs.exportAll(c))
+            .put("data", Prefs.exportAll(c)).put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
         val tf = File(c.filesDir, "trips.json")
         j.put("trips", if (tf.exists()) tf.readText() else "[]")
         j.put("brain", Brain.export(c))
@@ -61,10 +61,38 @@ object Backup {
         }
     }
 
-    fun restore(c: Context, j: JSONObject) {
-        Prefs.importAll(c, j.getJSONObject("data"))
+    private fun undoFile(c: Context) = File(c.filesDir, "pre_restore.json")
+
+    /** Build 88: a copy of this device's settings, trips and Brain, kept before every restore (Settings 15.4 puts it back). */
+    fun snapshot(c: Context) {
+        try {
+            val tf = File(c.filesDir, "trips.json")
+            val s = JSONObject().put("at", System.currentTimeMillis()).put("data", Prefs.exportAll(c))
+                .put("trips", if (tf.exists()) tf.readText() else "[]").put("brain", Brain.export(c))
+            undoFile(c).writeText(s.toString())
+        } catch (e: Throwable) { NovaLog.warn("BACKUP", "Could not keep a copy before the restore: ${e.message}") }
+    }
+
+    fun hasUndo(c: Context) = undoFile(c).exists()
+
+    fun undo(c: Context): Boolean = try {
+        val s = JSONObject(undoFile(c).readText())
+        Prefs.importAll(c, s.getJSONObject("data"))
+        Prefs.sanitize(c)
+        File(c.filesDir, "trips.json").writeText(s.optString("trips", "[]"))
+        if (s.has("brain")) Brain.import(c, s.optString("brain"))
+        undoFile(c).delete()
+        NovaLog.info("BACKUP", "The settings kept before the last restore were put back")
+        true
+    } catch (e: Throwable) { NovaLog.error("BACKUP", "Undo failed", e); false }
+
+    /** Returns how many values were skipped. [withDevice]: also take the settings that belong to the device that made the backup. */
+    fun restore(c: Context, j: JSONObject, withDevice: Boolean = false): Int {
+        snapshot(c)
+        val skipped = Prefs.importSafe(c, j.getJSONObject("data"), withDevice)
         File(c.filesDir, "trips.json").writeText(j.optString("trips", "[]"))
         if (j.has("brain")) Brain.import(c, j.optString("brain"))
-        NovaLog.info("BACKUP", "Restored from a backup made with build ${j.optString("build")}")
+        NovaLog.info("BACKUP", "Restored from a backup made with build ${j.optString("build")} on ${j.optString("device", "?")}; device settings ${if (withDevice) "taken from the backup" else "kept as on this device"}; $skipped value(s) skipped")
+        return skipped
     }
 }

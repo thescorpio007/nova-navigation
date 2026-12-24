@@ -321,6 +321,70 @@ object Prefs {
     fun exportAll(c: Context): JSONObject =
         JSONObject().put("prefs", dump(sp(c).all)).put("secure", dump(secure(c)?.all ?: emptyMap<String, Any>()))
 
+    /** Build 88: settings that belong to one device (screen, Car link, offline maps, update state). A backup from another device does not replace them. */
+    private val DEVICE_PLAIN = setOf(
+        "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
+        "car_cmd_on", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
+        "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
+        "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full"
+    )
+    private val SECURE_OK = setOf("mapbox_token", "tomtom_key", "google_key", "relay_token")
+
+    private fun putEntry(ed: android.content.SharedPreferences.Editor, k: String, e: JSONObject) {
+        when (e.getString("t")) {
+            "s" -> ed.putString(k, e.getString("v"))
+            "i" -> ed.putInt(k, e.getInt("v"))
+            "l" -> ed.putLong(k, e.getLong("v"))
+            "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
+            "b" -> ed.putBoolean(k, e.getBoolean("v"))
+            "ss" -> { val a = e.getJSONArray("v"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+        }
+    }
+
+    /**
+     * Restore for a backup made on another device (or this one): every value is read on its own, a bad value is skipped and logged,
+     * and unless [withDevice] the device's own settings (see DEVICE_PLAIN) are kept. Returns how many values were skipped.
+     */
+    fun importSafe(c: Context, o: JSONObject, withDevice: Boolean): Int {
+        if (withDevice) { importAll(c, o); sanitize(c); return 0 }
+        var skipped = 0
+        val prefs = o.getJSONObject("prefs")
+        val ed = sp(c).edit()
+        for (k in sp(c).all.keys.toList()) if (k !in DEVICE_PLAIN) ed.remove(k)
+        for (k in prefs.keys()) {
+            if (k in DEVICE_PLAIN) continue
+            try { putEntry(ed, k, prefs.getJSONObject(k)) } catch (e: Throwable) { skipped++; NovaLog.warn("BACKUP", "Skipped setting $k: ${e.message}") }
+        }
+        ed.commit()
+        val so = o.optJSONObject("secure")
+        val sec = secure(c)
+        if (so != null && sec != null) {
+            val se = sec.edit()
+            for (k in so.keys()) {
+                if (!(k in SECURE_OK || k.startsWith("ai_keys_"))) continue
+                try { putEntry(se, k, so.getJSONObject(k)) } catch (e: Throwable) { skipped++; NovaLog.warn("BACKUP", "Skipped secret $k: ${e.message}") }
+            }
+            se.commit()
+        }
+        sanitize(c)
+        return skipped
+    }
+
+    /** Build 88: values that would break the screens are removed (defaults are then used). Runs after a restore and at every start. */
+    fun sanitize(c: Context) {
+        val p = sp(c)
+        val ed = p.edit()
+        try { val s = p.getInt("box_scale", 100); if (s !in 60..250) ed.remove("box_scale") } catch (_: Throwable) { ed.remove("box_scale") }
+        try { if (p.getString("box_orient", "auto") !in setOf("auto", "landscape", "portrait")) ed.remove("box_orient") } catch (_: Throwable) { ed.remove("box_orient") }
+        for (k in listOf("recents", "saved_places", "sim_history", "my_cams", "layout_v1", "offline_meta", "linked_phones")) {
+            try {
+                val v = p.getString(k, null)
+                if (!v.isNullOrEmpty()) org.json.JSONTokener(v).nextValue()
+            } catch (_: Throwable) { ed.remove(k); NovaLog.warn("BACKUP", "Setting $k could not be read and was reset") }
+        }
+        ed.commit()
+    }
+
     fun importAll(c: Context, o: JSONObject) {
         load(sp(c).edit(), o.getJSONObject("prefs"))
         secure(c)?.let { load(it.edit(), o.getJSONObject("secure")) }

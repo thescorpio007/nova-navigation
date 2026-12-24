@@ -10,6 +10,8 @@ import android.os.Looper
 class NovaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        try { BootGuard.check(this) } catch (_: Throwable) {}
+        try { Prefs.sanitize(this) } catch (_: Throwable) {}
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
         NovaLog.init(this)
         T.init(this)

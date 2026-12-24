@@ -25,6 +25,13 @@ object NovaLog {
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
                 write("CRASH", "thread=${t.name}", e)
+                BootGuard.markCrash(app)
+                try {
+                    val head = "Nova Navigation crash\n" + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()) + "\nbuild " + BuildInfo.label(app) +
+                        " · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL + "\nthread " + t.name + "\n\n" + e.stackTraceToString() +
+                        "\n\n--- last log lines ---\n" + read().lines().takeLast(80).joinToString("\n")
+                    DownloadStore.write(app, "Logs", "NovaNavigation-last-crash.txt", head.toByteArray())
+                } catch (_: Throwable) {}
                 app.getSharedPreferences("nova_nav", Context.MODE_PRIVATE)
                     .edit().putString(CRASH_FLAG, e.javaClass.simpleName + ": " + (e.message ?: "")).commit()
             } catch (_: Throwable) {
