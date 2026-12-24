@@ -11,7 +11,7 @@ object LinkReader {
         val hasPoint: Boolean get() = lat != null && lon != null
     }
 
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build()
 

@@ -13,7 +13,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Build 107, Settings 11.23: the Transfer folder between trusted linked phones: status, Send files, what moved. */
+/** Build 107, Settings 23.2: the Transfer folder between trusted linked phones: status, Send files, what moved. */
 class TransferActivity : NovaActivity() {
     private lateinit var p: Theme.Pal
     private lateinit var content: LinearLayout
@@ -69,14 +69,14 @@ class TransferActivity : NovaActivity() {
         val peers = CarLink.transferPeers()
         val ready = peers.filter { FileTransfer.allowed(this, it) }
         val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        card.addView(line(T.t(if (on) "Switch 11.22: on" else "Switch 11.22: off. Nothing is sent or received."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
+        card.addView(line(T.t(if (on) "Switch 23.1: on" else "Switch 23.1: off. Nothing is sent or received."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
         card.addView(line(
             if (peers.isEmpty()) T.t("No phone is linked now (Car link, Settings 11).")
             else peers.joinToString("\n") { q ->
                 q.name + " · " + T.t(when {
                     q.key == null -> "plain paired link: files refused (link it by code)"
                     LinkedPhones.get(this, q.addr)?.trusted != true -> "not trusted yet (Linked phones, Settings 11.17)"
-                    !on -> "waiting for switch 11.22"
+                    !on -> "waiting for switch 23.1"
                     else -> "ready"
                 }) + " · " + CarLink.pathOf(q)
             }, 13f, p.sub))
@@ -92,7 +92,7 @@ class TransferActivity : NovaActivity() {
         content.addView(NButton(this).apply {
             text = "📤 Send files…"; isAllCaps = false
             setOnClickListener {
-                if (!on) { T.toast(this@TransferActivity, "Switch on 11.22 first.", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                if (!on) { T.toast(this@TransferActivity, "Switch on 23.1 first.", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
                 pick.launch(arrayOf("*/*"))
             }
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })

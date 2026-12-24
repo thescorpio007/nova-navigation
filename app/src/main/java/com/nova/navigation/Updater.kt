@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 /** Self-update from GitHub Releases: check, download, verify SHA-256, one tap to install. */
 object Updater {
     private const val LATEST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases/latest"
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .build()

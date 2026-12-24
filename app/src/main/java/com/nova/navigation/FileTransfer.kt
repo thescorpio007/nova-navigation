@@ -22,7 +22,7 @@ import kotlin.concurrent.thread
  *   To other phone    everything put here is sent by itself to every trusted phone that is linked (once per file)
  *   From other phone  everything that arrives
  * Only a phone marked Trusted (Linked phones) on an encrypted code link can send or receive; this phone's switch
- * (Settings 11.22) must be on. Files travel in small encrypted pieces over the Car link, can resume after a break,
+ * (Settings 23.1) must be on. Files travel in small encrypted pieces over the Car link, can resume after a break,
  * and are checked with SHA-256 before they are saved. Nova never opens or runs a received file.
  */
 object FileTransfer {
@@ -230,7 +230,7 @@ object FileTransfer {
         val tid = j.optString("tid")
         when (j.optString("ft")) {
             "start" -> {
-                if (!allowed(c, p)) { CarLink.sendTo(p, JSONObject().put("ft", "no").put("tid", tid).put("why", "This phone does not accept files from ${CarLink.myDeviceName()} (switch 11.22 off or phone not trusted).")); return }
+                if (!allowed(c, p)) { CarLink.sendTo(p, JSONObject().put("ft", "no").put("tid", tid).put("why", "This phone does not accept files from ${CarLink.myDeviceName()} (switch 23.1 off or phone not trusted).")); return }
                 val name = safeName(j.optString("name")); val size = j.optLong("size", -1)
                 if (size < 0) { CarLink.sendTo(p, JSONObject().put("ft", "no").put("tid", tid).put("why", "bad size")); return }
                 val dir = File(c.cacheDir, "ft_in"); dir.mkdirs()

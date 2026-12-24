@@ -178,6 +178,10 @@
             android:name=".TransferActivity"
             android:exported="false"
             android:label="File transfer" />
+        <activity
+            android:name=".NetShareActivity"
+            android:exported="false"
+            android:label="Internet sharing" />
 
         <activity
             android:name=".LinkedPhonesActivity"

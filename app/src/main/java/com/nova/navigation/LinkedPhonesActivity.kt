@@ -80,14 +80,14 @@ class LinkedPhonesActivity : NovaActivity() {
                     T.toast(this, "Link this phone by code first (Settings 11.6 and 11.7, or 11.20 and 11.21).", android.widget.Toast.LENGTH_LONG).show(); render()
                 } else if (v) {
                     TBuilder(this).setTitle("Trust this phone?")
-                        .setMessage(ph.name + ": " + T.t("it can send you files and receive yours without asking, in both ways, over the encrypted link (Settings 11.22 must be on). Received files are only saved, never opened. Trust only a phone that is yours."))
+                        .setMessage(ph.name + ": " + T.t("it can send you files and receive yours without asking, in both ways, over the encrypted link (Settings 23.1 must be on). Received files are only saved, never opened. Trust only a phone that is yours."))
                         .setNegativeButton("No") { _, _ -> render() }
                         .setPositiveButton("Yes, trust it") { _, _ -> ph.trusted = true; LinkedPhones.save(this, ph); render() }
                         .setOnCancelListener { render() }
                         .show()
                 } else { ph.trusted = false; LinkedPhones.save(this, ph) }
             })
-            c.addView(sw(T.t("Share my internet with this phone"), T.t("This phone may use my internet for Nova's own requests (search, routes, traffic, AI). Needs Trusted, Settings 11.25 on, and the encrypted code link. Off by default."), ph.netOut) { v ->
+            c.addView(sw(T.t("Share my internet with this phone"), T.t("This phone may use my internet for Nova's own requests (search, routes, traffic, AI). Needs Trusted, Settings 23.4 on, and the encrypted code link. Off by default."), ph.netOut) { v ->
                 if (v && !ph.trusted) {
                     T.toast(this, "Trust this phone first (switch above).", android.widget.Toast.LENGTH_LONG).show(); render()
                 } else if (v) {
@@ -99,7 +99,7 @@ class LinkedPhonesActivity : NovaActivity() {
                         .show()
                 } else { ph.netOut = false; LinkedPhones.save(this, ph) }
             })
-            c.addView(sw(T.t("Use this phone's internet"), T.t("When this phone has no internet, Nova's own requests go through this phone (it must share with me). Needs Trusted and Settings 11.25 on."), ph.netIn) { v ->
+            c.addView(sw(T.t("Use this phone's internet"), T.t("When this phone has no internet, Nova's own requests go through this phone (it must share with me). Needs Trusted and Settings 23.4 on."), ph.netIn) { v ->
                 if (v && !ph.trusted) {
                     T.toast(this, "Trust this phone first (switch above).", android.widget.Toast.LENGTH_LONG).show(); render()
                 } else { ph.netIn = v; LinkedPhones.save(this, ph) }

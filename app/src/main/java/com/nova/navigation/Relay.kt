@@ -26,7 +26,7 @@ object Relay {
     private const val REPO = "thescorpio007/nova-test-relay"
     private const val API = "https://api.github.com/repos/$REPO/contents"
     private val JSON = "application/json".toMediaType()
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

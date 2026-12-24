@@ -102,7 +102,7 @@ object DownloadStore {
         "Backups" to "Password-locked backups (.novanav).",
         "Brain" to "Brain rules and history.",
         "TripRecords" to "Trip records made by the recorder.",
-        "Transfer/To other phone" to "Put files here: they are sent by themselves to every trusted phone linked by code (Settings 11.22 must be on).",
+        "Transfer/To other phone" to "Put files here: they are sent by themselves to every trusted phone linked by code (Settings 23.1 must be on).",
         "Transfer/From other phone" to "Files that arrive from a trusted linked phone."
     )
 

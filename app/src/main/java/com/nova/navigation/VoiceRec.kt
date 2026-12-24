@@ -21,7 +21,7 @@ object VoiceRec {
     private var file: File? = null
     private var startedAt = 0L
 
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor).connectTimeout(15, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
 
     val recording: Boolean get() = rec != null
     fun seconds(): Int = if (rec == null) 0 else ((System.currentTimeMillis() - startedAt) / 1000).toInt()

@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Internet sharing through Nova between trusted phones)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Nova own web requests can use a trusted linked phone internet, per phone and in both ways (Settings 11.25 and Linked phones), over the encrypted Car link (Wi-Fi when shared, else Bluetooth)"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Sharing section: files and internet, test page, wider internet sharing)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: new Settings 23 Sharing (files and internet) below Car link, internet sharing status and test page with the exact missing step, internet sharing now covers every Nova request (search, routes, updates check, key tests, links, voice), option to use the other phone first"

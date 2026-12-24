@@ -69,6 +69,7 @@ open class SettingsActivity : NovaActivity() {
         Group("12", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
         Group("4", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report"),
         Group("11", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join"),
+        Group("23", "sharing", "Sharing: files and internet", "🔗", "#FF6F00", "sharing files transfer internet share trusted phones folder wifi bluetooth hotspot tethering send receive"),
         Group("2", "mapbase", "Map base & layers", "🗺", "#5C6BC0", "map base layers satellite dark tomtom openstreetmap traffic flow incidents opacity style")
     )
 
@@ -178,7 +179,7 @@ open class SettingsActivity : NovaActivity() {
         }
         block("Maps", listOf("providers", "mapbase", "map", "mapitems", "offline"))
         block("Driving", listOf("navigation", "vehicle", "alerts", "voice"))
-        block("Location and connections", listOf("gps", "carlink", "permissions"))
+        block("Location and connections", listOf("gps", "carlink", "sharing", "permissions"))
         block("Your data", listOf("trips", "ai", "backup"))
         block("App", listOf("general", "simulation", "recorder", "brain", "connector", "issues", "about"))
 
@@ -499,35 +500,8 @@ open class SettingsActivity : NovaActivity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
                     .show()
-            },
-            Ui.switchRow(ctx, p, "📂", "#FF6F00", "11.22", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
-                if (v) {
-                    TBuilder(ctx).setTitle("Switch file transfer on?")
-                        .setMessage("Files in Download/NovaNavigation/Transfer/To other phone are sent by themselves to every trusted phone that is linked by code, and files from a trusted phone are saved in From other phone. Trust a phone in 11.17.")
-                        .setNegativeButton("No") { _, _ -> recreate() }
-                        .setPositiveButton("Yes, switch on") { _, _ -> Prefs.setFtOn(ctx, true); Thread { FileTransfer.ensure(ctx) }.start() }
-                        .setOnCancelListener { recreate() }
-                        .show()
-                } else Prefs.setFtOn(ctx, false)
-            },
-            Ui.row(ctx, p, "🗂️", "#FF6F00", "11.23", "Transfer folder", "Status, Send files, what moved") {
-                startActivity(Intent(ctx, TransferActivity::class.java))
-            },
-            Ui.switchRow(ctx, p, "🌐", "#FF6F00", "11.25", "Internet sharing through Nova", Prefs.netShareOn(ctx)) { on ->
-                if (on) {
-                    TBuilder(ctx).setTitle("Turn on internet sharing?")
-                        .setMessage("Nova's own web requests can pass between trusted linked phones, in both ways, but only for phones you switch on in Linked phones (11.17): \"Share my internet with this phone\" and \"Use this phone's internet\". Only the encrypted code link is used (Wi-Fi when both share a network, else Bluetooth). It uses the data plan of the phone that shares.")
-                        .setNegativeButton("No") { _, _ -> recreate() }
-                        .setPositiveButton("Yes, turn on") { _, _ -> Prefs.setNetShareOn(ctx, true) }
-                        .setOnCancelListener { recreate() }
-                        .show()
-                } else Prefs.setNetShareOn(ctx, false)
-            },
-            Ui.switchRow(ctx, p, "📶", "#FF6F00", "11.24", "Use Wi-Fi for files when both phones share a network", Prefs.ftWifi(ctx)) { Prefs.setFtWifi(ctx, it) }
+            }
         ))
-        addNote("11.25 (build 110): Nova's own requests (search, routes, traffic, AI, updates) use a linked phone's internet when this phone has none, and the other way round, per phone (Linked phones 11.17). Off by default; not for map pictures drawn by the Mapbox engine or other apps. It is slower than direct internet and uses the sharing phone's data plan.")
-        addNote("11.24 (build 109): when two trusted phones are on the same Wi-Fi (or one is the hotspot of the other), files go over a direct encrypted connection, much faster than Bluetooth; the phones swap their addresses over the Bluetooth link and prove they hold the same session key first. If the network blocks phone to phone (guest networks, client isolation) Nova stays on Bluetooth. The page 11.23 shows which path is in use.")
-        addNote("11.22 and 11.23 (build 107): one folder, Download/NovaNavigation/Transfer, on every phone. Put a file in To other phone and it goes by itself to every trusted phone that is linked now (once per file); what arrives is saved in From other phone and never overwrites a file. Trust a phone once in 11.17 (it must be linked by code); then files move both ways without asking, only over the encrypted link, in small pieces that carry on after a break and are checked before saving. Nova never opens or runs a received file. Bluetooth is slow (about 1 MB in 5 to 10 seconds). Files copied in with a file manager need All files access (12.6); the Send files button in 11.23 always works.")
         addNote("11.20 and 11.21 (build 101): link two phones with 6 numbers when one of them has no camera, for example the car box. One phone shows 6 numbers, the other types them (either phone can show). The numbers are worked out from a one-time key that the two phones make between them, so they only match if nobody is listening in the middle; nothing secret is sent. The showing phone allows 3 wrong tries, then stops. The link is encrypted and remembered like a link made with the code (11.6 and 11.7).")
         addNote("11.17 to 11.19 (build 81): 11.17 lists every phone that linked, with the switches Permanent (never expires; use it for the car box), Allowed on the paired link and Accept commands from this phone, and Forget. 11.18 Secure links only: only phones linked by code (encrypted by Nova) can connect; a phone marked Allowed on the paired link is the exception. Switch it on only after your phones are linked by code and work. 11.19: a phone that was not used for 90 days must be linked again by code, unless it is marked Permanent. Commands (11.13) are off until you switch them on, and every command asks first on the device.")
         addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger; the layout is the phone layout, scaled). 11.11 makes the box use the phone's position while it arrives, so the box needs no GPS. 11.12 chooses the internet the map download may use: Wi-Fi, or Bluetooth tethering from the phone (turn on Bluetooth tethering on the phone and pair it; it is slow). 11.13 to 11.16: the phone can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth: the box downloads them from the internet.")
@@ -1199,6 +1173,7 @@ open class SettingsActivity : NovaActivity() {
             "permissions" -> buildPermissions()
             "mapitems" -> buildMapItems()
             "carlink" -> buildCarLink()
+            "sharing" -> buildSharing()
             "mapbase" -> buildMapBase()
             "backup" -> {
                 val make = Ui.row(ctx, p, "💾", "#D9534F", "15.1", "Create a backup", "Settings, keys, saved places and trips, locked with your password")
@@ -1327,6 +1302,44 @@ open class SettingsActivity : NovaActivity() {
                 Ui.switchRow(ctx, p, "📶", "#34A853", "20.3", "Download updates on Wi-Fi automatically (you still tap Install)", Prefs.autoWifiUpdate(ctx)) { Prefs.setAutoWifiUpdate(ctx, it) }
             ))
         }
+    }
+
+    /** Settings 23 (build 111): files and internet between trusted linked phones, shown below Car link. */
+    private fun buildSharing() {
+        addCard(listOf(
+            Ui.switchRow(ctx, p, "📂", "#FF6F00", "23.1", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
+                if (v) {
+                    TBuilder(ctx).setTitle("Switch file transfer on?")
+                        .setMessage("Files in Download/NovaNavigation/Transfer/To other phone are sent by themselves to every trusted phone that is linked by code, and files from a trusted phone are saved in From other phone. Trust a phone in Linked phones.")
+                        .setNegativeButton("No") { _, _ -> recreate() }
+                        .setPositiveButton("Yes, switch on") { _, _ -> Prefs.setFtOn(ctx, true); Thread { FileTransfer.ensure(ctx) }.start() }
+                        .setOnCancelListener { recreate() }
+                        .show()
+                } else Prefs.setFtOn(ctx, false)
+            },
+            Ui.row(ctx, p, "🗂️", "#FF6F00", "23.2", "Transfer folder", "Status, Send files, what moved") {
+                startActivity(Intent(ctx, TransferActivity::class.java))
+            },
+            Ui.switchRow(ctx, p, "📶", "#FF6F00", "23.3", "Use Wi-Fi for files when both phones share a network", Prefs.ftWifi(ctx)) { Prefs.setFtWifi(ctx, it) },,
+            Ui.switchRow(ctx, p, "🌐", "#FF6F00", "23.4", "Internet sharing through Nova", Prefs.netShareOn(ctx)) { on ->
+                if (on) {
+                    TBuilder(ctx).setTitle("Turn on internet sharing?")
+                        .setMessage("Nova's own web requests can pass between trusted linked phones, in both ways, but only for phones you switch on in Linked phones: \"Share my internet with this phone\" and \"Use this phone's internet\". Only the encrypted code link is used (Wi-Fi when both share a network, else Bluetooth). It uses the data plan of the phone that shares.")
+                        .setNegativeButton("No") { _, _ -> recreate() }
+                        .setPositiveButton("Yes, turn on") { _, _ -> Prefs.setNetShareOn(ctx, true) }
+                        .setOnCancelListener { recreate() }
+                        .show()
+                } else Prefs.setNetShareOn(ctx, false)
+            },
+            Ui.row(ctx, p, "🧪", "#FF6F00", "23.5", "Internet sharing: status and test", "Per phone: what is missing, test request, hotspot and tethering") {
+                startActivity(Intent(ctx, NetShareActivity::class.java))
+            },
+            Ui.switchRow(ctx, p, "⚡", "#FF6F00", "23.6", "Use the other phone's internet first (even when this phone has internet)", Prefs.netShareForce(ctx)) { Prefs.setNetShareForce(ctx, it) },
+            Ui.row(ctx, p, "📱", "#FF6F00", "23.7", "Linked phones", "Trusted, share my internet, use this phone's internet, per phone") {
+                startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
+            }
+        ))
+        addNote("23.1 to 23.7 (build 111): files and internet between your own phones, in both ways, only over the encrypted code link (Settings 11.6, 11.7 or 11.20, 11.21) and only for phones you mark Trusted in Linked phones (23.7). Files: put them in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Internet: per phone you switch on \"Share my internet with this phone\" on the phone that has internet and \"Use this phone's internet\" on the phone that has none; Nova's own requests (search, routes, traffic, AI, update check, key tests, links) then go through it. Map pictures drawn by the map engine, other apps and big downloads do not pass. 23.5 shows what is missing and runs a real test. For the whole phone use hotspot or Bluetooth tethering (buttons in 23.5). Wi-Fi is used when both phones share a network (23.3), else Bluetooth; Bluetooth is slow.")
     }
 
     private fun openRecords(act: androidx.appcompat.app.AppCompatActivity) = Recorder.openList(act)

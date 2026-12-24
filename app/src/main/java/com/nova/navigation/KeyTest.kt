@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit
 
 /** "Test key" buttons. Return a plain sentence for the user; every result is also logged. */
 object KeyTest {
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
