@@ -2,6 +2,7 @@ package com.nova.navigation
 
 import android.content.Context
 import com.mapbox.bindgen.Value
+import com.mapbox.maps.LayerPosition
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.layers.addLayer
 import com.mapbox.maps.extension.style.layers.addLayerAt
@@ -32,6 +33,9 @@ object BaseMaps {
     private const val LYR_FLOW = "nova-flow-lyr"
     private const val SRC_INC = "nova-inc-src"
     private const val LYR_INC = "nova-inc-lyr"
+    private const val SRC_MBT = "nova-mbtraffic-src"
+    private const val LYR_MBT = "nova-mbtraffic-lyr"
+    private var lastNight = false
 
     private var hidden: List<String> = emptyList()
     private var rasterActive = false
@@ -53,10 +57,16 @@ object BaseMaps {
 
     /** A short text of the choices, used to see whether the map must be reloaded. */
     fun signature(c: Context, night: Boolean) =
-        "${Prefs.baseMap(c)}|$night|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).isNotEmpty()}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
+        "${Prefs.baseMap(c)}|$night|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
 
     private fun tomtomBaseUrl(key: String, night: Boolean) =
         "https://api.tomtom.com/map/1/tile/basic/${if (night) "night" else "main"}/{z}/{x}/{y}.png?key=$key"
+
+    private fun flowUrl(c: Context, key: String): String =
+        if (Prefs.flowStyle(c) == "slow") "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=$key&thickness=2"
+        else "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=3"
+
+    private fun incUrl(key: String) = "https://api.tomtom.com/traffic/map/4/tile/incidents/s1/{z}/{x}/{y}.png?key=$key"
 
     /** Called after every style load, before routes and map items are drawn. */
     fun apply(c: Context, style: Style, night: Boolean) {
@@ -65,6 +75,7 @@ object BaseMaps {
         ttErrors = 0
         ttCreditHits = 0
         ttCut = false
+        lastNight = night
         hidden = emptyList()
         localize(c, style)
         val base = Prefs.baseMap(c)
@@ -90,20 +101,19 @@ object BaseMaps {
                     note = "TomTom traffic layers need the TomTom key (Settings 1.3)."
                 } else {
                     if (Prefs.ttFlow(c)) {
-                        val slow = Prefs.flowStyle(c) == "slow"
-                        val flowUrl = if (slow) "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=$key&thickness=2"
-                            else "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=3"
+                        val fUrl = flowUrl(c, key)
                         val hideZoom = Prefs.flowHideZoom(c)
-                        style.addSource(rasterSource(SRC_FLOW) { tiles(listOf(flowUrl)); tileSize(256L); maxzoom(22L) })
+                        style.addSource(rasterSource(SRC_FLOW) { tiles(listOf(fUrl)); tileSize(256L); maxzoom(22L) })
                         style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op); minZoom(10.0); if (hideZoom) maxZoom(17.0) })
                     }
                     if (Prefs.ttIncidents(c)) {
-                        style.addSource(rasterSource(SRC_INC) { tiles(listOf("https://api.tomtom.com/traffic/map/4/tile/incidents/s1/{z}/{x}/{y}.png?key=$key")); tileSize(256L); maxzoom(18L) })
+                        style.addSource(rasterSource(SRC_INC) { tiles(listOf(incUrl(key))); tileSize(256L); maxzoom(18L) })
                         style.addLayer(rasterLayer(LYR_INC, SRC_INC) { rasterOpacity(op); minZoom(10.0) })
                     }
                     NovaLog.info("MAP", "TomTom layers: flow ${Prefs.ttFlow(c)}, incidents ${Prefs.ttIncidents(c)}, opacity ${(op * 100).toInt()}%")
                 }
             }
+            if (Prefs.mbTraffic(c)) addMapboxTraffic(c, style, op)
         } catch (e: Throwable) {
             NovaLog.error("MAP", "Could not add the base map or layers", e)
             restore(style)
@@ -129,6 +139,47 @@ object BaseMaps {
         } catch (e: Throwable) {
             NovaLog.warn("MAP", "Map language not applied: ${e.message}")
         }
+    }
+
+    /** Build 102: Mapbox's own live traffic (vector tiles, no TomTom quota). Slow roads only, or all roads when the flow style is "all". */
+    private fun addMapboxTraffic(c: Context, style: Style, op: Double) {
+        try {
+            val all = Prefs.flowStyle(c) == "all"
+            val src = Value.fromJson("{\"type\":\"vector\",\"url\":\"mapbox://mapbox.mapbox-traffic-v1\"}").value
+            if (src == null) { NovaLog.warn("MAP", "Mapbox traffic source could not be made"); return }
+            style.addStyleSource(SRC_MBT, src)
+            val filter = if (all) "" else "\"filter\":[\"in\",[\"get\",\"congestion\"],[\"literal\",[\"moderate\",\"heavy\",\"severe\"]]],"
+            val json = "{\"id\":\"$LYR_MBT\",\"type\":\"line\",\"source\":\"$SRC_MBT\",\"source-layer\":\"traffic\",\"minzoom\":8," + filter +
+                "\"layout\":{\"line-cap\":\"round\",\"line-join\":\"round\"}," +
+                "\"paint\":{\"line-width\":[\"interpolate\",[\"exponential\",1.5],[\"zoom\"],8,1,12,2.5,15,5,18,10]," +
+                "\"line-opacity\":$op," +
+                "\"line-color\":[\"match\",[\"get\",\"congestion\"],\"moderate\",\"#FFA000\",\"heavy\",\"#E53935\",\"severe\",\"#7B0000\",\"#43A047\"]}}"
+            val lyr = Value.fromJson(json).value
+            if (lyr == null) { NovaLog.warn("MAP", "Mapbox traffic layer could not be made"); return }
+            style.addStyleLayer(lyr, LayerPosition(null, null, null))
+            NovaLog.info("MAP", "Mapbox traffic layer on (${if (all) "all roads" else "slow roads only"})")
+        } catch (e: Throwable) {
+            NovaLog.warn("MAP", "Mapbox traffic layer failed: ${e.message}")
+        }
+    }
+
+    /** Build 102: the TomTom key ran out: rest it and point the TomTom tile sources at the next key. False when no other key is ready. */
+    private fun rotateTomTom(c: Context, style: Style?, why: String): Boolean {
+        if (style == null) return false
+        Keys.markFailed(c, Prefs.TOMTOM, Prefs.tomtomKey(c), why)
+        val next = Keys.usable(c, Prefs.TOMTOM).firstOrNull() ?: return false
+        return try {
+            fun setTiles(id: String, url: String) {
+                if (!style.styleSourceExists(id)) return
+                val v = Value.fromJson("[\"$url\"]").value ?: return
+                style.setStyleSourceProperty(id, "tiles", v)
+            }
+            setTiles(SRC_FLOW, flowUrl(c, next))
+            setTiles(SRC_INC, incUrl(next))
+            if (Prefs.baseMap(c) == "tomtom") setTiles(SRC_BASE, tomtomBaseUrl(next, lastNight))
+            ttErrors = 0
+            true
+        } catch (e: Throwable) { NovaLog.warn("MAP", "Could not point TomTom tiles at the next key: ${e.message}"); false }
     }
 
     private fun isCredit(msg: String?): Boolean =
@@ -158,7 +209,10 @@ object BaseMaps {
         val ttSrc = sourceId == SRC_FLOW || sourceId == SRC_INC || sourceId == SRC_BASE
         if (isCredit(msg) || (ttSrc && msg != null && msg.contains("status code 429"))) {
             ttCreditHits++
-            if (ttCreditHits >= 3) cutTomTom(c, style, if (isCredit(msg)) "HTTP 403, no credits" else "HTTP 429, too many requests")
+            if (ttCreditHits >= 3) {
+                val why = if (isCredit(msg)) "HTTP 403, no credits" else "HTTP 429, too many requests"
+                if (rotateTomTom(c, style, why)) ttCreditHits = 0 else cutTomTom(c, style, why)
+            }
             return
         }
         if (style == null) return

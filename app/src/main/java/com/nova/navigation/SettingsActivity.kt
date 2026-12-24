@@ -604,7 +604,9 @@ open class SettingsActivity : NovaActivity() {
             choose("Flow style", fs, if (Prefs.flowStyle(ctx) == "all") 1 else 0) { i -> Prefs.setFlowStyle(ctx, if (i == 1) "all" else "slow"); recreate() }
         }
         val r6 = Ui.switchRow(ctx, p, "🔎", "#5C6BC0", "2.6", "Hide flow when zoomed in", Prefs.flowHideZoom(ctx)) { Prefs.setFlowHideZoom(ctx, it) }
-        addCard(listOf(r1, r2, r3, r4, r5, r6))
+        val r7 = Ui.switchRow(ctx, p, "🛣", "#5C6BC0", "2.7", "Mapbox traffic layer", Prefs.mbTraffic(ctx)) { Prefs.setMbTraffic(ctx, it) }
+        addCard(listOf(r1, r2, r3, r4, r5, r6, r7))
+        addNote("2.7 (build 102): Mapbox's own live traffic drawn over the map, using your Mapbox token and not the TomTom allowance. It follows 2.4 opacity and 2.5 flow style (slow roads only, or all roads). Off until you switch it on. Whether Mapbox has traffic data for your area is not confirmed for the UAE: switch it on and look at the map. Changes show the next time the map opens.")
         addNote("2.5 and 2.6 (build 100): the TomTom flow tiles are only about 256 pixels wide, so they look blurry when zoomed in. Slow roads only draws thin lines just on slow or jammed roads; All roads colours every road, free-flowing ones green. With 2.6 on, the flow layer is hidden when you zoom in closer than level 17. Changes show the next time the map opens.")
         addNote("The map changes the next time you open the map screen, and also from the Layers button on the map. Mapbox styles are the default. The TomTom base map and the two traffic layers need the TomTom key (Settings 1.3), internet, and count against your TomTom free allowance (tiles are limited per day). OpenStreetMap standard tiles are free but only for light use. Offline maps stay Mapbox only, and only the Mapbox and TomTom base maps have a dark version. If a base map fails to load Nova goes back to Mapbox and tells you. Traffic layers are drawn under your route, also on the driving screen.")
     }
@@ -1453,20 +1455,10 @@ open class SettingsActivity : NovaActivity() {
         addCard(listOf(prov))
         addNote("The map picture is always Mapbox. If the chosen provider fails, Nova tries the others that have a key, and OpenStreetMap last.")
 
-        addNote("1.2  Mapbox public token (starts with pk.)")
-        val mb = field(Prefs.mapboxToken(ctx), "pk.…", false) { Prefs.setMapboxToken(ctx, it) }
-        content.addView(mb)
-        content.addView(keyRow(mb, "mapbox", Guides.mapbox.url) { KeyTest.mapbox(it) })
-
-        addNote("1.3  TomTom key")
-        val tt = field(Prefs.tomtomKey(ctx), "TomTom key", false) { Prefs.setTomtomKey(ctx, it) }
-        content.addView(tt)
-        content.addView(keyRow(tt, "tomtom", Guides.tomtom.url) { KeyTest.tomtom(it) })
-
-        addNote("1.4  Google key (Places API New + Routes API)")
-        val gg = field(Prefs.googleKey(ctx), "Google key", false) { Prefs.setGoogleKey(ctx, it) }
-        content.addView(gg)
-        content.addView(keyRow(gg, "google", Guides.google.url) { KeyTest.google(it) })
+        providerKeys(Prefs.MAPBOX, "1.2  Mapbox public tokens (start with pk.), used in this order", "mapbox", Guides.mapbox.url, "pk.…") { KeyTest.mapbox(it) }
+        providerKeys(Prefs.TOMTOM, "1.3  TomTom keys, used in this order", "tomtom", Guides.tomtom.url, "TomTom key") { KeyTest.tomtom(it) }
+        providerKeys(Prefs.GOOGLE, "1.4  Google keys (Places API New + Routes API), used in this order", "google", Guides.google.url, "Google key") { KeyTest.google(it) }
+        addNote("Key lists (build 102): add as many keys as you like for each provider. Nova uses key 1 first. When a key has no credits, reaches its limit or is refused, Nova rests it until tomorrow, tells you, and uses the next key; the search and route calls try the next key at once, and the TomTom map layers switch to it too. The Mapbox map picture itself keeps the key it started with until the map reopens. Use ↑ ↓ to change the order. Keys are kept encrypted on this phone and are part of the password-locked backup. Most providers count the free allowance per account, so keys from the same account share one allowance: a backup key helps only if it comes from another account.")
 
         addNote("1.5  OpenStreetMap needs no key. It has no live traffic or speed limits, and its free servers are for light use.")
         content.addView(NButton(ctx).apply {
@@ -1876,6 +1868,127 @@ open class SettingsActivity : NovaActivity() {
         box.addView(row)
         box.addView(status)
         return box
+    }
+
+    /** Build 102: the key list of one provider: cards with Test, order, name and delete; then an add row. */
+    private fun providerKeys(prov: String, titleText: String, guide: String, url: String, hintText: String, test: (String) -> String) {
+        val ctx = this
+        val dp = { v: Int -> Ui.dp(ctx, v) }
+        addNote(titleText)
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(box)
+        fun mask(k: String) = if (k.length <= 10) "••••" else k.take(4) + "…" + k.takeLast(4)
+        fun small(t: String, f: () -> Unit) = NButton(ctx).apply { text = t; textSize = 11f; isAllCaps = false; setOnClickListener { f() } }
+        val hm = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
+        lateinit var render: () -> Unit
+        render = {
+            box.removeAllViews()
+            val keys = Keys.list(ctx, prov)
+            if (keys.isEmpty()) box.addView(Ui.note(ctx, p, "No key yet. Add the first one below."))
+            val now = System.currentTimeMillis()
+            val first = keys.indexOfFirst { it.coolUntil <= now }
+            keys.forEachIndexed { i, k ->
+                val card = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = Ui.round(p.card, dp(14).toFloat())
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                }
+                val resting = k.coolUntil > now
+                val st = when { resting -> T.t("Resting until") + " " + hm.format(java.util.Date(k.coolUntil)); i == first -> T.t("In use"); else -> T.t("Ready") }
+                val col = when { resting -> "#E5484D"; i == first -> "#3DBE6E"; else -> "#6B7076" }
+                val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                top.addView(NTextView(ctx).apply {
+                    text = "${i + 1}"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(p.text)
+                    background = Ui.round(p.chip, dp(12).toFloat())
+                }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) })
+                top.addView(NTextView(ctx).apply { text = k.name; textSize = 16f; setTextColor(p.text); setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(NTextView(ctx).apply { text = st; textSize = 12f; setTextColor(android.graphics.Color.parseColor(col)) })
+                card.addView(top)
+                card.addView(NTextView(ctx).apply { text = mask(k.key); textSize = 13f; setTextColor(p.sub); typeface = android.graphics.Typeface.MONOSPACE; setPadding(dp(34), dp(2), 0, dp(4)) })
+                val sid = "pk_${prov}_${k.key.hashCode()}"
+                val stt = Prefs.keyStatus(ctx, sid)
+                if (stt != null) card.addView(NTextView(ctx).apply {
+                    text = (if (stt.first) "✓ " + T.t("Working") else "✗ " + stt.third) + " · " + hm.format(java.util.Date(stt.second))
+                    textSize = 12f; setTextColor(if (stt.first) 0xFF2E9E4F.toInt() else 0xFFC62828.toInt()); setPadding(dp(34), 0, 0, dp(6))
+                })
+                val btns = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(28), 0, 0, 0) }
+                val lp = { LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(6) } }
+                btns.addView(small("✔ Test") {
+                    T.toast(ctx, "Testing…", Toast.LENGTH_SHORT).show()
+                    thread {
+                        val msg = test(k.key)
+                        val ok = msg.startsWith("✓")
+                        if (ok || msg.startsWith("✗")) Prefs.setKeyStatus(ctx, sid, ok, msg.removePrefix("✗").removePrefix("✓").trim().substringBefore(". ").take(90))
+                        runOnUiThread { render(); TBuilder(ctx).setMessage(msg).setPositiveButton("OK", null).show() }
+                    }
+                }, lp())
+                if (resting) btns.addView(small("↻ Use again") {
+                    Keys.save(ctx, prov, Keys.list(ctx, prov).map { x -> if (x.key == k.key) Prefs.AiKey(x.name, x.key, 0L, false) else x }); render()
+                }, lp())
+                if (i > 0) btns.addView(small("↑") {
+                    val l = Keys.list(ctx, prov).toMutableList(); java.util.Collections.swap(l, i, i - 1); Keys.save(ctx, prov, l); render()
+                }, lp())
+                if (i < keys.size - 1) btns.addView(small("↓") {
+                    val l = Keys.list(ctx, prov).toMutableList(); java.util.Collections.swap(l, i, i + 1); Keys.save(ctx, prov, l); render()
+                }, lp())
+                btns.addView(small("✎") {
+                    val input = NEditText(ctx).apply { setSingleLine(); setText(k.name) }
+                    TBuilder(ctx).setTitle("Name of this key").setView(input)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save") { _, _ ->
+                            val n = input.text.toString().trim().ifEmpty { k.name }
+                            Keys.save(ctx, prov, Keys.list(ctx, prov).map { x -> if (x.key == k.key) Prefs.AiKey(n, x.key, x.coolUntil, false) else x }); render()
+                        }.show()
+                }, lp())
+                btns.addView(small("🗑") {
+                    TBuilder(ctx).setTitle("Delete the key \"${k.name}\"?")
+                        .setMessage("It is removed from this phone. This cannot be undone.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Yes, delete") { _, _ ->
+                            Keys.save(ctx, prov, Keys.list(ctx, prov).filter { x -> x.key != k.key }); Prefs.clearKeyStatus(ctx, sid); render()
+                        }.show()
+                }, lp())
+                card.addView(btns)
+                box.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
+            }
+        }
+        val input = field("", hintText, false) { }
+        content.addView(input)
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val lp2 = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+        row.addView(small("🔗 Get key") { openUrl(url) }, lp2())
+        row.addView(small("📋 Paste") {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val t = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (t.isEmpty()) T.toast(this, "Clipboard is empty", Toast.LENGTH_SHORT).show() else input.setText(t)
+        }, lp2())
+        row.addView(small("❓ How-to") { startActivity(Intent(this, GuideActivity::class.java).putExtra("guide", guide)) }, lp2())
+        row.addView(small("➕ Test and add") {
+            val k = input.text.toString().trim()
+            when {
+                k.isEmpty() -> T.toast(ctx, "Paste the key first.", Toast.LENGTH_LONG).show()
+                Keys.list(ctx, prov).any { it.key == k } -> T.toast(ctx, "This key is already in the list.", Toast.LENGTH_LONG).show()
+                else -> {
+                    T.toast(ctx, "Testing…", Toast.LENGTH_SHORT).show()
+                    thread {
+                        val msg = test(k)
+                        val ok = msg.startsWith("✓")
+                        val noCredit = msg.contains("no credits", true)
+                        runOnUiThread {
+                            if (ok || noCredit) {
+                                Keys.add(ctx, prov, k)
+                                if (noCredit) Keys.markFailed(ctx, prov, k, "no credits")
+                                input.setText("")
+                                render()
+                            }
+                            TBuilder(ctx).setMessage(msg + if (ok || noCredit) "\n" + T.t("The key was added.") else "\n" + T.t("The key was not added.")).setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+        }, lp2())
+        content.addView(row)
+        render()
     }
 
     private fun openUrl(url: String) {

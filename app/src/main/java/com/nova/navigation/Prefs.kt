@@ -85,13 +85,19 @@ object Prefs {
     fun provider(c: Context): String = sp(c).getString("provider", MAPBOX) ?: MAPBOX
     fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
 
-    fun mapboxToken(c: Context): String = secretGet(c, "mapbox_token")
-    fun setMapboxToken(c: Context, v: String) = secretSet(c, "mapbox_token", v)
+    /** Build 102: each is the key in use now (the first one that is not resting) from the list in Keys. */
+    fun mapboxToken(c: Context): String = Keys.active(c, MAPBOX)
+    fun setMapboxToken(c: Context, v: String) = Keys.add(c, MAPBOX, v)
 
-    fun tomtomKey(c: Context): String = secretGet(c, "tomtom_key")
-    fun setTomtomKey(c: Context, v: String) = secretSet(c, "tomtom_key", v)
-    fun googleKey(c: Context): String = secretGet(c, "google_key")
-    fun setGoogleKey(c: Context, v: String) = secretSet(c, "google_key", v)
+    fun tomtomKey(c: Context): String = Keys.active(c, TOMTOM)
+    fun setTomtomKey(c: Context, v: String) = Keys.add(c, TOMTOM, v)
+    fun googleKey(c: Context): String = Keys.active(c, GOOGLE)
+    fun setGoogleKey(c: Context, v: String) = Keys.add(c, GOOGLE, v)
+
+    fun rawSecret(c: Context, k: String): String = secretGet(c, k)
+    fun putSecret(c: Context, k: String, v: String) = secretSet(c, k, v)
+    fun pkeysGet(c: Context, prov: String): String? = secure(c)?.getString("pkeys_$prov", null)
+    fun pkeysPut(c: Context, prov: String, json: String) { secure(c)?.edit()?.putString("pkeys_$prov", json)?.apply() }
 
     fun relayToken(c: Context): String = secure(c)?.getString("relay_token", "") ?: ""
     fun setRelayToken(c: Context, v: String) {
@@ -381,6 +387,7 @@ object Prefs {
                     k == "mapbox_token" || k == "tomtom_key" || k == "google_key" -> "keys"
                     k == "relay_token" -> "token"
                     k.startsWith("ai_keys_") -> "ai"
+                    k.startsWith("pkeys_") -> "keys"
                     else -> ""
                 }
                 if (part.isEmpty() || part !in sel) continue
@@ -424,7 +431,7 @@ object Prefs {
         if (so != null && sec != null) {
             val se = sec.edit()
             for (k in so.keys()) {
-                if (!(k in SECURE_OK || k.startsWith("ai_keys_"))) continue
+                if (!(k in SECURE_OK || k.startsWith("ai_keys_") || k.startsWith("pkeys_"))) continue
                 try { putEntry(se, k, so.getJSONObject(k)) } catch (e: Throwable) { skipped++; NovaLog.warn("BACKUP", "Skipped secret $k: ${e.message}") }
             }
             se.commit()
@@ -558,6 +565,8 @@ object Prefs {
     // ---- base map and layers (Settings 2)
     fun baseMap(c: Context): String = sp(c).getString("base_map", "auto") ?: "auto"
     fun setBaseMap(c: Context, v: String) = sp(c).edit().putString("base_map", v).apply()
+    fun mbTraffic(c: Context): Boolean = sp(c).getBoolean("mb_traffic", false)
+    fun setMbTraffic(c: Context, v: Boolean) = sp(c).edit().putBoolean("mb_traffic", v).apply()
     fun ttFlow(c: Context): Boolean = sp(c).getBoolean("tt_flow", false)
     fun setTtFlow(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_flow", v).apply()
     fun ttIncidents(c: Context): Boolean = sp(c).getBoolean("tt_inc", false)

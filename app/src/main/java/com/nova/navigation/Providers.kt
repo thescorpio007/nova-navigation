@@ -120,9 +120,9 @@ object Providers {
         for ((i, p) in ord.withIndex()) {
             val r = try {
                 when (p) {
-                    Prefs.MAPBOX -> Routing.search(Prefs.mapboxToken(c), q, near, lang)
-                    Prefs.TOMTOM -> TomTomApi.search(Prefs.tomtomKey(c), q, near, lang)
-                    Prefs.GOOGLE -> GoogleApi.search(Prefs.googleKey(c), q, near, lang)
+                    Prefs.MAPBOX -> Keys.withKeys(c, Prefs.MAPBOX) { k -> Routing.search(k, q, near, lang) }
+                    Prefs.TOMTOM -> Keys.withKeys(c, Prefs.TOMTOM) { k -> TomTomApi.search(k, q, near, lang) }
+                    Prefs.GOOGLE -> Keys.withKeys(c, Prefs.GOOGLE) { k -> GoogleApi.search(k, q, near, lang) }
                     else -> OsmApi.search(q, near, lang)
                 }
             } catch (e: Throwable) {
@@ -153,9 +153,9 @@ object Providers {
         for ((i, p) in ord.withIndex()) {
             val r = try {
                 when (p) {
-                    Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), departAt, "driving-traffic", via)
-                    Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c), via)
-                    Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c), via)
+                    Prefs.MAPBOX -> Keys.withKeys(c, Prefs.MAPBOX) { k -> Routing.routes(k, from, to, lang, avoid(c), departAt, "driving-traffic", via) }
+                    Prefs.TOMTOM -> Keys.withKeys(c, Prefs.TOMTOM) { k -> TomTomApi.routes(k, from, to, lang, avoid(c), via) }
+                    Prefs.GOOGLE -> Keys.withKeys(c, Prefs.GOOGLE) { k -> GoogleApi.routes(k, from, to, lang, avoid(c), via) }
                     else -> OsmApi.routes(from, to, lang, avoid(c), via)
                 }
             } catch (e: Throwable) {
@@ -178,9 +178,9 @@ object Providers {
         if (p !in order(c)) return null
         return try {
             when (p) {
-                Prefs.MAPBOX -> Routing.routes(Prefs.mapboxToken(c), from, to, lang, avoid(c), null, "driving-traffic", via)
-                Prefs.TOMTOM -> TomTomApi.routes(Prefs.tomtomKey(c), from, to, lang, avoid(c), via)
-                Prefs.GOOGLE -> GoogleApi.routes(Prefs.googleKey(c), from, to, lang, avoid(c), via)
+                Prefs.MAPBOX -> Keys.withKeys(c, Prefs.MAPBOX) { k -> Routing.routes(k, from, to, lang, avoid(c), null, "driving-traffic", via) }
+                Prefs.TOMTOM -> Keys.withKeys(c, Prefs.TOMTOM) { k -> TomTomApi.routes(k, from, to, lang, avoid(c), via) }
+                Prefs.GOOGLE -> Keys.withKeys(c, Prefs.GOOGLE) { k -> GoogleApi.routes(k, from, to, lang, avoid(c), via) }
                 else -> OsmApi.routes(from, to, lang, avoid(c), via)
             }.first?.also { l -> l.forEach { if (it.provider.isEmpty()) it.provider = p } }
         } catch (e: Throwable) { NovaLog.error("ROUTE", "${name(p)} second opinion failed", e); null }

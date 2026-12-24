@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (TomTom credits fix, 6-number link, editable recorder, new menu, Save route, black arrows)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: TomTom layers switch off by themselves when the credits run out; Car link with 6 numbers (no camera needed); the recorder items can be changed one by one; the menu starts with Settings and fits the screen; Save route on the route overview and after a trip; arrows have black outlines, 4 roundabout exits and a mirrored arrival flag."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (key lists for Mapbox, TomTom and Google with automatic next key, Mapbox traffic layer)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: any number of keys for Mapbox, TomTom and Google in Settings 1; Nova rests a key that has no credits, reaches its limit or is refused and uses the next one; new Mapbox traffic layer (Settings 2.7 and the Layers button), off until you switch it on."

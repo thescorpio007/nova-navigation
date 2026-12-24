@@ -678,11 +678,12 @@ class MainActivity : NovaActivity() {
 
     /** Layers: base map, TomTom traffic layers and the map items. */
     private fun layersPanel() {
-        val flow = Prefs.ttFlow(this); val inc = Prefs.ttIncidents(this)
+        val flow = Prefs.ttFlow(this); val inc = Prefs.ttIncidents(this); val mbt = Prefs.mbTraffic(this)
         val items = T.arr(arrayOf(
             "🗺  " + T.t("Base map") + ": " + T.t(BaseMaps.title(this)),
             (if (flow) "✓ " else "○ ") + "🚦  " + T.t("TomTom traffic flow"),
             (if (inc) "✓ " else "○ ") + "⚠️  " + T.t("TomTom traffic incidents"),
+            (if (mbt) "✓ " else "○ ") + "🛣  " + T.t("Mapbox traffic layer"),
             "📍  " + T.t("Map items"),
             "🚧  " + T.t("Road events")
         ))
@@ -699,7 +700,8 @@ class MainActivity : NovaActivity() {
                     }
                     1 -> { Prefs.setTtFlow(this, !flow); reloadMapIfChanged() }
                     2 -> { Prefs.setTtIncidents(this, !inc); reloadMapIfChanged() }
-                    3 -> poiPanel()
+                    3 -> { Prefs.setMbTraffic(this, !mbt); reloadMapIfChanged() }
+                    4 -> poiPanel()
                     else -> startActivity(Intent(this, RoadEventsActivity::class.java))
                 }
             }
