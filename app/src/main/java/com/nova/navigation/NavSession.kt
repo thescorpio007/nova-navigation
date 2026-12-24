@@ -106,7 +106,7 @@ class NavSession(
     private val spoken = HashSet<String>()
     private var speed = 0.0
     private var lastFixAt = 0L
-    private val resumeStartedAt = SystemClock.elapsedRealtime()
+    private val startedAt = SystemClock.elapsedRealtime()
     private var offCount = 0
     private var offSince = 0L
     private var offHeld = false
