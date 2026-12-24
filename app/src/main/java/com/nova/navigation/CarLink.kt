@@ -61,6 +61,7 @@ object CarLink {
         /** Build 107: one line at a time on the socket (fair, so the heartbeat is never starved by a file transfer). */
         val wlock = java.util.concurrent.locks.ReentrantLock(true)
         /** Build 109: the other phone's local network addresses and the Wi-Fi path when it is open. */
+        @Volatile var bld = ""
         @Volatile var wfIps: List<String> = emptyList()
         @Volatile var wfPort = 0
         @Volatile var wfTry = 0L
@@ -332,28 +333,33 @@ object CarLink {
         while (g == gen) {
             val c = ctx ?: return
             val role = Prefs.carLinkRole(c)
-            if (peers.isEmpty()) {
+            val knownNow = known(c)
+            val needCode = knownNow.any { k -> peers.none { it.addr == k.addr && it.key != null } }
+            if (peers.isEmpty() || needCode) {
                 val cands = candidates(ad, role)
                 if (role == "join" && cands.isEmpty()) { status = "Choose the phone to join." }
                 for (d in cands) {
                     if (g != gen) return
-                    if (peers.isNotEmpty()) break
+                    val knD = known(c).firstOrNull { it.addr == d.address }
+                    if (knD == null && peers.isNotEmpty()) continue
+                    if (knD != null && peers.any { it.addr == d.address && it.key != null }) continue
                     var s: BluetoothSocket? = null
                     try {
                         try { ad.cancelDiscovery() } catch (_: Throwable) {}
                         val kn = known(c).firstOrNull { it.addr == d.address }
                         if (kn != null) {
                             val err = connectQr(ad, d, kn.secret, g)
-                            if (err == null) { Prefs.setCarLinkLast(c, d.address); step = 0; break }
+                            if (err == null) { Prefs.setCarLinkLast(c, d.address); step = 0; continue }
                             lastError = err
                             if (d.bondState != BluetoothDevice.BOND_BONDED) throw Exception(err)
+                            if (peers.any { it.addr == d.address }) continue
                         }
                         s = d.createRfcommSocketToServiceRecord(ID)
                         s.connect()
                         adopt(s, true, g)
                         Prefs.setCarLinkLast(c, d.address)
                         step = 0
-                        break
+                        continue
                     } catch (e: Throwable) {
                         if (g != gen) return
                         lastError = e.message ?: "no answer"
@@ -362,7 +368,7 @@ object CarLink {
                 }
                 if (peers.isEmpty()) { refreshStatus(); step = minOf(step + 1, waits.size - 1) }
             }
-            val secs = if (peers.isEmpty()) waits[step] else 5
+            val secs = if (peers.isEmpty()) waits[step] else if (needCode) 8 else 5
             try { wakeSem.tryAcquire(secs.toLong(), TimeUnit.SECONDS) } catch (_: Throwable) {}
             wakeSem.drainPermits()
         }
@@ -393,7 +399,16 @@ object CarLink {
             }
         }
         val p = Peer(s, name, addr, outbound, key)
+        if (key == null && addr.isNotEmpty() && peers.any { it.addr == addr && it.key != null }) {
+            NovaLog.info("CARLINK", "Plain link from $name closed: the encrypted code link is already open")
+            try { s.close() } catch (_: Throwable) {}
+            return
+        }
         peers.add(p)
+        if (key != null && addr.isNotEmpty()) peers.filter { it !== p && it.addr == addr && it.key == null }.forEach {
+            NovaLog.info("CARLINK", "Plain link to $name replaced by the encrypted code link")
+            try { it.sock.close() } catch (_: Throwable) {}
+        }
         lastError = ""
         refreshStatus()
         NovaLog.info("CARLINK", "Connected to $name (${if (outbound) "this phone connected" else "the other phone connected"}${if (key != null) ", encrypted code link" else ""})")
@@ -482,6 +497,7 @@ object CarLink {
                 return
             }
             if (j.has("ack")) { ackHandler?.invoke(j); return }
+            if (j.has("bld")) p.bld = j.optString("bld")
             if (j.has("id") && p.rid == 0L) { p.rid = j.getLong("id"); resolveDuplicates(p) }
             if (j.has("hb")) p.v2 = true
             val r = remoteFor(p.addr.ifEmpty { p.name }, p.name)
@@ -538,7 +554,7 @@ object CarLink {
 
     /** One line of text: this phone's fix (when there is one) and its satellite state, name and source. */
     private fun buildLine(l: Location?, ping: Boolean): JSONObject {
-        val j = JSONObject().put("hb", 1).put("id", myId).put("nm", myName())
+        val j = JSONObject().put("hb", 1).put("id", myId).put("nm", myName()).put("bld", ctx?.let { BuildInfo.label(it) } ?: "")
         val st = LocationHub.status
         if (st != null) {
             j.put("seen", st.seen).put("sat", st.used)

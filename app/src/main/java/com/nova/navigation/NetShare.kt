@@ -142,6 +142,7 @@ object NetShare {
         val l = ArrayList<Pair<Boolean, String>>()
         l.add(Prefs.netShareOn(c) to "Internet sharing switch (23.4) on this phone")
         l.add((p != null) to (if (p != null) "Connected: ${ph.name} (${CarLink.pathOf(p)})" else "Not connected now: Nova open on ${ph.name}, Car link on, Bluetooth on (tap Connect now)"))
+        if (p != null) l.add((p.bld.isNotEmpty() && (p.bld.toIntOrNull() ?: 0) >= 113) to (if (p.bld.isEmpty()) "Nova on ${ph.name} is an old build: update it (it must be build 113 or newer)" else "Nova on ${ph.name}: build ${p.bld}" + (if ((p.bld.toIntOrNull() ?: 0) < 113) " (update to 113 or newer)" else "")))
         if (p != null) l.add((p.key != null) to "Encrypted code link (a plain paired link is refused)")
         l.add(ph.trusted to "Trusted here (Linked phones)")
         l.add(ph.netIn to "\"Use this phone's internet\" is on here (Linked phones)")

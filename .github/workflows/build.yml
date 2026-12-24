@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Car link banner with internet sharing speeds, all linked phones listed, Connect now)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the Car link notification shows who gets your internet or where it comes from with download and upload speed per phone, the sharing pages list every linked phone with Connect now and a test for each"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Car link: encrypted code link replaces a plain link after restart, other phone build shown)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: after a restart the encrypted code link now replaces the plain Bluetooth link (before, the plain link blocked it and file and internet sharing were refused); the sharing page shows the Nova build of the other phone"
