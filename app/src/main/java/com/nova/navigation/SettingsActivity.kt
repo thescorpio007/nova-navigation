@@ -1,18 +1,3 @@
-        val legacyFiles = sdk < 29
-        val storeOk = DownloadStore.hasStoragePermission(ctx)
-        val r6 = Ui.row(ctx, p, "📁", "#5C6BC0", "12.6", if (legacyFiles) "Storage (Download folder)" else "All files access",
-            (if (legacyFiles) st(storeOk) else if (sdk >= 30) st(allFiles) else "Not needed on this Android") +
-                (if (legacyFiles) "\nLets Nova make Download/NovaNavigation and save backups, logs and updates there" else "\nLets Nova replace its own old log and report files in Download")) {
-            if (legacyFiles) {
-                if (!storeOk) requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 17) else appSettings()
-            } else if (sdk >= 30) {
-                try {
-                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
-                } catch (_: Throwable) {
-                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (_: Throwable) { appSettings() }
-                }
-            }
-        }
 package com.nova.navigation
 
 import android.content.ClipboardManager
@@ -631,8 +616,14 @@ open class SettingsActivity : NovaActivity() {
             if (!mic) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 17) else appSettings()
         }
         val allFiles = if (sdk >= 30) android.os.Environment.isExternalStorageManager() else true
-        val r6 = Ui.row(ctx, p, "📁", "#5C6BC0", "12.6", "All files access", (if (sdk >= 30) st(allFiles) else "Not needed on this Android") + "\nLets Nova replace its own old log and report files in Download") {
-            if (sdk >= 30) {
+        val legacyFiles = sdk < 29
+        val storeOk = DownloadStore.hasStoragePermission(ctx)
+        val r6 = Ui.row(ctx, p, "📁", "#5C6BC0", "12.6", if (legacyFiles) "Storage (Download folder)" else "All files access",
+            (if (legacyFiles) st(storeOk) else if (sdk >= 30) st(allFiles) else "Not needed on this Android") +
+                (if (legacyFiles) "\nLets Nova make Download/NovaNavigation and save backups, logs and updates there" else "\nLets Nova replace its own old log and report files in Download")) {
+            if (legacyFiles) {
+                if (!storeOk) requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 17) else appSettings()
+            } else if (sdk >= 30) {
                 try {
                     startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
                 } catch (_: Throwable) {

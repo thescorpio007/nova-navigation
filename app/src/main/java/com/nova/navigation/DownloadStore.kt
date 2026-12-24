@@ -139,8 +139,10 @@ object DownloadStore {
 
     /** Deletes a file Nova wrote (only Nova's own files can be deleted this way). */
     fun delete(c: Context, sub: String, name: String): Boolean = try {
-        if (Build.VERSION.SDK_INT < 29) return java.io.File(legacyDir(sub), name).delete()
-        val u = find(c, sub, name)
-        if (u == null) false else c.contentResolver.delete(u, null, null) > 0
+        if (Build.VERSION.SDK_INT < 29) java.io.File(legacyDir(sub), name).delete()
+        else {
+            val u = find(c, sub, name)
+            if (u == null) false else c.contentResolver.delete(u, null, null) > 0
+        }
     } catch (e: Throwable) { NovaLog.warn("FILES", "Could not delete $sub/$name: ${e.message}"); false }
 }
