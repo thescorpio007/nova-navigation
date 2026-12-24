@@ -642,7 +642,26 @@ open class SettingsActivity : NovaActivity() {
                 }
             }
         }
-        addCard(listOf(r1, r2, r3, r4, r5, r6))
+        val boot = Ui.switchRow(ctx, p, "🔌", "#E5484D", "12.7", "Start Nova when the device starts", Prefs.autoBoot(ctx)) { on ->
+            if (!on) { Prefs.setAutoBoot(ctx, false) } else {
+                TBuilder(ctx).setTitle("Start Nova when the device starts?")
+                    .setMessage("After every start of this device Nova starts by itself in the background (Car link if it is on, update check). It uses a little battery.")
+                    .setCancelable(false)
+                    .setNegativeButton("No") { _, _ -> recreate() }
+                    .setPositiveButton("Yes") { _, _ -> Prefs.setAutoBoot(ctx, true); recreate() }
+                    .show()
+            }
+        }
+        val bootOpen = Ui.switchRow(ctx, p, "🗺", "#E5484D", "12.8", "Open the map when the device starts", Prefs.autoBootOpen(ctx)) { on ->
+            Prefs.setAutoBootOpen(ctx, on)
+            if (on && !android.provider.Settings.canDrawOverlays(ctx)) {
+                T.toast(ctx, "Opening the map needs 12.1 Display over other apps. Allow it on the next screen.", Toast.LENGTH_LONG).show()
+                try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Throwable) { appSettings() }
+            }
+        }
+        val r9 = Ui.row(ctx, p, "📶", "#5C6BC0", "12.9", "Permission to start at boot", "✓ Allowed by Android (no question needed)\nOpening the map also needs 12.1: " + (if (overlay) "✓ Allowed" else "✗ Not allowed"))
+        addCard(listOf(r1, r2, r3, r4, r5, r6, boot, bootOpen, r9))
+        addNote("12.7 to 12.9: with 12.7 on, Nova starts by itself in the background when the device starts (Car link if it is on, the update check). With 12.8 on it also opens the map about 4 seconds later; Android allows that only with 12.1 Display over other apps. Some phones (Ulefone, Oppo, realme and many car boxes) have their own Auto-start or Startup manager that blocks apps: if Nova does not start after a restart, allow Nova there and set the battery to Unrestricted (12.4). Both switches belong to this device and are not restored from a backup made on another one. Each start is written to Issues & history (BOOT).")
         addNote("Android never lets an app give itself these permissions: you switch each one on, and the status here updates when you come back. Allowing them changes nothing yet: the floating window and navigation with the screen off are not built, so nothing in Nova uses 12.1 to 12.4 today. Voice search uses Android's own voice screen and works with or without 12.5. On the Ulefone the Android screens may look different from the description.")
     }
 

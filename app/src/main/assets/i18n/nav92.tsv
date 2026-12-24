@@ -1,0 +1,6 @@
+Start Nova when the device starts	تشغيل Nova عند بدء تشغيل الجهاز	Démarrer Nova au démarrage de l'appareil
+Start Nova when the device starts?	تشغيل Nova عند بدء تشغيل الجهاز؟	Démarrer Nova au démarrage de l'appareil ?
+After every start of this device Nova starts by itself in the background (Car link if it is on, update check). It uses a little battery.	بعد كل تشغيل لهذا الجهاز يبدأ Nova تلقائيًا في الخلفية (رابط السيارة إن كان مفعّلًا، وفحص التحديث). يستهلك قليلًا من البطارية.	À chaque démarrage de cet appareil, Nova démarre seul en arrière-plan (liaison voiture si elle est activée, recherche de mise à jour). Cela consomme un peu de batterie.
+Open the map when the device starts	فتح الخريطة عند بدء تشغيل الجهاز	Ouvrir la carte au démarrage de l'appareil
+Opening the map needs 12.1 Display over other apps. Allow it on the next screen.	فتح الخريطة يحتاج إلى 12.1 العرض فوق التطبيقات الأخرى. اسمح به في الشاشة التالية.	L'ouverture de la carte demande 12.1 Affichage par-dessus les autres applications. Autorisez-le sur l'écran suivant.
+Permission to start at boot	إذن البدء عند التشغيل	Autorisation de démarrer au démarrage

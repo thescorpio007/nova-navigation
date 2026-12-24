@@ -170,6 +170,10 @@ object Prefs {
     fun setFuseHeading(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_heading", v).apply()
     fun fuseBaro(c: Context) = sp(c).getBoolean("fuse_baro", true)
     fun setFuseBaro(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_baro", v).apply()
+    fun autoBoot(c: Context) = sp(c).getBoolean("auto_boot", false)
+    fun setAutoBoot(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_boot", v).apply()
+    fun autoBootOpen(c: Context) = sp(c).getBoolean("auto_boot_open", true)
+    fun setAutoBootOpen(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_boot_open", v).apply()
     fun fuseLight(c: Context) = sp(c).getBoolean("fuse_light", true)
     fun setFuseLight(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_light", v).apply()
     fun fuseGyro(c: Context) = sp(c).getBoolean("fuse_gyro", true)
@@ -330,7 +334,7 @@ object Prefs {
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
         "car_cmd_on", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
-        "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full"
+        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full"
     )
     private val SECURE_OK = setOf("mapbox_token", "tomtom_key", "google_key", "relay_token")
 

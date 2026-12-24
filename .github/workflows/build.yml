@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (car arrow in the floating window, light sensor, fuller backup)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the car arrow stays on the map in the floating window; the light sensor helps detect tunnel entrances and exits together with GPS silence (Settings 10.8, LIGHT log lines); the backup now also holds saved routes, roundabout records, trip review logs and the issues log, Settings 15.5 lists what is in it, and after a restore Nova offers to download your offline map areas again; includes build 90 (drag the search panel, History)."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (start at boot)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova can start by itself when the device starts (Settings 12.7, off by default, asks before it turns on) and open the map about 4 seconds later (12.8, needs Display over other apps 12.1); both are kept per device and written to the log (BOOT); includes build 91 (car arrow in the floating window, light sensor, fuller backup)."
