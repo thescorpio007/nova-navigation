@@ -561,7 +561,6 @@ class NavSession(
         Supervisor.reset()
         if (!sim) saveResume()
         if (!sim || Prefs.pipOn(act)) NavService.start(act)   // the navigation notification keeps every real trip alive
-        applyLayout(true)
         LocationHub.jumpBaseM = if (Brain.on(act, "gps_jump")) Brain.num(act, "gps_jump") else 0.0
         lastJumps = LocationHub.jumpsIgnored
         if (Prefs.keepScreen(act)) act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -572,6 +571,7 @@ class NavSession(
             NovaLog.warn("NAV", "Could not hide the map ornaments: ${e.message}")
         }
         buildUi()
+        applyLayout(true)
         drawRoute()
         Ai.Context.dest = { dest to destName }
         Ai.Context.aheadFacts = { aheadText() }

@@ -228,4 +228,27 @@ object Backup {
             }
         } catch (e: Throwable) { NovaLog.warn("OFFLINE", "Map area ${a.name} not started: ${e.message}") }
     }
+
+    /** Build 94: restores at once (device settings stay as on this device), then shows a short scrollable card. */
+    fun restoreNow(act: android.app.Activity, j: JSONObject, onDone: () -> Unit) {
+        try {
+            val skipped = restore(act, j, false)
+            val sv = android.widget.ScrollView(act)
+            val tv = android.widget.TextView(act).apply {
+                text = (if (skipped > 0) T.t("Restored") + " ($skipped " + T.t("values skipped, see Issues & history") + ")\n\n" else "") + describe(j)
+                textSize = 15f; setPadding(Ui.dp(act, 22), Ui.dp(act, 8), Ui.dp(act, 22), Ui.dp(act, 8))
+            }
+            sv.addView(tv)
+            com.nova.navigation.TBuilder(act)
+                .setTitle("Restored ✔")
+                .setView(sv)
+                .setCancelable(false)
+                .setPositiveButton("OK") { _, _ -> afterRestore(act, j, onDone) }
+                .show()
+        } catch (e: Throwable) {
+            NovaLog.error("BACKUP", "Restore failed", e)
+            T.toast(act, "The restore failed. See Issues & history.", android.widget.Toast.LENGTH_LONG).show()
+            onDone()
+        }
+    }
 }

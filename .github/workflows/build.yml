@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (voice recording to AI, new icon)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Ask AI records your voice in Nova and sends it to Groq (then Gemini) to turn it into text; tap the microphone to start, tap again to send, X cancels; switch in Settings 14.5.1 (on = AI, off = Google voice box; Google box is also the fallback); new app icon (car with wheels on a road, light yellow); includes build 92 (start at boot) and 91."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (restore without question, fixes)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: a backup is restored as soon as the password is entered (this device settings stay as they are, Settings 15.4 undoes it) and a short scrollable card lists what was restored; the saved screen layout is applied after the driving screen is built; one map download per saved route at a time; includes build 93 (voice recording to the AI, new icon), 92 (start at boot) and 91."

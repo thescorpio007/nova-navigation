@@ -222,31 +222,10 @@ open class SettingsActivity : NovaActivity() {
         askPassword(false) { pw ->
             val j = Backup.open(bytes, pw)
             if (j == null) { T.toast(this, "Wrong password, or not a Nova Navigation backup.", Toast.LENGTH_LONG).show(); return@askPassword }
-            val dev = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@SettingsActivity, 20), Ui.dp(this@SettingsActivity, 4), Ui.dp(this@SettingsActivity, 20), 0) }
-            val withDev = android.widget.CheckBox(this).apply {
-                text = T.t("Also restore the settings of the device that made the backup (screen layout, screen direction and size, Car link, offline maps)"); isChecked = false
+            Backup.restoreNow(this, j) {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+                finish()
             }
-            dev.addView(withDev)
-            TBuilder(this)
-                .setTitle("Restore this backup?")
-                .setMessage("Made with build ${j.optString("build")}" + (if (j.optString("device").isNotEmpty()) " on ${j.optString("device")}" else "") + ". " +
-                    T.t("Your settings, keys, saved places and trips are replaced. The settings that belong to this device stay as they are, unless you tick the box. A copy of what is here now is kept: Settings 15.4 undoes the restore.") + "\n\n" + Backup.describe(j))
-                .setView(dev)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Yes, restore") { _, _ ->
-                    try {
-                        val skipped = Backup.restore(this, j, withDev.isChecked)
-                        T.toast(this, "Restored ✔" + (if (skipped > 0) " ($skipped " + T.t("values skipped, see Issues & history") + ")" else ""), Toast.LENGTH_LONG).show()
-                        Backup.afterRestore(this, j) {
-                            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
-                            finish()
-                        }
-                    } catch (e: Throwable) {
-                        NovaLog.error("BACKUP", "Restore failed", e)
-                        T.toast(this, "The restore failed. See Issues & history.", Toast.LENGTH_LONG).show()
-                    }
-                }
-                .show()
         }
     }
 

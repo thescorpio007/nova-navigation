@@ -204,14 +204,18 @@ object SavedRoutes {
     }
 
     /** Downloads the 2 km strip when the route has none (or its map is gone). Checks the 750-tile limit first. */
+    private val mapBusy = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     fun ensureMap(c: Context, id: String) {
-        val item = list(c).firstOrNull { x -> x.id == id } ?: return
-        if (mapReady(c, item)) return
-        val r = get(c, id) ?: return
+        if (!mapBusy.add(id)) return          // build 94: one download per route at a time
+        val item = list(c).firstOrNull { x -> x.id == id } ?: run { mapBusy.remove(id); return }
+        if (mapReady(c, item)) { mapBusy.remove(id); return }
+        val r = get(c, id) ?: run { mapBusy.remove(id); return }
         val routeKm = item.distM / 1000.0
         val need = OfflineMaps.packsFor(routeKm * 2.0 * HALF_KM)
         if (need + OfflineMaps.packsUsed(c) > OfflineMaps.QUOTA) {
             Prefs.setSavedFull(c, true)
+            mapBusy.remove(id)
             NovaLog.warn("SAVEDROUTE", "Route to ${item.destName} saved without its map strip: it needs about $need of the ${OfflineMaps.QUOTA} offline tiles and about ${OfflineMaps.packsUsed(c)} are used")
             return
         }
@@ -219,6 +223,7 @@ object SavedRoutes {
         main.post {
             try {
                 OfflineMaps.routeUpdate(c, name, r.points, HALF_KM, { }, "wifi") { err ->
+                    mapBusy.remove(id)
                     if (err != null) { NovaLog.warn("SAVEDROUTE", "Map strip for ${item.destName} did not download: $err"); return@routeUpdate }
                     val meta = OfflineMaps.metas(c).firstOrNull { m -> m.name == name }
                     if (meta != null) {
@@ -226,7 +231,7 @@ object SavedRoutes {
                         NovaLog.info("SAVEDROUTE", "Map strip (${HALF_KM} km each side) saved for the route to ${item.destName}")
                     }
                 }
-            } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Map strip failed: ${e.message}") }
+            } catch (e: Throwable) { mapBusy.remove(id); NovaLog.warn("SAVEDROUTE", "Map strip failed: ${e.message}") }
         }
     }
 
