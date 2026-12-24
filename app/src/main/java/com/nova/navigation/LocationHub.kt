@@ -122,9 +122,27 @@ object LocationHub {
     private var lossFrom: Location? = null
     private var lossUsed = 0
 
-    private val gpsL = LocationListener { l -> onLoc(l, "GPS") }
-    private val netL = LocationListener { l -> onLoc(l, "Network") }
-    private val fusedL = LocationListener { l -> onLoc(l, "Fused") }
+    private val gpsL = object : LocationListener {
+        override fun onLocationChanged(l: android.location.Location) { onLoc(l, "GPS") }
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
+    private val netL = object : LocationListener {
+        override fun onLocationChanged(l: android.location.Location) { onLoc(l, "Network") }
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
+    private val fusedL = object : LocationListener {
+        override fun onLocationChanged(l: android.location.Location) { onLoc(l, "Fused") }
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
     private val gnss = object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(s: GnssStatus) { readStatus(s) }
     }

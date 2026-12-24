@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (tick-box restore, Android 9 files)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: restore shows a tick-box list (what exactly to restore, device items unticked), Android 9 and older save files in Download/NovaNavigation after one storage permission, and the folders are created at the first start."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Android 9 crash fix)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: fixes the crash on Android 9 and older when the position provider reports a change (the location listener was missing three methods those versions need). Includes the tick-box restore and Android 9 file saving of build 96."
