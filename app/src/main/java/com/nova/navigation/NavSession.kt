@@ -374,6 +374,14 @@ class NavSession(
     private lateinit var camChip: TextView
     private lateinit var offerBox: LinearLayout
     private lateinit var offerText: TextView
+    private lateinit var jamBox: LinearLayout
+    private lateinit var jamTitle: TextView
+    private lateinit var jamSaves: TextView
+    private lateinit var jamLine1: TextView
+    private lateinit var jamLine2: TextView
+    private lateinit var jamWhere: TextView
+    private var jamProblem: EarlyWarning.Problem? = null
+    private var whereOn = false
     private lateinit var bubbleLayer: FrameLayout
     private val bubbles = ArrayList<TextView>()
     private var simBar: LinearLayout? = null
@@ -1498,6 +1506,36 @@ class NavSession(
         offerBox.addView(offerText)
         offerBox.addView(btns)
         add(offerBox, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(lift + 70)) })
+
+        // build 100: narrow card at the left edge for "Faster route" and early warning, with Where, Keep and Switch
+        val jamBlue = Color.parseColor("#0A84FF")
+        jamBox = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = Ui.round(pal.card, dp(16).toFloat())
+            elevation = dp(8).toFloat()
+            setPadding(dp(5), dp(10), dp(5), dp(8))
+            visibility = View.GONE
+        }
+        jamTitle = NTextView(act).apply { textSize = 13f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER }
+        val jamSavesWord = NTextView(act).apply { text = "saves"; textSize = 11f; setTextColor(pal.sub); gravity = Gravity.CENTER }
+        jamSaves = NTextView(act).apply { textSize = 18f; setTextColor(jamBlue); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER }
+        jamLine1 = NTextView(act).apply { textSize = 10.5f; setTextColor(Color.parseColor("#E5484D")); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }
+        jamLine2 = NTextView(act).apply { textSize = 10.5f; setTextColor(Color.parseColor("#E5484D")); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(4)) }
+        fun jamBtn(label: String, fill: Boolean, onTap: () -> Unit): TextView = NTextView(act).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
+            setTextColor(if (fill) Color.WHITE else if (label == "Where") jamBlue else pal.sub)
+            background = Ui.round(if (fill) jamBlue else pal.chip, dp(18).toFloat())
+            setOnClickListener { onTap() }
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(36)).apply { topMargin = dp(5) }
+        }
+        jamWhere = jamBtn("Where", false) { toggleWhere() }
+        jamBox.addView(jamTitle); jamBox.addView(jamSavesWord); jamBox.addView(jamSaves)
+        jamBox.addView(jamLine1); jamBox.addView(jamLine2)
+        jamBox.addView(jamWhere)
+        jamBox.addView(jamBtn("Keep", false) { hideOffer() })
+        jamBox.addView(jamBtn("Switch", true) { switchToOffer() })
+        add(jamBox, FrameLayout.LayoutParams(dp(74), -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { setMargins(dp(6), 0, 0, dp(30)) })
 
         aiBox = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -3248,7 +3286,7 @@ class NavSession(
     private fun showAiCard(text: String, task: String) {
         simCount("aicard")
         act.runOnUiThread {
-            if (ended || arrivedAt != 0L || offerBox.visibility == View.VISIBLE) return@runOnUiThread
+            if (ended || arrivedAt != 0L || offerShown()) return@runOnUiThread
             aiTask = task
             aiText.text = T.t(text)
             aiBox.visibility = View.VISIBLE
@@ -3369,14 +3407,17 @@ class NavSession(
                         else -> "Heavy traffic"
                     }
                     val b = best
+                    val minsTo = minutesTo(eng, pb)
+                    if (!withinWarnLimit(minsTo)) {
+                        NovaLog.info("EARLY", "${pb.type} in $kmText km (in $minsTo min) is beyond the warn limit of ${Prefs.warnWithinMin(act)} min; not shown yet")
+                        return@runOnUiThread
+                    }
                     if (b != null && saved >= 300.0) {
                         if (prev == null || prev < 0 || saved >= prev + 300.0) {
                             earlyMap[sig] = saved
                             val mins = Math.round(saved / 60.0).toInt()
                             offerRoute = b
-                            offerText.text = "$name ahead in $kmText km. A different road saves $mins min."
-                            offerBox.visibility = View.VISIBLE
-                            offerHideAt = SystemClock.elapsedRealtime() + 30000
+                            showJamOffer("Faster route", mins, pb, 30000)
                             say(VoiceGuide.warning(lang, pb.type, mins))
                             simCount("early")
                             NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); alternative saves $mins min")
@@ -3450,18 +3491,26 @@ class NavSession(
     private fun checkFaster() {
         val from = engine.currentFix().snapped
         val eng = engine
+        val sp = speed
+        val key = Prefs.tomtomKey(act)
         thread {
             val (list, fail) = Providers.routes(act, from, dest, lang)
+            val pb = try { EarlyWarning.scan(eng, sp, key) } catch (_: Throwable) { null }
             act.runOnUiThread {
                 if (ended || eng !== engine || fail != null || list.isNullOrEmpty()) return@runOnUiThread
                 val best = list[0]
                 val remain = eng.remainingSeconds()
                 val saves = remain - best.durationS
                 if (saves >= maxOf(120.0, remain * 0.1)) {
+                    if (pb != null) {
+                        val minsTo = minutesTo(eng, pb)
+                        if (!withinWarnLimit(minsTo)) {
+                            NovaLog.info("NAV", "Faster route saves ${Math.round(saves / 60.0)} min but the problem is ${minsTo} min ahead, beyond the warn limit of ${Prefs.warnWithinMin(act)} min; not shown yet")
+                            return@runOnUiThread
+                        }
+                    }
                     offerRoute = best
-                    offerText.text = "Faster route: saves ${Math.round(saves / 60.0)} min"
-                    offerBox.visibility = View.VISIBLE
-                    offerHideAt = SystemClock.elapsedRealtime() + 20000
+                    showJamOffer("Faster route", Math.round(saves / 60.0).toInt(), pb, 20000)
                     say(VoiceGuide.phrase(lang, "faster"))
                     NovaLog.info("NAV", "Faster route offered: saves ${Math.round(saves / 60.0)} min")
                 }
@@ -3473,9 +3522,103 @@ class NavSession(
 
     private fun hideOffer() {
         if (mapOffer) { mapOffer = false; keepBtn?.text = "Keep"; goBtn?.text = "Switch" }
+        if (whereOn) { clearJamLayers(); whereOn = false; jamWhere.text = "Where"; recenter() }
+        jamBox.visibility = View.GONE
+        jamProblem = null
         offerBox.visibility = View.GONE
         offerHideAt = 0L
         offerRoute = null
+    }
+
+    private fun offerShown(): Boolean = offerBox.visibility == View.VISIBLE || jamBox.visibility == View.VISIBLE
+
+    /** Minutes of driving until [pb], from the time the route still needs. */
+    private fun minutesTo(eng: NavEngine, pb: EarlyWarning.Problem): Int {
+        val rem = eng.remainingRoute()
+        if (rem <= 1.0) return 1
+        val frac = ((pb.startAlongM - eng.along) / rem).coerceIn(0.0, 1.0)
+        return Math.max(1, Math.round(eng.remainingSeconds() * frac / 60.0).toInt())
+    }
+
+    /** Settings 6.22: a problem further away than this stays silent. 0 = any distance. */
+    private fun withinWarnLimit(mins: Int): Boolean {
+        val lim = Prefs.warnWithinMin(act)
+        return lim == 0 || mins <= lim
+    }
+
+    /** Build 100: the narrow card at the left edge. [pb] is the problem ahead, or null when it is not known. */
+    private fun showJamOffer(title: String, saveMin: Int, pb: EarlyWarning.Problem?, hideMs: Long) {
+        jamTitle.text = title
+        jamSaves.text = "$saveMin min"
+        jamProblem = pb
+        if (pb != null) {
+            val m = minutesTo(engine, pb)
+            val km = Math.max(0.0, (pb.startAlongM - engine.along) / 1000.0)
+            val kmText = if (km < 10) String.format(Locale.US, "%.1f", km) else "${Math.round(km)}"
+            val word = when (pb.type) { "accident" -> "accident"; "closure" -> "closure"; "jam_severe" -> "stopped"; else -> "jam" }
+            jamLine1.text = "$word in $m min"
+            jamLine2.text = "$kmText km ahead"
+            jamLine1.visibility = View.VISIBLE; jamLine2.visibility = View.VISIBLE; jamWhere.visibility = View.VISIBLE
+        } else {
+            jamLine1.visibility = View.GONE; jamLine2.visibility = View.GONE; jamWhere.visibility = View.GONE
+        }
+        whereOn = false
+        jamWhere.text = "Where"
+        jamBox.visibility = View.VISIBLE
+        offerHideAt = SystemClock.elapsedRealtime() + hideMs
+    }
+
+    private fun toggleWhere() {
+        if (whereOn) { hideOffer(); return }
+        val pb = jamProblem ?: return
+        val eng = engine
+        val style = mv.mapboxMap.style ?: return
+        try {
+            clearJamLayers()
+            val from = max(eng.along, pb.startAlongM)
+            val to = min(eng.totalM, pb.startAlongM + max(pb.lenM, 400.0))
+            val seg = ArrayList<Point>()
+            var d = from
+            while (d < to) { seg.add(eng.pointAt(d)); d += 40.0 }
+            seg.add(eng.pointAt(to))
+            if (seg.size < 2) seg.add(eng.pointAt(min(eng.totalM, to + 30.0)))
+            val pin = eng.pointAt(pb.startAlongM)
+            style.addSource(geoJsonSource(JAM_SRC) { geometry(LineString.fromLngLats(seg)) })
+            put(style, lineLayer(JAM_LAYER, JAM_SRC) {
+                lineColor("#D32F2F"); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+            })
+            val km = Math.max(0.0, (pb.startAlongM - eng.along) / 1000.0)
+            val kmText = if (km < 10) String.format(Locale.US, "%.1f", km) else "${Math.round(km)}"
+            val label = "Jam · $kmText km ahead · in ${minutesTo(eng, pb)} min"
+            style.addSource(geoJsonSource(JAM_PIN_SRC) { geometry(pin) })
+            style.addLayer(circleLayer(JAM_PIN_LAYER, JAM_PIN_SRC) {
+                circleRadius(9.0); circleColor("#D32F2F"); circleStrokeColor("#FFFFFF"); circleStrokeWidth(3.0)
+            })
+            style.addLayer(symbolLayer(JAM_TXT_LAYER, JAM_PIN_SRC) {
+                textField(label); textSize(13.0); textColor("#A32D2D"); textHaloColor("#FFFFFF"); textHaloWidth(2.0)
+                textOffset(listOf(0.0, -1.8)); textAllowOverlap(true); textIgnorePlacement(true)
+            })
+            whereOn = true
+            jamWhere.text = "Back"
+            follow = false
+            overviewMode = false
+            updateBar()
+            updateBackButton()
+            val fit = ArrayList<Point>()
+            fit.add(eng.currentFix().snapped); fit.addAll(seg)
+            MapFit.fit(mv, fit, dp(200), dp(150), 80, 16.0)
+            offerHideAt = SystemClock.elapsedRealtime() + 60000
+            NovaLog.info("NAV", "Where: ${pb.type} in $kmText km, shown on the map")
+        } catch (e: Throwable) {
+            NovaLog.warn("NAV", "Where failed: ${e.javaClass.simpleName} ${e.message}")
+            clearJamLayers()
+        }
+    }
+
+    private fun clearJamLayers() {
+        val style = mv.mapboxMap.style ?: return
+        for (id in listOf(JAM_TXT_LAYER, JAM_PIN_LAYER, JAM_LAYER)) try { style.removeStyleLayer(id) } catch (_: Throwable) {}
+        for (id in listOf(JAM_PIN_SRC, JAM_SRC)) try { style.removeStyleSource(id) } catch (_: Throwable) {}
     }
 
     private fun switchToOffer() {
@@ -3569,5 +3712,10 @@ class NavSession(
         private const val LIGHT_LAYER = "nav-light"
         private const val CONG_SRC = "nav-cong-src-"
         private const val CONG_LAYER = "nav-cong-"
+        private const val JAM_SRC = "nav-jam-src"
+        private const val JAM_LAYER = "nav-jam"
+        private const val JAM_PIN_SRC = "nav-jam-pin-src"
+        private const val JAM_PIN_LAYER = "nav-jam-pin"
+        private const val JAM_TXT_LAYER = "nav-jam-txt"
     }
 }

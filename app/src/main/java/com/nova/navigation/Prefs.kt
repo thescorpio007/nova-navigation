@@ -75,6 +75,13 @@ object Prefs {
         e.apply()
     }
 
+    /** Build 100: the light sensor (Settings 10.8) is switched off once on every install; the person can switch it on again. */
+    fun defaultsV100(c: Context) {
+        val p = sp(c)
+        if (p.getBoolean("defaults_v100", false)) return
+        p.edit().putBoolean("defaults_v100", true).putBoolean("fuse_light", false).apply()
+    }
+
     fun provider(c: Context): String = sp(c).getString("provider", MAPBOX) ?: MAPBOX
     fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
 
@@ -174,7 +181,7 @@ object Prefs {
     fun setAutoBoot(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_boot", v).apply()
     fun autoBootOpen(c: Context) = sp(c).getBoolean("auto_boot_open", true)
     fun setAutoBootOpen(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_boot_open", v).apply()
-    fun fuseLight(c: Context) = sp(c).getBoolean("fuse_light", true)
+    fun fuseLight(c: Context) = sp(c).getBoolean("fuse_light", false)
     fun setFuseLight(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_light", v).apply()
     fun fuseGyro(c: Context) = sp(c).getBoolean("fuse_gyro", true)
     fun setFuseGyro(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_gyro", v).apply()
@@ -336,11 +343,11 @@ object Prefs {
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
         "car_cmd_on", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
-        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked"
+        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked", "defaults_v100"
     )
     /** Build 95: values that describe this device's state right now; never copied from a backup, even when device settings are ticked. */
     private val TRANSIENT = setOf("connector_until", "connector_notice", "shut_off", "update_notified", "update_seen", "update_snooze", "defaults_v50",
-        "auto_map_state", "offline_asked_day", "last_lat", "last_lon", "storage_asked", "offline_meta")
+        "auto_map_state", "offline_asked_day", "last_lat", "last_lon", "storage_asked", "offline_meta", "defaults_v100")
     fun isTransient(k: String) = k in TRANSIENT
 
     /** Build 95: which tick-box part of a backup a setting belongs to. */
@@ -555,6 +562,17 @@ object Prefs {
     fun setTtFlow(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_flow", v).apply()
     fun ttIncidents(c: Context): Boolean = sp(c).getBoolean("tt_inc", false)
     fun setTtIncidents(c: Context, v: Boolean) = sp(c).edit().putBoolean("tt_inc", v).apply()
-    fun layerOpacity(c: Context): Int = sp(c).getInt("layer_opacity", 70)
+    fun layerOpacity(c: Context): Int = sp(c).getInt("layer_opacity", 50)
     fun setLayerOpacity(c: Context, v: Int) = sp(c).edit().putInt("layer_opacity", v).apply()
+
+    /** Build 100, Settings 2.5: TomTom traffic flow shows only slow and jammed roads (slow) or every road (all). */
+    fun flowStyle(c: Context): String = sp(c).getString("flow_style", "slow").let { if (it == "all") "all" else "slow" }
+    fun setFlowStyle(c: Context, v: String) = sp(c).edit().putString("flow_style", v).apply()
+    /** Settings 2.6: the flow tiles are blurry when zoomed in, so the layer is hidden above zoom 17. */
+    fun flowHideZoom(c: Context): Boolean = sp(c).getBoolean("flow_hide_zoom", true)
+    fun setFlowHideZoom(c: Context, v: Boolean) = sp(c).edit().putBoolean("flow_hide_zoom", v).apply()
+
+    /** Settings 6.22: cards about a problem further away than this many minutes of driving stay silent. 0 = any distance. */
+    fun warnWithinMin(c: Context): Int = sp(c).getInt("warn_within_min", 20)
+    fun setWarnWithinMin(c: Context, v: Int) = sp(c).edit().putInt("warn_within_min", v).apply()
 }

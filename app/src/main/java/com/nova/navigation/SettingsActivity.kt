@@ -531,11 +531,17 @@ open class SettingsActivity : NovaActivity() {
         val r2 = Ui.switchRow(ctx, p, "🚦", "#5C6BC0", "2.2", "TomTom traffic flow", Prefs.ttFlow(ctx)) { Prefs.setTtFlow(ctx, it) }
         val r3 = Ui.switchRow(ctx, p, "⚠️", "#5C6BC0", "2.3", "TomTom traffic incidents", Prefs.ttIncidents(ctx)) { Prefs.setTtIncidents(ctx, it) }
         val ops = listOf(30, 50, 70, 100)
-        val oi = ops.indexOf(Prefs.layerOpacity(ctx)).let { if (it < 0) 2 else it }
+        val oi = ops.indexOf(Prefs.layerOpacity(ctx)).let { if (it < 0) 1 else it }
         val r4 = Ui.row(ctx, p, "🌓", "#5C6BC0", "2.4", "Layer opacity", "${Prefs.layerOpacity(ctx)} %") {
             choose("Layer opacity", ops.map { "$it %" }, oi) { i -> Prefs.setLayerOpacity(ctx, ops[i]); recreate() }
         }
-        addCard(listOf(r1, r2, r3, r4))
+        val fs = listOf("Slow roads only", "All roads")
+        val r5 = Ui.row(ctx, p, "🚥", "#5C6BC0", "2.5", "Flow style", fs[if (Prefs.flowStyle(ctx) == "all") 1 else 0]) {
+            choose("Flow style", fs, if (Prefs.flowStyle(ctx) == "all") 1 else 0) { i -> Prefs.setFlowStyle(ctx, if (i == 1) "all" else "slow"); recreate() }
+        }
+        val r6 = Ui.switchRow(ctx, p, "🔎", "#5C6BC0", "2.6", "Hide flow when zoomed in", Prefs.flowHideZoom(ctx)) { Prefs.setFlowHideZoom(ctx, it) }
+        addCard(listOf(r1, r2, r3, r4, r5, r6))
+        addNote("2.5 and 2.6 (build 100): the TomTom flow tiles are only about 256 pixels wide, so they look blurry when zoomed in. Slow roads only draws thin lines just on slow or jammed roads; All roads colours every road, free-flowing ones green. With 2.6 on, the flow layer is hidden when you zoom in closer than level 17. Changes show the next time the map opens.")
         addNote("The map changes the next time you open the map screen, and also from the Layers button on the map. Mapbox styles are the default. The TomTom base map and the two traffic layers need the TomTom key (Settings 1.3), internet, and count against your TomTom free allowance (tiles are limited per day). OpenStreetMap standard tiles are free but only for light use. Offline maps stay Mapbox only, and only the Mapbox and TomTom base maps have a dark version. If a base map fails to load Nova goes back to Mapbox and tells you. Traffic layers are drawn under your route, also on the driving screen.")
     }
 
@@ -842,6 +848,15 @@ open class SettingsActivity : NovaActivity() {
                         Ui.setSub(autoRow, autoLabel(autoVals[i]))
                     }
                 }
+                val warnVals = listOf(10, 20, 30, 40, 0)
+                fun warnLabel(v: Int) = if (v == 0) "Any distance" else "$v min"
+                val warnRow = Ui.row(ctx, p, "⏳", "#E5484D", "6.22", "Warn only if the problem is within", warnLabel(Prefs.warnWithinMin(ctx)))
+                warnRow.setOnClickListener {
+                    choose("Warn only if the problem is within", warnVals.map { warnLabel(it) }, warnVals.indexOf(Prefs.warnWithinMin(ctx)).coerceAtLeast(0)) { i ->
+                        Prefs.setWarnWithinMin(ctx, warnVals[i])
+                        Ui.setSub(warnRow, warnLabel(warnVals[i]))
+                    }
+                }
                 val unpaved = Ui.row(ctx, p, "🛞", "#C0651E", "6.4", "Unpaved roads", if (Prefs.allowUnpaved(ctx)) "Allow" else "Don't allow")
                 unpaved.setOnClickListener {
                     choose("Unpaved roads", listOf("Don't allow", "Allow"), if (Prefs.allowUnpaved(ctx)) 1 else 0) { i ->
@@ -871,7 +886,8 @@ open class SettingsActivity : NovaActivity() {
                     Ui.row(ctx, p, "🧩", "#7E57C2", "6.21", "Edit layout", "Move, resize, recolour or hide each element of the driving screen") {
                         if (LocationHub.tracking) T.toast(ctx, "Not while a trip is running.", android.widget.Toast.LENGTH_LONG).show()
                         else startActivity(Intent(ctx, EditLayoutActivity::class.java))
-                    }
+                    },
+                    warnRow
                 ))
                 val maxVals = listOf(1, 2, 3, 4, 6, 8)
                 val maxRow = Ui.row(ctx, p, "🧭", "#1EA7E8", "6.11", "Maximum routes", "${Prefs.routeMax(ctx)}")
@@ -893,6 +909,7 @@ open class SettingsActivity : NovaActivity() {
                 ))
                 addNote("6.11 is the most routes shown (the fastest is always first). 6.12 to 6.15: Nova asks every provider that is on and has a key, and keeps the different routes. 6.16 works when Mapbox is your first provider. 6.17 asks for routes through hidden points on parallel roads and drops those over 25% slower or 35% longer. More sources mean a slower search. Not used with Leave later or with stops.")
                 addNote("Navigation works while the app is open on screen. Use a car holder and charger.")
+                addNote("6.22 (build 100): the Faster route card (6.7) and the early warning (8.5) stay silent for a jam, accident or closure that you would reach in more than this many minutes of driving. The card shows how far away it is and the Where button shows it on the map. Any distance switches the limit off.")
                 addNote("Smooth car movement glides the icon and map between GPS fixes. It applies from the next navigation.")
                 addNote("6.18: when the GPS goes quiet while you drive on the route (a tunnel), Nova keeps your car on the route at your last speed for up to 10 minutes, never says you left the route, and turns the screen dark. The normal screen returns 5 seconds after the GPS is back. 6.19: Nova loads the traffic lights along your route from OpenStreetMap, draws them bigger and warns you about 10 seconds before the next one (never closer than 80 m); only lights on your route count. If OpenStreetMap has no light data for a road, there is no warning there.")
             }
@@ -1162,7 +1179,7 @@ open class SettingsActivity : NovaActivity() {
                 ))
                 addNote("10.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.")
                 addNote("10.5 to 10.7 (build 81, need 10.3 on): 10.5 uses the phone's compass, tied to the car's direction that Nova learns while driving, to keep the arrow pointing the right way when GPS gives no heading (slow, stopped, just after a tunnel); the other linked phone's compass is used only when both phones agree. 10.6 watches pressure changes to notice climbing or descending (flyover, ramp, tunnel); in this build it is written to the log and shown in the Sensors window, ready to be tuned after drives. 10.7 uses the gyroscope to turn the arrow smoothly between GPS fixes. Each one writes a log line (HEADING, BARO, GYRO).")
-                addNote("10.8 (build 91, needs 10.3 on): the light sensor watches for a sudden fall of the light (a possible tunnel entrance) and a sudden rise (a possible exit). It never acts alone: tunnel mode starts only when the GPS is silent as well, a little sooner than without it; at an exit the dark screen returns sooner. A phone in a pocket, a bag or face-down sees no change, and at night the light changes little. Each event is written to the log (LIGHT).")
+                addNote("10.8 (build 91, needs 10.3 on; switched off by default from build 100 because a bridge or an underpass can look like a tunnel): the light sensor watches for a sudden fall of the light (a possible tunnel entrance) and a sudden rise (a possible exit). It never acts alone: tunnel mode starts only when the GPS is silent as well, a little sooner than without it; at an exit the dark screen returns sooner. A phone in a pocket, a bag or face-down sees no change, and at night the light changes little. Each event is written to the log (LIGHT).")
                 addNote("10.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
             }
             "connector" -> {

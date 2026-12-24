@@ -12,7 +12,7 @@ import kotlin.math.min
  */
 object EarlyWarning {
     /** type: jam, jam_severe, accident, closure. startAlongM is metres along the route. delayS is a rough guess of the time lost. */
-    class Problem(val type: String, val startAlongM: Double, val delayS: Double, val source: String) {
+    class Problem(val type: String, val startAlongM: Double, val delayS: Double, val source: String, val lenM: Double = 0.0) {
         /** Same problem again (same kind, about the same place), so it is not announced twice. */
         val signature: String get() = "$type:${(startAlongM / 1000.0).toInt()}"
     }
@@ -47,7 +47,7 @@ object EarlyWarning {
             if (runStart >= 0 && ((severe && runLen >= 200.0) || runLen >= 600.0)) {
                 val vJam = if (severe) 5.0 else 15.0
                 val delay = runLen / 1000.0 * (1.0 / vJam - 1.0 / 60.0) * 3600.0
-                out.add(Problem(if (severe) "jam_severe" else "jam", runStart, delay, "traffic"))
+                out.add(Problem(if (severe) "jam_severe" else "jam", runStart, delay, "traffic", runLen))
             }
             runStart = -1.0; runLen = 0.0; severe = false
         }
@@ -112,7 +112,7 @@ object EarlyWarning {
                     }
                     val a = alongOfGeometry(eng, o.optJSONObject("geometry")?.opt("coordinates")) ?: continue
                     if (a < along || a > end) continue
-                    out.add(Problem(type, a, if (delay > 0) delay else if (type == "closure") 900.0 else 480.0, "tomtom"))
+                    out.add(Problem(type, a, if (delay > 0) delay else if (type == "closure") 900.0 else 480.0, "tomtom", pr.optDouble("length", 0.0)))
                 }
             } else if (r.code !in 200..299) NovaLog.warn("EARLY", "TomTom incidents HTTP ${r.code}")
             s = e

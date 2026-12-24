@@ -84,8 +84,12 @@ object BaseMaps {
                     note = "TomTom traffic layers need the TomTom key (Settings 1.3)."
                 } else {
                     if (Prefs.ttFlow(c)) {
-                        style.addSource(rasterSource(SRC_FLOW) { tiles(listOf("https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=4")); tileSize(256L); maxzoom(22L) })
-                        style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op) })
+                        val slow = Prefs.flowStyle(c) == "slow"
+                        val flowUrl = if (slow) "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=$key&thickness=2"
+                            else "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=$key&thickness=3"
+                        val hideZoom = Prefs.flowHideZoom(c)
+                        style.addSource(rasterSource(SRC_FLOW) { tiles(listOf(flowUrl)); tileSize(256L); maxzoom(22L) })
+                        style.addLayer(rasterLayer(LYR_FLOW, SRC_FLOW) { rasterOpacity(op); if (hideZoom) maxZoom(17.0) })
                     }
                     if (Prefs.ttIncidents(c)) {
                         style.addSource(rasterSource(SRC_INC) { tiles(listOf("https://api.tomtom.com/traffic/map/4/tile/incidents/s1/{z}/{x}/{y}.png?key=$key")); tileSize(256L); maxzoom(18L) })

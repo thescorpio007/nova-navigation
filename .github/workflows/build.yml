@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (map engine check for car boxes)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Nova now checks that the device can give the map engine an OpenGL ES 3.0 context before it makes the map; if not, the map stays off with a clear message instead of a crash loop (seen on the car box). An engine crash switches to the safe map mode once, then the map stays off until the next update. The GL version and renderer are written to Issues and history."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (jam card with Where, warn limit, traffic layer fix)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: the Faster route card is now a narrow card at the left edge with Where, Keep and Switch; Where shows the jam on the map with its distance and time; Settings 6.22 warns only if the problem is within 10, 20 (default), 30 or 40 minutes or any distance; the TomTom flow layer shows only slow roads, thinner, and hides when zoomed in (Settings 2.5, 2.6); the light sensor (10.8) is switched off by default."
