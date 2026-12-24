@@ -1441,12 +1441,12 @@ class NavSession(
 
         // ---- speed limit sign and current speed
         signView = NTextView(act).apply {
-            textSize = 24f
+            textSize = 19f
             gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
             visibility = View.GONE
         }
-        add(signView, FrameLayout.LayoutParams(dp(66), dp(66), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(90), 0, 0, dp(lift)) })
+        add(signView, FrameLayout.LayoutParams(dp(53), dp(53), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(90), 0, 0, dp(lift)) })
         speedChip = NTextView(act).apply {
             textSize = 22f
             gravity = Gravity.CENTER
@@ -3055,7 +3055,7 @@ class NavSession(
             signView.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(if (over) Color.parseColor("#C62828") else Color.WHITE)
-                setStroke(dp(5), Color.parseColor("#C62828"))
+                setStroke(dp(4), Color.parseColor("#C62828"))
             }
         } else {
             signView.visibility = View.GONE

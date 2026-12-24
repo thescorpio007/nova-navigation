@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (safe restore, crash guard)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: safe restore (this device settings such as screen layout, direction, size, Car link and offline maps are kept, bad values are skipped, Undo in Settings 15.4); crash-loop guard (two startup crashes start with default settings); crash error written to Download/NovaNavigation/Logs; includes the saved routes, tunnel and other build 84 changes."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (open backup file, shared map links, search on map)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: a .novanav backup opens in Nova when tapped in a file manager (password, then the safe restore); map links, geo: links, coordinates and addresses shared from Google Maps, Waze and other apps open as a place with Go now; search results show as numbered pins on the map with the full list folded in a bottom bar; the speed limit sign is 20 percent smaller."

@@ -117,9 +117,9 @@ class EditLayoutActivity : NovaActivity() {
             background = Ui.round(pal.card, dp(33).toFloat(), Color.parseColor("#34A853"), dp(3))
         }, dp(66), dp(66), dp(16), sh - lift - dp(66))
         place("lim", NTextView(this).apply {
-            text = "100"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.BLACK); setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(5), Color.parseColor("#C62828")) }
-        }, dp(66), dp(66), dp(90), sh - lift - dp(66))
+            text = "100"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.BLACK); setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(4), Color.parseColor("#C62828")) }
+        }, dp(53), dp(53), dp(90), sh - lift - dp(66))
         val by = sh - dp(96)
         place("ret", TargetView(this).apply { ring = Color.WHITE; ink = Color.parseColor("#202124") }, dp(54), dp(54), dp(16), by + dp(14))
         place("eta", NTextView(this).apply { text = "14:52\n29 min · 34 km"; textSize = 17f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) }, -2, -2, dp(84), by + dp(14))

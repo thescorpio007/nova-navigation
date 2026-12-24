@@ -85,6 +85,8 @@ class MainActivity : NovaActivity() {
     private lateinit var resultsBox: LinearLayout
     private lateinit var sheet: LinearLayout
     private lateinit var listScroll: ScrollView
+    private var foldBar: NTextView? = null
+    private var foldCount = 0
     private var recenterBtn: View? = null
     private var carChip: TextView? = null
     private var menuLayer: FrameLayout? = null
@@ -351,6 +353,7 @@ class MainActivity : NovaActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (intent?.hasExtra("link_lat") == true || intent?.hasExtra("link_q") == true) handler.postDelayed({ handleLink(intent) }, 700)
         polling = true
         handler.postDelayed(pollTask, 5_000)
         handler.postDelayed(gpsTask, 1_000)
@@ -900,6 +903,17 @@ class MainActivity : NovaActivity() {
         chips.addView(chip("＋", "New", { addFavourite() }), LinearLayout.LayoutParams(0, -2, 1f))
         sheet.addView(chips)
 
+        foldBar = NTextView(this).apply {
+            textSize = 16f
+            setTextColor(pal.text)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = Ui.round(Color.TRANSPARENT, dp(14).toFloat(), pal.line, dp(2))
+            visibility = View.GONE
+            setOnClickListener { toggleFold() }
+        }
+        sheet.addView(foldBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
         resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         listScroll = ScrollView(this).apply { visibility = View.GONE }
         listScroll.addView(resultsBox)
@@ -944,6 +958,7 @@ class MainActivity : NovaActivity() {
         sheetBack?.visibility = View.GONE
         sheetClose?.visibility = View.GONE
         listScroll.visibility = View.GONE
+        clearSearchPins()
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
         if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE }
@@ -1007,6 +1022,8 @@ class MainActivity : NovaActivity() {
     }
 
     private fun showRecents() {
+        clearSearchPins()
+        if (expanded) listScroll.visibility = View.VISIBLE
         resultsBox.removeAllViews()
         resultsBox.addView(placeRow(Routing.Place("Choose on map", "Pan the map and confirm", Point.fromLngLat(0.0, 0.0)), "📍").apply {
             setOnClickListener { collapse(); pickOnMap("Choose destination", "Go here", null) { chooseDestination(it) } }
@@ -1158,6 +1175,11 @@ class MainActivity : NovaActivity() {
 
     /** Tapping a route line (not only its label) makes that route the main route. */
     private fun onMapTap(p: Point): Boolean {
+        if (nav == null && SearchMap.active) {
+            val mvv = mapView
+            val hit = if (mvv != null) SearchMap.hit(mvv, p, resources.displayMetrics.density) else null
+            if (hit != null) { chooseDestination(hit); return true }
+        }
         // a tap (not a drag or a zoom) on the map closes the open search panel
         if (nav == null && expanded && ::sheet.isInitialized && sheet.visibility == View.VISIBLE) { collapse(); return true }
         if (nav != null || mapPicker?.isOpen == true || routes.size < 2 || !overview.isOpen) return false
@@ -1183,7 +1205,40 @@ class MainActivity : NovaActivity() {
 
     // ---------------------------------------------------------------- search
 
+    private fun placeFrom(f: LinkReader.Found) = Routing.Place((f.name ?: "").ifBlank { "Shared place" }, "%.5f, %.5f".format(java.util.Locale.US, f.lat, f.lon), Point.fromLngLat(f.lon!!, f.lat!!))
+
+    /** A map link or coordinates typed or pasted in the search box. */
+    private fun runLinkSearch(q: String) {
+        thread {
+            val f = try { LinkReader.read(q) } catch (e: Throwable) { NovaLog.warn("LINK", "Link not read: ${e.message}"); null }
+            runOnUiThread {
+                if (isFinishing || searchBox.text.toString().trim() != q) return@runOnUiThread
+                resultsBox.removeAllViews()
+                when {
+                    f == null || (!f.hasPoint && f.query.isNullOrBlank()) -> resultsBox.addView(note("Nova could not find a place in that link."))
+                    f.hasPoint -> chooseDestination(placeFrom(f))
+                    else -> searchBox.setText(f.query)
+                }
+            }
+        }
+    }
+
+    /** Build 89: a place handed over by IncomingActivity (a shared map link, geo: link or address). */
+    private fun handleLink(i: Intent?) {
+        if (i == null || isFinishing) return
+        val lat = i.getDoubleExtra("link_lat", 999.0)
+        val q = i.getStringExtra("link_q")
+        if (lat == 999.0 && q == null) return
+        val lon = i.getDoubleExtra("link_lon", 0.0)
+        val nm = i.getStringExtra("link_name") ?: ""
+        i.removeExtra("link_lat"); i.removeExtra("link_lon"); i.removeExtra("link_name"); i.removeExtra("link_q")
+        if (nav != null) { T.toast(this, "A trip is running. End it first, then share the place again.", Toast.LENGTH_LONG).show(); return }
+        if (q != null) { expand(); searchBox.setText(q); return }
+        chooseDestination(Routing.Place(nm.ifBlank { "Shared place" }, "%.5f, %.5f".format(java.util.Locale.US, lat, lon), Point.fromLngLat(lon, lat)))
+    }
+
     private fun runSearch(q: String) {
+        if (LinkReader.looksLikeLink(q)) { runLinkSearch(q); return }
         val near = lastPoint
         val lang = Prefs.guideLang(this)
         thread {
@@ -1194,9 +1249,44 @@ class MainActivity : NovaActivity() {
                 resultsBox.removeAllViews()
                 if (fail != null) { resultsBox.addView(note(fail.message)); return@runOnUiThread }
                 if (places.isNullOrEmpty()) { resultsBox.addView(note("No place found.")); return@runOnUiThread }
-                for (p in places) resultsBox.addView(placeRow(p, "📍"))
+                places.forEachIndexed { i, p -> resultsBox.addView(placeRow(p, if (i < SearchMap.MAX) "${i + 1}." else "📍")) }
+                showResultsOnMap(places)
             }
         }
+    }
+
+    private fun foldText(open: Boolean): String =
+        (if (open) "▼ " else "▲ ") + foldCount + " " + T.t("results") + " · " + T.t(if (open) "tap to fold the list" else "tap to open the list")
+
+    private fun toggleFold() {
+        val open = listScroll.visibility != View.VISIBLE
+        listScroll.visibility = if (open) View.VISIBLE else View.GONE
+        foldBar?.text = foldText(open)
+    }
+
+    /** Build 89: all results first on the map as numbered pins, the full list folded in a bar at the bottom. */
+    private fun showResultsOnMap(places: List<Routing.Place>) {
+        val mv = mapView ?: return
+        try {
+            if (nav != null || !SearchMap.show(mv, places)) return
+            foldCount = places.size
+            listScroll.visibility = View.GONE
+            foldBar?.text = foldText(false)
+            foldBar?.visibility = View.VISIBLE
+            root.postDelayed({
+                try {
+                    if (SearchMap.active) MapFit.fit(mv, SearchMap.points() + listOfNotNull(lastPoint), dp(130), sheet.height + dp(20), 70, 16.0)
+                } catch (_: Throwable) {}
+            }, 250)
+        } catch (e: Throwable) {
+            NovaLog.warn("SEARCH", "Results not shown on the map: ${e.message}")
+            listScroll.visibility = View.VISIBLE
+        }
+    }
+
+    private fun clearSearchPins() {
+        foldBar?.visibility = View.GONE
+        try { SearchMap.clear(mapView) } catch (_: Throwable) {}
     }
 
     private fun note(t: String) = NTextView(this).apply {
