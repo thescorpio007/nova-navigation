@@ -15,6 +15,7 @@ class NovaApp : Application() {
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
         NovaLog.init(this)
         T.init(this)
+        try { Thread { DownloadStore.ensureFolders(applicationContext) }.start() } catch (_: Throwable) {}
         // after Shut off the hourly search stays off until Nova is opened again (a light daily job runs instead)
         if (!Prefs.shutOff(this)) UpdateWatcher.start(this)
     }

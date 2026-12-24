@@ -336,8 +336,54 @@ object Prefs {
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
         "car_cmd_on", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
-        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full"
+        "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked"
     )
+    /** Build 95: values that describe this device's state right now; never copied from a backup, even when device settings are ticked. */
+    private val TRANSIENT = setOf("connector_until", "connector_notice", "shut_off", "update_notified", "update_seen", "update_snooze", "defaults_v50",
+        "auto_map_state", "offline_asked_day", "last_lat", "last_lon", "storage_asked", "offline_meta")
+    fun isTransient(k: String) = k in TRANSIENT
+
+    /** Build 95: which tick-box part of a backup a setting belongs to. */
+    fun partOfPref(k: String): String = when (k) {
+        "saved_places" -> "places"
+        "recents" -> "recents"
+        "search_history" -> "search"
+        "sim_history" -> "sim"
+        "my_cams" -> "cams"
+        "layout_v1" -> "layout"
+        "offline_meta" -> "offline"
+        else -> if (k in DEVICE_PLAIN) "device" else "settings"
+    }
+
+    /** Build 95: restores only the ticked parts (see partOfPref); other values on this device stay as they are. Returns how many values were skipped. */
+    fun importPick(c: Context, o: JSONObject, sel: Set<String>): Int {
+        var skipped = 0
+        val prefs = o.getJSONObject("prefs")
+        val ed = sp(c).edit()
+        for (k in prefs.keys()) {
+            if (k in TRANSIENT || partOfPref(k) !in sel) continue
+            try { putEntry(ed, k, prefs.getJSONObject(k)) } catch (e: Throwable) { skipped++; NovaLog.warn("BACKUP", "Skipped setting $k: ${e.message}") }
+        }
+        ed.commit()
+        val so = o.optJSONObject("secure")
+        val sec = secure(c)
+        if (so != null && sec != null) {
+            val se = sec.edit()
+            for (k in so.keys()) {
+                val part = when {
+                    k == "mapbox_token" || k == "tomtom_key" || k == "google_key" -> "keys"
+                    k == "relay_token" -> "token"
+                    k.startsWith("ai_keys_") -> "ai"
+                    else -> ""
+                }
+                if (part.isEmpty() || part !in sel) continue
+                try { putEntry(se, k, so.getJSONObject(k)) } catch (e: Throwable) { skipped++; NovaLog.warn("BACKUP", "Skipped secret $k: ${e.message}") }
+            }
+            se.commit()
+        }
+        sanitize(c)
+        return skipped
+    }
     private val SECURE_OK = setOf("mapbox_token", "tomtom_key", "google_key", "relay_token")
 
     private fun putEntry(ed: android.content.SharedPreferences.Editor, k: String, e: JSONObject) {

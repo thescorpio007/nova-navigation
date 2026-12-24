@@ -75,7 +75,7 @@ class IncomingActivity : AppCompatActivity() {
     }
 
     private fun confirm(j: org.json.JSONObject) {
-        Backup.restoreNow(this, j) {
+        Backup.restoreNow(this, j, { finish() }) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
         }

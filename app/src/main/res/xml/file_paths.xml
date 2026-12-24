@@ -3,4 +3,5 @@
     <external-files-path name="updates" path="updates/" />
     <external-files-path name="backups" path="backups/" />
     <external-files-path name="logs" path="logs/" />
+    <external-path name="download_nova" path="Download/NovaNavigation/" />
 </paths>

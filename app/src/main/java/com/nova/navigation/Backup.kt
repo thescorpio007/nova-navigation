@@ -117,10 +117,11 @@ object Backup {
     }
 
     /** Build 91: saved routes (added to the ones here, none are deleted), roundabout records, trip review logs and the old issue log. */
-    private fun restoreExtras(c: Context, j: JSONObject) {
+    private fun restoreExtras(c: Context, j: JSONObject, sel: Set<String>? = null) {
+        fun on(id: String) = sel == null || id in sel
         try {
             val sr = j.optJSONObject("saved_routes")
-            if (sr != null && sr.length() > 0) {
+            if (on("routes") && sr != null && sr.length() > 0) {
                 val d = File(c.filesDir, "saved_routes").also { it.mkdirs() }
                 val idx = File(d, "index.json")
                 val have = org.json.JSONArray(if (idx.exists()) idx.readText() else "[]")
@@ -140,17 +141,17 @@ object Backup {
                 idx.writeText(have.toString())
             }
         } catch (e: Throwable) { NovaLog.warn("BACKUP", "Saved routes not restored: ${e.message}") }
-        try { if (j.has("roundabouts")) File(c.filesDir, "roundabouts.json").writeText(j.optString("roundabouts")) } catch (_: Throwable) {}
+        try { if (on("rounds") && j.has("roundabouts")) File(c.filesDir, "roundabouts.json").writeText(j.optString("roundabouts")) } catch (_: Throwable) {}
         try {
             val tl = j.optJSONObject("trip_logs")
-            if (tl != null) {
+            if (on("tlogs") && tl != null) {
                 val d = File(c.filesDir, "trip_logs").also { it.mkdirs() }
                 for (k in tl.keys()) if (k.matches(Regex("[0-9]+\\.txt"))) File(d, k).writeText(tl.getString(k))
             }
         } catch (_: Throwable) {}
         try {
             val log = j.optString("issue_log", "")
-            if (log.isNotEmpty()) DownloadStore.write(c, "Logs", "NovaNavigation-log-from-backup-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".txt", log.toByteArray(), "text/plain")
+            if (on("issues") && log.isNotEmpty()) DownloadStore.write(c, "Logs", "NovaNavigation-log-from-backup-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".txt", log.toByteArray(), "text/plain")
         } catch (_: Throwable) {}
     }
 
@@ -229,13 +230,128 @@ object Backup {
         } catch (e: Throwable) { NovaLog.warn("OFFLINE", "Map area ${a.name} not started: ${e.message}") }
     }
 
-    /** Build 94: restores at once (device settings stay as on this device), then shows a short scrollable card. */
-    fun restoreNow(act: android.app.Activity, j: JSONObject, onDone: () -> Unit) {
+    class Part(val id: String, val label: String, val detail: String, val on: Boolean, val device: Boolean)
+
+    /** Build 95: the tick-box list of what a backup holds (device items start unticked). */
+    fun parts(j: JSONObject): List<Part> {
+        val out = ArrayList<Part>()
+        val yes = T.t("yes"); val no = T.t("no")
+        fun add(id: String, label: String, detail: String, has: Boolean, device: Boolean = false) { out.add(Part(id, label, detail, has && !device, device)) }
+        var nSet = 0; var nDev = 0
         try {
-            val skipped = restore(act, j, false)
+            val pr = j.getJSONObject("data").getJSONObject("prefs")
+            for (k in pr.keys()) {
+                val part = Prefs.partOfPref(k)
+                if (part == "settings") nSet++
+                if (part == "device" && !Prefs.isTransient(k)) nDev++
+            }
+        } catch (_: Throwable) {}
+        val sec = try { j.getJSONObject("data").optJSONObject("secure") } catch (_: Throwable) { null }
+        fun has(k: String): Boolean = !sec?.optJSONObject(k)?.optString("v").isNullOrEmpty()
+        val kn = ArrayList<String>()
+        if (has("mapbox_token")) kn.add("Mapbox")
+        if (has("tomtom_key")) kn.add("TomTom")
+        if (has("google_key")) kn.add("Google")
+        val ai = ArrayList<String>()
+        if (sec != null) for (k in sec.keys()) if (k.startsWith("ai_keys_")) ai.add(k.removePrefix("ai_keys_") + " " + arrLen(sec.optJSONObject(k)?.optString("v")))
+        add("settings", "Settings", nSet.toString(), nSet > 0)
+        add("keys", "Map provider keys (Mapbox, TomTom, Google)", if (kn.isEmpty()) no else kn.joinToString(", "), kn.isNotEmpty())
+        add("ai", "AI keys", if (ai.isEmpty()) "0" else ai.sorted().joinToString(", "), ai.isNotEmpty())
+        add("token", "Claude connector token", if (has("relay_token")) yes else no, has("relay_token"))
+        fun cnt(id: String, label: String, n: Int) = add(id, label, n.toString(), n > 0)
+        cnt("places", "Saved places", arrLen(prefVal(j, "saved_places")))
+        cnt("recents", "Recent places", arrLen(prefVal(j, "recents")))
+        cnt("search", "Search history", arrLen(prefVal(j, "search_history")))
+        cnt("sim", "Simulation history", arrLen(prefVal(j, "sim_history")))
+        cnt("cams", "My cameras", arrLen(prefVal(j, "my_cams")))
+        cnt("trips", "Trips", arrLen(j.optString("trips", "[]")))
+        cnt("routes", "Saved routes", try { val sr = j.optJSONObject("saved_routes"); if (sr == null) 0 else arrLen(sr.optString("index.json", "[]")) } catch (_: Throwable) { 0 })
+        cnt("rounds", "Roundabout records", arrLen(j.optString("roundabouts", "[]")))
+        cnt("tlogs", "Trip review logs", j.optJSONObject("trip_logs")?.length() ?: 0)
+        val hasLog = j.optString("issue_log", "").isNotEmpty()
+        add("issues", "Issues and history log", if (hasLog) yes else no, hasLog)
+        add("brain", "Brain rules and history", if (j.has("brain")) yes else no, j.has("brain"))
+        val hasLayout = !prefVal(j, "layout_v1").isNullOrEmpty()
+        add("layout", "Screen layout", if (hasLayout) yes else no, hasLayout, true)
+        add("device", "Screen direction and size, Car link, start at boot", nDev.toString(), nDev > 0, true)
+        val na = try { areasIn(j).size } catch (_: Throwable) { 0 }
+        add("offline", "Offline map areas (download again on Wi-Fi)", na.toString(), na > 0, true)
+        return out
+    }
+
+    /** Restores only the ticked parts. Returns how many values were skipped. */
+    fun restoreParts(c: Context, j: JSONObject, sel: Set<String>): Int {
+        snapshot(c)
+        NovaLog.info("BACKUP", "Restoring: " + sel.sorted().joinToString(","))
+        var skipped = 0
+        try { skipped = Prefs.importPick(c, j.getJSONObject("data"), sel) } catch (e: Throwable) { NovaLog.error("BACKUP", "Settings part not restored", e) }
+        if ("trips" in sel) try { File(c.filesDir, "trips.json").writeText(j.optString("trips", "[]")) } catch (e: Throwable) { NovaLog.error("BACKUP", "Trips not restored", e) }
+        if ("brain" in sel && j.has("brain")) try { Brain.import(c, j.optString("brain")) } catch (e: Throwable) { NovaLog.error("BACKUP", "Brain not restored", e) }
+        restoreExtras(c, j, sel)
+        NovaLog.info("BACKUP", "Restored from a backup made with build ${j.optString("build")} on ${j.optString("device", "?")}; $skipped value(s) skipped")
+        return skipped
+    }
+
+    private fun startAreas(act: android.app.Activity, j: JSONObject) {
+        val areas = try { areasIn(j) } catch (_: Throwable) { emptyList() }
+        if (areas.isEmpty()) return
+        if (Prefs.mapboxToken(act).isBlank()) { T.toast(act, "The map areas need a Mapbox token first.", android.widget.Toast.LENGTH_LONG).show(); return }
+        T.toast(act, "The map areas download on Wi-Fi in the background.", android.widget.Toast.LENGTH_LONG).show()
+        downloadAreas(act.applicationContext, areas, 0)
+    }
+
+    /** Build 95: a tick-box list of what to restore; only the ticked parts are restored, no further question. */
+    fun restoreNow(act: android.app.Activity, j: JSONObject, onCancel: (() -> Unit)? = null, onDone: () -> Unit) {
+        try {
+            val ps = parts(j)
+            val boxes = ArrayList<Pair<Part, android.widget.CheckBox>>()
+            val col = android.widget.LinearLayout(act).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(act, 18), Ui.dp(act, 4), Ui.dp(act, 18), Ui.dp(act, 4)) }
+            for (p in ps) {
+                val cb = android.widget.CheckBox(act).apply { text = T.t(p.label) + "\n" + p.detail; textSize = 15f; isChecked = p.on; setPadding(Ui.dp(act, 4), Ui.dp(act, 6), Ui.dp(act, 4), Ui.dp(act, 6)) }
+                boxes.add(Pair(p, cb)); col.addView(cb)
+            }
+            fun shortcut(text: String, f: (Part) -> Boolean) = android.widget.Button(act).apply {
+                this.text = T.t(text); isAllCaps = false; textSize = 13f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { for (b in boxes) b.second.isChecked = f(b.first) }
+            }
+            val bar = android.widget.LinearLayout(act).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                addView(shortcut("All") { true }); addView(shortcut("None") { false }); addView(shortcut("Not device settings") { !it.device })
+            }
+            val maxH = (act.resources.displayMetrics.heightPixels * 0.5).toInt()
+            val sv = object : android.widget.ScrollView(act) {
+                override fun onMeasure(w: Int, h: Int) { super.onMeasure(w, android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST)) }
+            }
+            sv.addView(col)
+            val box = android.widget.LinearLayout(act).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(act, 10), 0, Ui.dp(act, 10), 0); addView(bar); addView(sv) }
+            val d = com.nova.navigation.TBuilder(act)
+                .setTitle("Restore what?")
+                .setView(box)
+                .setCancelable(false)
+                .setNegativeButton("Cancel") { _, _ -> onCancel?.invoke() }
+                .setPositiveButton("Restore selected", null)
+                .show()
+            d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val chosen = boxes.filter { it.second.isChecked }.map { it.first.id }.toSet()
+                if (chosen.isEmpty()) { T.toast(act, "Nothing is ticked.", android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                d.dismiss()
+                doRestore(act, j, chosen, onDone)
+            }
+        } catch (e: Throwable) {
+            NovaLog.error("BACKUP", "Restore list failed", e)
+            T.toast(act, "The restore failed. See Issues & history.", android.widget.Toast.LENGTH_LONG).show()
+            onDone()
+        }
+    }
+
+    private fun doRestore(act: android.app.Activity, j: JSONObject, sel: Set<String>, onDone: () -> Unit) {
+        try {
+            val skipped = restoreParts(act, j, sel)
             val sv = android.widget.ScrollView(act)
             val tv = android.widget.TextView(act).apply {
-                text = (if (skipped > 0) T.t("Restored") + " ($skipped " + T.t("values skipped, see Issues & history") + ")\n\n" else "") + describe(j)
+                text = (if (skipped > 0) T.t("Restored") + " ($skipped " + T.t("values skipped, see Issues & history") + ")\n\n" else "") +
+                    parts(j).filter { it.id in sel }.joinToString("\n") { "✔ " + T.t(it.label) + ": " + it.detail }
                 textSize = 15f; setPadding(Ui.dp(act, 22), Ui.dp(act, 8), Ui.dp(act, 22), Ui.dp(act, 8))
             }
             sv.addView(tv)
@@ -243,7 +359,10 @@ object Backup {
                 .setTitle("Restored ✔")
                 .setView(sv)
                 .setCancelable(false)
-                .setPositiveButton("OK") { _, _ -> afterRestore(act, j, onDone) }
+                .setPositiveButton("OK") { _, _ ->
+                    if ("offline" in sel) try { startAreas(act, j) } catch (_: Throwable) {}
+                    onDone()
+                }
                 .show()
         } catch (e: Throwable) {
             NovaLog.error("BACKUP", "Restore failed", e)

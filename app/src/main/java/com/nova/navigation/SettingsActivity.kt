@@ -1,3 +1,18 @@
+        val legacyFiles = sdk < 29
+        val storeOk = DownloadStore.hasStoragePermission(ctx)
+        val r6 = Ui.row(ctx, p, "📁", "#5C6BC0", "12.6", if (legacyFiles) "Storage (Download folder)" else "All files access",
+            (if (legacyFiles) st(storeOk) else if (sdk >= 30) st(allFiles) else "Not needed on this Android") +
+                (if (legacyFiles) "\nLets Nova make Download/NovaNavigation and save backups, logs and updates there" else "\nLets Nova replace its own old log and report files in Download")) {
+            if (legacyFiles) {
+                if (!storeOk) requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 17) else appSettings()
+            } else if (sdk >= 30) {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Throwable) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (_: Throwable) { appSettings() }
+                }
+            }
+        }
 package com.nova.navigation
 
 import android.content.ClipboardManager
@@ -303,6 +318,10 @@ open class SettingsActivity : NovaActivity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        if (android.os.Build.VERSION.SDK_INT < 29 && code == 17 && results.isNotEmpty() && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val app = applicationContext
+            Thread { DownloadStore.ensureFolders(app); DownloadStore.exportAll(app) }.start()
+        }
         if (page == "permissions") recreate()
         if (page == "carlink") recreate()
     }

@@ -36,7 +36,21 @@ object DownloadStore {
     }
 
     private fun writeOne(c: Context, sub: String, name: String, mime: String, logFail: Boolean, body: (java.io.OutputStream) -> Unit): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
+        if (Build.VERSION.SDK_INT < 29) {
+            // Android 9 and older: write straight into Download/NovaNavigation (needs the storage permission)
+            try {
+                if (!hasStoragePermission(c)) return false
+                val d = legacyDir(sub)
+                d.mkdirs()
+                val f = java.io.File(d, name)
+                f.outputStream().use { body(it) }
+                try { android.media.MediaScannerConnection.scanFile(c, arrayOf(f.path), null, null) } catch (_: Throwable) {}
+                return true
+            } catch (e: Throwable) {
+                if (logFail) NovaLog.warn("FILES", "Could not write $sub/$name: ${e.message}")
+                return false
+            }
+        }
         return try {
             val rel = "Download/$ROOT/$sub/"
             val resolver = c.contentResolver
@@ -74,6 +88,35 @@ object DownloadStore {
         write(c, "Reports", "trips.csv", Trips.csv(c).toByteArray(), "text/csv")
     }
 
+    private fun legacyDir(sub: String): java.io.File =
+        java.io.File(java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), ROOT), sub)
+
+    /** Android 10 and newer need no permission here; Android 9 and older need the storage permission. */
+    fun hasStoragePermission(c: Context): Boolean =
+        Build.VERSION.SDK_INT >= 29 || c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private val FOLDERS = listOf(
+        "Logs" to "Issue and history log, crash file.",
+        "Reports" to "Status report, trips report and trips table.",
+        "Updates" to "Downloaded update files.",
+        "Backups" to "Password-locked backups (.novanav).",
+        "Brain" to "Brain rules and history.",
+        "TripRecords" to "Trip records made by the recorder."
+    )
+
+    /** Build 95: creates Download/NovaNavigation and its folders straight after installation, each with a short note. */
+    fun ensureFolders(c: Context) {
+        for ((sub, what) in FOLDERS) {
+            try {
+                if (Build.VERSION.SDK_INT < 29) {
+                    if (!hasStoragePermission(c)) return
+                    if (java.io.File(legacyDir(sub), "README.txt").exists()) continue
+                } else if (find(c, sub, "README.txt") != null) continue
+                write(c, sub, "README.txt", ("Nova Navigation: $sub\n$what\nThis folder is made by the app. Do not rename it.\n").toByteArray())
+            } catch (_: Throwable) {}
+        }
+    }
+
     private fun find(c: Context, sub: String, name: String): android.net.Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
         val coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -87,10 +130,16 @@ object DownloadStore {
     }
 
     /** The content address of a file Nova wrote in Download/NovaNavigation/[sub], for sharing; null if it is gone. */
-    fun uriOf(c: Context, sub: String, name: String): android.net.Uri? = try { find(c, sub, name) } catch (_: Throwable) { null }
+    fun uriOf(c: Context, sub: String, name: String): android.net.Uri? = try {
+        if (Build.VERSION.SDK_INT < 29) {
+            val f = java.io.File(legacyDir(sub), name)
+            if (f.exists()) androidx.core.content.FileProvider.getUriForFile(c, "${c.packageName}.files", f) else null
+        } else find(c, sub, name)
+    } catch (_: Throwable) { null }
 
     /** Deletes a file Nova wrote (only Nova's own files can be deleted this way). */
     fun delete(c: Context, sub: String, name: String): Boolean = try {
+        if (Build.VERSION.SDK_INT < 29) return java.io.File(legacyDir(sub), name).delete()
         val u = find(c, sub, name)
         if (u == null) false else c.contentResolver.delete(u, null, null) > 0
     } catch (e: Throwable) { NovaLog.warn("FILES", "Could not delete $sub/$name: ${e.message}"); false }

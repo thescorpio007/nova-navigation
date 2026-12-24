@@ -1,0 +1,16 @@
+Restore what?	ماذا تريد أن تستعيد؟	Que restaurer ?
+Restore selected	استعادة المحدد	Restaurer la sélection
+All	الكل	Tout
+None	لا شيء	Aucun
+Not device settings	بدون إعدادات الجهاز	Sans réglages de l'appareil
+Nothing is ticked.	لم يتم تحديد أي شيء.	Rien n'est coché.
+Map provider keys (Mapbox, TomTom, Google)	مفاتيح مزوّدي الخرائط (Mapbox وTomTom وGoogle)	Clés des fournisseurs de cartes (Mapbox, TomTom, Google)
+Screen direction and size, Car link, start at boot	اتجاه الشاشة وحجمها، ربط السيارة، التشغيل عند الإقلاع	Orientation et taille de l'écran, liaison voiture, démarrage au boot
+Offline map areas (download again on Wi-Fi)	مناطق الخرائط دون اتصال (تنزيل من جديد عبر Wi-Fi)	Zones de cartes hors ligne (retéléchargées en Wi-Fi)
+The map areas need a Mapbox token first.	مناطق الخرائط تحتاج إلى رمز Mapbox أولاً.	Les zones de cartes nécessitent d'abord un jeton Mapbox.
+The map areas download on Wi-Fi in the background.	تُنزَّل مناطق الخرائط عبر Wi-Fi في الخلفية.	Les zones de cartes se téléchargent en Wi-Fi en arrière-plan.
+Storage permission	إذن التخزين	Autorisation de stockage
+Nova saves its backups, logs, reports and updates in Download/NovaNavigation. This Android needs your permission for that.	يحفظ Nova النسخ الاحتياطية والسجلات والتقارير والتحديثات في Download/NovaNavigation. يحتاج هذا الأندرويد إلى إذنك لذلك.	Nova enregistre ses sauvegardes, journaux, rapports et mises à jour dans Download/NovaNavigation. Cet Android demande votre autorisation.
+Not now	ليس الآن	Pas maintenant
+Storage (Download folder)	التخزين (مجلد التنزيلات)	Stockage (dossier Téléchargements)
+Lets Nova make Download/NovaNavigation and save backups, logs and updates there	يسمح لـ Nova بإنشاء Download/NovaNavigation وحفظ النسخ والسجلات والتحديثات فيه	Permet à Nova de créer Download/NovaNavigation et d'y enregistrer sauvegardes, journaux et mises à jour

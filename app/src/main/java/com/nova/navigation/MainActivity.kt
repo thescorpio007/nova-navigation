@@ -337,6 +337,7 @@ class MainActivity : NovaActivity() {
     override fun onStart() {
         super.onStart()
         if (nav != null) return      // a trip is running: keep its screen as it is
+        askStorage()
         Theme.apply(this)
         pal = Theme.pal(this)
         root.setBackgroundColor(pal.bg)
@@ -1885,8 +1886,28 @@ class MainActivity : NovaActivity() {
         }
     }
 
+    /** Build 95: Android 9 and older ask once for the storage permission, so Nova can make Download/NovaNavigation. */
+    private fun askStorage() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29 || DownloadStore.hasStoragePermission(this)) return
+            val sp = getSharedPreferences("nova_nav", MODE_PRIVATE)
+            if (sp.getBoolean("storage_asked", false)) return
+            sp.edit().putBoolean("storage_asked", true).apply()
+            TBuilder(this)
+                .setTitle("Storage permission")
+                .setMessage("Nova saves its backups, logs, reports and updates in Download/NovaNavigation. This Android needs your permission for that.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 30) }
+                .show()
+        } catch (_: Throwable) {}
+    }
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        if (code == 30 && results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) {
+            val app = applicationContext
+            thread { DownloadStore.ensureFolders(app); DownloadStore.exportAll(app) }
+        }
         if (code == 1 && results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) { LocationHub.register(this); showPosition() }
     }
 

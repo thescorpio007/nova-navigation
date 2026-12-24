@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (restore without question, fixes)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: a backup is restored as soon as the password is entered (this device settings stay as they are, Settings 15.4 undoes it) and a short scrollable card lists what was restored; the saved screen layout is applied after the driving screen is built; one map download per saved route at a time; includes build 93 (voice recording to the AI, new icon), 92 (start at boot) and 91."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (tick-box restore, Android 9 files)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: restore shows a tick-box list (what exactly to restore, device items unticked), Android 9 and older save files in Download/NovaNavigation after one storage permission, and the folders are created at the first start."
