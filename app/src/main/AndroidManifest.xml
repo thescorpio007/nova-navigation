@@ -175,6 +175,11 @@
             android:label="Sensors" />
 
         <activity
+            android:name=".TransferActivity"
+            android:exported="false"
+            android:label="File transfer" />
+
+        <activity
             android:name=".LinkedPhonesActivity"
             android:exported="false"
             android:label="Linked phones" />

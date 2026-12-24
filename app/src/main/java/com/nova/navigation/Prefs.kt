@@ -355,7 +355,7 @@ object Prefs {
     /** Build 88: settings that belong to one device (screen, Car link, offline maps, update state). A backup from another device does not replace them. */
     private val DEVICE_PLAIN = setOf(
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
-        "car_cmd_on", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
+        "car_cmd_on", "ft_on", "ft_sent", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
         "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked", "defaults_v100", "defaults_v105"
     )
@@ -523,6 +523,11 @@ object Prefs {
     fun setPhonePosFirst(c: Context, v: Boolean) = sp(c).edit().putBoolean("phone_pos_first", v).apply()
     fun dlNet(c: Context) = sp(c).getString("dl_net", "any") ?: "any"
     fun setDlNet(c: Context, v: String) = sp(c).edit().putString("dl_net", v).apply()
+    /** Build 107: file transfer on this phone (Settings 11.22), off until switched on. */
+    fun ftOn(c: Context) = sp(c).getBoolean("ft_on", false)
+    fun setFtOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("ft_on", v).apply()
+    fun ftSentJson(c: Context): String = sp(c).getString("ft_sent", "{}") ?: "{}"
+    fun setFtSentJson(c: Context, v: String) = sp(c).edit().putString("ft_sent", v).apply()
     fun carCmdOn(c: Context) = sp(c).getBoolean("car_cmd_on", false)
     fun setCarCmdOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("car_cmd_on", v).apply()
     fun ttsEngine(c: Context) = sp(c).getString("tts_engine", "") ?: ""

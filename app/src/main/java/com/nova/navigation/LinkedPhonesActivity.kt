@@ -75,6 +75,18 @@ class LinkedPhonesActivity : NovaActivity() {
                     T.t("last used") + " " + (if (ph.lastAt > 0) df.format(Date(ph.lastAt)) else "–") + (if (linkedNow) " · " + T.t("linked now") else "") + exp
                 textSize = 12f; setTextColor(p.sub)
             })
+            c.addView(sw(T.t("Trusted: files in both ways"), T.t("Files move both ways without asking, only over the encrypted code link. Trust only your own phones."), ph.trusted) { v ->
+                if (v && ph.via != "code") {
+                    T.toast(this, "Link this phone by code first (Settings 11.6 and 11.7, or 11.20 and 11.21).", android.widget.Toast.LENGTH_LONG).show(); render()
+                } else if (v) {
+                    TBuilder(this).setTitle("Trust this phone?")
+                        .setMessage(ph.name + ": " + T.t("it can send you files and receive yours without asking, in both ways, over the encrypted link (Settings 11.22 must be on). Received files are only saved, never opened. Trust only a phone that is yours."))
+                        .setNegativeButton("No") { _, _ -> render() }
+                        .setPositiveButton("Yes, trust it") { _, _ -> ph.trusted = true; LinkedPhones.save(this, ph); render() }
+                        .setOnCancelListener { render() }
+                        .show()
+                } else { ph.trusted = false; LinkedPhones.save(this, ph) }
+            })
             c.addView(sw(T.t("Permanent"), T.t("Never expires, even when the 90-day expiry is on"), ph.permanent) { ph.permanent = it; LinkedPhones.save(this, ph) })
             c.addView(sw(T.t("Allowed on the paired link"), T.t("Exception to Secure links only (for a car box that cannot use the code)"), ph.paired) { ph.paired = it; LinkedPhones.save(this, ph) })
             c.addView(sw(T.t("Accept commands from this phone"), T.t(if (Prefs.carCmdOn(this)) "Map download, trip, stop, shut off (each asks first)" else "Needs Settings 11.13 switched on"), ph.cmd) { ph.cmd = it; LinkedPhones.save(this, ph) })

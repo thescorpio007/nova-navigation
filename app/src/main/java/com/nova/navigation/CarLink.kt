@@ -58,6 +58,8 @@ object CarLink {
         @Volatile var lastRx = SystemClock.elapsedRealtime()
         @Volatile var v2 = false
         @Volatile var rid = 0L
+        /** Build 107: one line at a time on the socket (fair, so the heartbeat is never starved by a file transfer). */
+        val wlock = java.util.concurrent.locks.ReentrantLock(true)
     }
 
     /** What the other phone last told us: its name, satellites per system, accuracy and so on. */
@@ -127,6 +129,23 @@ object CarLink {
     @Volatile private var lastError = ""
 
     fun connectedNames(): List<String> = peers.map { it.name }
+
+    /** Build 107: phones linked now (used by file transfer). */
+    fun transferPeers(): List<Peer> = peers.toList()
+    fun isConnected(p: Peer): Boolean = peers.contains(p)
+    fun myDeviceName(): String = myName()
+
+    /** Writes one line to one phone, encrypted when the link is a code link. False when the link is gone. */
+    fun sendTo(p: Peer, j: JSONObject): Boolean {
+        return try {
+            val plain = j.toString()
+            val data = ((if (p.key != null) encrypt(p.key, plain) else plain) + "\n").toByteArray()
+            p.wlock.lock()
+            try { p.sock.outputStream.write(data); p.sock.outputStream.flush() } finally { p.wlock.unlock() }
+            lastSentAt = SystemClock.elapsedRealtime()
+            true
+        } catch (e: Throwable) { peers.remove(p); try { p.sock.close() } catch (_: Throwable) {}; false }
+    }
 
     /** True when the other phone sent its satellite data in the last 5 s. */
     fun remoteFresh(): Boolean = peers.isNotEmpty() && SystemClock.elapsedRealtime() - remote.at < 5000 && remote.at != 0L
@@ -207,6 +226,7 @@ object CarLink {
         if (role == "host" || role == "auto") { thread { hostLoop(ad, g) }; thread { qrHostLoop(ad, g) } }
         if (role == "join" || role == "auto") thread { connectLoop(ad, g) }
         thread { watchdog(g) }
+        FileTransfer.start(cx)
         refreshStatus()
         try { cx.startForegroundService(Intent(cx, CarLinkService::class.java)) } catch (e: Throwable) { NovaLog.warn("CARLINK", "Background notification not started: ${e.message}") }
         NovaLog.info("CARLINK", "Started, role $role")
@@ -223,6 +243,7 @@ object CarLink {
     }
 
     fun stop() {
+        FileTransfer.stop()
         halt()
         if (receiverOn) { try { ctx?.unregisterReceiver(receiver) } catch (_: Throwable) {}; receiverOn = false }
         try { ctx?.stopService(Intent(ctx, CarLinkService::class.java)) } catch (_: Throwable) {}
@@ -412,6 +433,7 @@ object CarLink {
             val j = JSONObject(line)
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
+            if (j.has("ft")) { val cx0 = ctx; if (cx0 != null) FileTransfer.onLine(cx0, j, p); return }
             if (j.has("cmd")) {
                 val cx = ctx
                 if (cx != null && !LinkedPhones.commandsOk(cx, p.addr)) {
@@ -517,7 +539,8 @@ object CarLink {
             for (p in peers) {
                 try {
                     val data = ((if (p.key != null) encrypt(p.key, plain) else plain) + "\n").toByteArray()
-                    p.sock.outputStream.write(data); p.sock.outputStream.flush() }
+                    p.wlock.lock()
+                    try { p.sock.outputStream.write(data); p.sock.outputStream.flush() } finally { p.wlock.unlock() } }
                 catch (e: Throwable) { peers.remove(p); try { p.sock.close() } catch (_: Throwable) {} }
             }
         }

@@ -12,7 +12,7 @@ object LinkedPhones {
     const val EXPIRY_MS = 90L * 24 * 3600 * 1000
 
     class Phone(val addr: String, var name: String, var via: String, var firstAt: Long, var lastAt: Long,
-                var permanent: Boolean, var paired: Boolean, var cmd: Boolean)
+                var permanent: Boolean, var paired: Boolean, var cmd: Boolean, var trusted: Boolean = false)
 
     /** Set just before a link made with a fresh code, so an expired phone can be linked again. */
     @Volatile var freshAddr = ""
@@ -20,7 +20,7 @@ object LinkedPhones {
     private fun load(c: Context): JSONObject = try { JSONObject(Prefs.linkedPhonesJson(c)) } catch (_: Throwable) { JSONObject() }
 
     private fun fromJson(a: String, o: JSONObject) = Phone(a, o.optString("n", a), o.optString("v", "paired"), o.optLong("f", 0L), o.optLong("l", 0L),
-        o.optBoolean("p", false), o.optBoolean("pl", false), o.optBoolean("c", true))
+        o.optBoolean("p", false), o.optBoolean("pl", false), o.optBoolean("c", true), o.optBoolean("t", false))
 
     fun all(c: Context): List<Phone> {
         val j = load(c)
@@ -31,7 +31,7 @@ object LinkedPhones {
 
     fun save(c: Context, p: Phone) {
         val j = load(c)
-        j.put(p.addr, JSONObject().put("n", p.name).put("v", p.via).put("f", p.firstAt).put("l", p.lastAt).put("p", p.permanent).put("pl", p.paired).put("c", p.cmd))
+        j.put(p.addr, JSONObject().put("n", p.name).put("v", p.via).put("f", p.firstAt).put("l", p.lastAt).put("p", p.permanent).put("pl", p.paired).put("c", p.cmd).put("t", p.trusted))
         Prefs.setLinkedPhonesJson(c, j.toString())
     }
 

@@ -499,8 +499,22 @@ open class SettingsActivity : NovaActivity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
                     .show()
+            },
+            Ui.switchRow(ctx, p, "📂", "#FF6F00", "11.22", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
+                if (v) {
+                    TBuilder(ctx).setTitle("Switch file transfer on?")
+                        .setMessage("Files in Download/NovaNavigation/Transfer/To other phone are sent by themselves to every trusted phone that is linked by code, and files from a trusted phone are saved in From other phone. Trust a phone in 11.17.")
+                        .setNegativeButton("No") { _, _ -> recreate() }
+                        .setPositiveButton("Yes, switch on") { _, _ -> Prefs.setFtOn(ctx, true); Thread { FileTransfer.ensure(ctx) }.start() }
+                        .setOnCancelListener { recreate() }
+                        .show()
+                } else Prefs.setFtOn(ctx, false)
+            },
+            Ui.row(ctx, p, "🗂️", "#FF6F00", "11.23", "Transfer folder", "Status, Send files, what moved") {
+                startActivity(Intent(ctx, TransferActivity::class.java))
             }
         ))
+        addNote("11.22 and 11.23 (build 107): one folder, Download/NovaNavigation/Transfer, on every phone. Put a file in To other phone and it goes by itself to every trusted phone that is linked now (once per file); what arrives is saved in From other phone and never overwrites a file. Trust a phone once in 11.17 (it must be linked by code); then files move both ways without asking, only over the encrypted link, in small pieces that carry on after a break and are checked before saving. Nova never opens or runs a received file. Bluetooth is slow (about 1 MB in 5 to 10 seconds). Files copied in with a file manager need All files access (12.6); the Send files button in 11.23 always works.")
         addNote("11.20 and 11.21 (build 101): link two phones with 6 numbers when one of them has no camera, for example the car box. One phone shows 6 numbers, the other types them (either phone can show). The numbers are worked out from a one-time key that the two phones make between them, so they only match if nobody is listening in the middle; nothing secret is sent. The showing phone allows 3 wrong tries, then stops. The link is encrypted and remembered like a link made with the code (11.6 and 11.7).")
         addNote("11.17 to 11.19 (build 81): 11.17 lists every phone that linked, with the switches Permanent (never expires; use it for the car box), Allowed on the paired link and Accept commands from this phone, and Forget. 11.18 Secure links only: only phones linked by code (encrypted by Nova) can connect; a phone marked Allowed on the paired link is the exception. Switch it on only after your phones are linked by code and work. 11.19: a phone that was not used for 90 days must be linked again by code, unless it is marked Permanent. Commands (11.13) are off until you switch them on, and every command asks first on the device.")
         addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger; the layout is the phone layout, scaled). 11.11 makes the box use the phone's position while it arrives, so the box needs no GPS. 11.12 chooses the internet the map download may use: Wi-Fi, or Bluetooth tethering from the phone (turn on Bluetooth tethering on the phone and pair it; it is slow). 11.13 to 11.16: the phone can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth: the box downloads them from the internet.")

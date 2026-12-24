@@ -42,6 +42,44 @@ class Overview(private val m: MainActivity) {
     private lateinit var toText: TextView
     private lateinit var simTag: TextView
     private lateinit var bottom: LinearLayout
+    /** Build 107: height of the scrolling area of the bottom sheet chosen by dragging its top bar (0 = automatic). */
+    private var userSheet = 0
+    private var sheetScroll: ScrollView? = null
+    private fun scrollNow(): Int = sheetScroll?.height ?: dp(150)
+
+    /** A scroll area that is as tall as its content up to a cap; the cap is the dragged height, else [def]. */
+    private inner class CapScroll(val def: () -> Int) : ScrollView(m) {
+        override fun onMeasure(w: Int, h: Int) {
+            val cap = (if (userSheet > 0) userSheet else def()).coerceAtLeast(dp(60))
+            super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST))
+        }
+    }
+
+    /** The grab bar: drag up or down to resize the sheet, tap to open it wide or fold it. */
+    private fun grabBar(): View {
+        val box = FrameLayout(m)
+        box.addView(View(m).apply { background = Ui.round(pal.line, dp(3).toFloat()) },
+            FrameLayout.LayoutParams(dp(48), dp(5), Gravity.CENTER))
+        var downY = 0f; var startH = 0; var moved = false
+        box.setOnTouchListener { v, e ->
+            val maxH = (m.resources.displayMetrics.heightPixels * 0.62).toInt()
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downY = e.rawY; startH = scrollNow(); moved = false; v.parent?.requestDisallowInterceptTouchEvent(true); true }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dy = downY - e.rawY
+                    if (Math.abs(dy) > dp(6)) moved = true
+                    if (moved) { userSheet = (startH + dy).toInt().coerceIn(dp(60), maxH); sheetScroll?.requestLayout() }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!moved) { userSheet = if (scrollNow() > dp(220)) dp(70) else maxH; sheetScroll?.requestLayout() }
+                    true
+                }
+                else -> true
+            }
+        }
+        return box
+    }
     private var picker: FrameLayout? = null
     private var searchRun: Runnable? = null
 
@@ -276,6 +314,7 @@ class Overview(private val m: MainActivity) {
     }
 
     fun show() {
+        userSheet = 0
         if (m.navigating) { NovaLog.info("ROUTE", "Route screen kept hidden: a trip is running"); return }
         visible = true
         container.visibility = View.VISIBLE
@@ -490,15 +529,16 @@ class Overview(private val m: MainActivity) {
             })
             box.addView(r)
         }
-        val sc = android.widget.ScrollView(m)
+        val sc = CapScroll { (m.resources.displayMetrics.heightPixels * 0.38).toInt() }
         sc.addView(box)
-        bottom.addView(sc, LinearLayout.LayoutParams(-1, (m.resources.displayMetrics.heightPixels * 0.38).toInt()))
+        sheetScroll = sc
+        bottom.addView(sc, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun renderBottom() {
         bottom.removeAllViews()
-        bottom.addView(View(m).apply { background = Ui.round(pal.line, dp(3).toFloat()) },
-            LinearLayout.LayoutParams(dp(48), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(2), 0, dp(8)) })
+        sheetScroll = null
+        bottom.addView(grabBar(), LinearLayout.LayoutParams(-1, dp(30)))
 
         val msg = m.overviewMessage
         val rs = m.routes
@@ -526,11 +566,8 @@ class Overview(private val m: MainActivity) {
         // everything except the buttons scrolls inside a capped area, so the map keeps its room
         val content = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
         val capPx = (m.resources.displayMetrics.heightPixels * 0.55).toInt() - dp(140)
-        val scroll = object : ScrollView(m) {
-            override fun onMeasure(w: Int, h: Int) {
-                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(capPx.coerceAtLeast(dp(160)), View.MeasureSpec.AT_MOST))
-            }
-        }
+        val scroll = CapScroll { capPx.coerceAtLeast(dp(160)) }
+        sheetScroll = scroll
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(content)
         bottom.addView(scroll, LinearLayout.LayoutParams(-1, -2))
