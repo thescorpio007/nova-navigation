@@ -1338,9 +1338,22 @@ open class SettingsActivity : NovaActivity() {
             Ui.switchRow(ctx, p, "⚡", "#FF6F00", "23.6", "Use the other phone's internet first (even when this phone has internet)", Prefs.netShareForce(ctx)) { Prefs.setNetShareForce(ctx, it) },
             Ui.row(ctx, p, "📱", "#FF6F00", "23.7", "Linked phones", "Trusted, share my internet, use this phone's internet, per phone") {
                 startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
+            },
+            Ui.switchRow(ctx, p, "🌍", "#FF6F00", "23.8", "Let trusted phones use my internet for all their apps (VPN)", Prefs.vpnServe(ctx)) { on ->
+                if (on) {
+                    TBuilder(ctx).setTitle("Share my internet for all apps?")
+                        .setMessage("A trusted phone that you marked \"Share my internet with this phone\" can open ordinary connections (browser, apps) through this phone, over the encrypted code link. Local-network addresses and port 25 are refused. It uses this phone's data plan. Needs 23.4 on.")
+                        .setNegativeButton("No") { _, _ -> recreate() }
+                        .setPositiveButton("Yes, turn on") { _, _ -> Prefs.setVpnServe(ctx, true) }
+                        .setOnCancelListener { recreate() }
+                        .show()
+                } else Prefs.setVpnServe(ctx, false)
+            },
+            Ui.row(ctx, p, "🔵", "#FF6F00", "23.9", "Whole-phone internet and Bluetooth tethering helper", "Start or stop the VPN, let Nova switch tethering on") {
+                startActivity(Intent(ctx, NetShareActivity::class.java))
             }
         ))
-        addNote("23.1 to 23.7 (build 111): files and internet between your own phones, in both ways, only over the encrypted code link (Settings 11.6, 11.7 or 11.20, 11.21) and only for phones you mark Trusted in Linked phones (23.7). Files: put them in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Internet: per phone you switch on \"Share my internet with this phone\" on the phone that has internet and \"Use this phone's internet\" on the phone that has none; Nova's own requests (search, routes, traffic, AI, update check, key tests, links) then go through it. Map pictures drawn by the map engine, other apps and big downloads do not pass. 23.5 shows what is missing and runs a real test. For the whole phone use hotspot or Bluetooth tethering (buttons in 23.5). Wi-Fi is used when both phones share a network (23.3), else Bluetooth; Bluetooth is slow.")
+        addNote("23.1 to 23.7 (build 111): files and internet between your own phones, in both ways, only over the encrypted code link (Settings 11.6, 11.7 or 11.20, 11.21) and only for phones you mark Trusted in Linked phones (23.7). Files: put them in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Internet: per phone you switch on \"Share my internet with this phone\" on the phone that has internet and \"Use this phone's internet\" on the phone that has none; Nova's own requests (search, routes, traffic, AI, update check, key tests, links) then go through it. Map pictures drawn by the map engine, other apps and big downloads do not pass. 23.5 shows what is missing and runs a real test. For the whole phone (build 115): on the phone that has no internet press Start in 23.9 (Nova VPN: every app goes through the encrypted link; the other phone needs 23.8 on); or use Bluetooth tethering, which the Nova helper in 23.9 can switch on for you after you allow it once in Android Accessibility. Wi-Fi is used when both phones share a network (23.3), else Bluetooth; Bluetooth is slow.")
     }
 
     private fun openRecords(act: androidx.appcompat.app.AppCompatActivity) = Recorder.openList(act)

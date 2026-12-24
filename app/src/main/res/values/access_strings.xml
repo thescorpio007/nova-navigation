@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="access_desc">Nova helper: when you press the button in Nova, it opens the Android tethering screen and taps the Bluetooth tethering switch for you. It does nothing at any other time.</string>
+</resources>

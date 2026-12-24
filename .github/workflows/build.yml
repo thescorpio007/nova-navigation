@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Car link: encrypted code link replaces a plain link after restart, other phone build shown)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: after a restart the encrypted code link now replaces the plain Bluetooth link (before, the plain link blocked it and file and internet sharing were refused); the sharing page shows the Nova build of the other phone"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Whole-phone internet through Nova VPN and Bluetooth tethering helper)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: whole-phone internet through Nova (a VPN on the receiving phone sends every app through the encrypted link to the sharing phone, Settings 23.8 and 23.9) and a Nova helper that switches Bluetooth tethering on after you allow it once in Android Accessibility"

@@ -1,0 +1,24 @@
+Android did not give the permission for the virtual network.	لم يمنح أندرويد إذن الشبكة الافتراضية.	Android n'a pas donné l'autorisation pour le réseau virtuel.
+No linked phone can give internet now: it must be connected by code, Trusted, with "Use this phone's internet" on here, and the other phone must have Settings 23.8 on.	لا يوجد هاتف مرتبط يستطيع إعطاء الإنترنت الآن: يجب أن يكون متصلاً بالرمز وموثوقاً، مع تشغيل "استخدام إنترنت هذا الهاتف" هنا، وتشغيل الإعداد 23.8 على الهاتف الآخر.	Aucun téléphone lié ne peut fournir internet maintenant : il doit être connecté par code, de confiance, avec « Utiliser internet de ce téléphone » activé ici, et le réglage 23.8 activé sur l'autre téléphone.
+Allow the Nova helper?	السماح لمساعد Nova؟	Autoriser l'assistant Nova ?
+Open Accessibility	فتح إمكانية الوصول	Ouvrir Accessibilité
+Switch Bluetooth tethering on?	تشغيل المشاركة عبر البلوتوث؟	Activer le partage de connexion Bluetooth ?
+Yes, do it	نعم، نفّذ	Oui, le faire
+Yes, start	نعم، ابدأ	Oui, démarrer
+Whole-phone internet (all apps)	إنترنت الهاتف كاملاً (كل التطبيقات)	Internet pour tout le téléphone (toutes les applis)
+connections	اتصالات	connexions
+On: all apps use the internet of another phone	يعمل: كل التطبيقات تستخدم إنترنت هاتف آخر	Activé : toutes les applis utilisent internet d'un autre téléphone
+Settings 23.8: let trusted phones use my internet for all their apps	الإعداد 23.8: السماح للهواتف الموثوقة باستخدام إنترنتي لكل تطبيقاتها	Réglage 23.8 : laisser les téléphones de confiance utiliser mon internet pour toutes leurs applis
+Stop whole-phone internet	إيقاف إنترنت الهاتف كاملاً	Arrêter internet pour tout le téléphone
+Start whole-phone internet	بدء إنترنت الهاتف كاملاً	Démarrer internet pour tout le téléphone
+The other phone must have Settings 23.8 on and this phone must be set "Use this phone's internet" in Linked phones. Video and big downloads are slow over Bluetooth; Wi-Fi is much faster.	يجب تشغيل الإعداد 23.8 على الهاتف الآخر وضبط "استخدام إنترنت هذا الهاتف" في الهواتف المرتبطة. الفيديو والتنزيلات الكبيرة بطيئة عبر البلوتوث؛ الواي فاي أسرع بكثير.	L'autre téléphone doit avoir le réglage 23.8 activé et « Utiliser internet de ce téléphone » doit être activé dans Téléphones liés. La vidéo et les gros téléchargements sont lents en Bluetooth ; le Wi-Fi est bien plus rapide.
+Bluetooth tethering helper	مساعد المشاركة عبر البلوتوث	Assistant partage Bluetooth
+Nova helper	مساعد Nova	Assistant Nova
+allowed	مسموح	autorisé
+not allowed yet	غير مسموح بعد	pas encore autorisé
+Switch Bluetooth tethering on for me	شغّل المشاركة عبر البلوتوث لي	Activer le partage Bluetooth pour moi
+Let trusted phones use my internet for all their apps (VPN)	السماح للهواتف الموثوقة باستخدام إنترنتي لكل تطبيقاتها (VPN)	Laisser les téléphones de confiance utiliser mon internet pour toutes leurs applis (VPN)
+Share my internet for all apps?	مشاركة إنترنتي لكل التطبيقات؟	Partager mon internet pour toutes les applis ?
+Whole-phone internet and Bluetooth tethering helper	إنترنت الهاتف كاملاً ومساعد المشاركة عبر البلوتوث	Internet pour tout le téléphone et assistant de partage Bluetooth
+Start or stop the VPN, let Nova switch tethering on	تشغيل أو إيقاف VPN، وترك Nova تشغّل المشاركة	Démarrer ou arrêter le VPN, laisser Nova activer le partage
+Off	متوقف	Désactivé

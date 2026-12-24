@@ -48,7 +48,7 @@ object NetShare {
     @Volatile private var todayKey = ""
     @Volatile var todayBytes = 0L
     private fun stat(p: CarLink.Peer) = stats.getOrPut(p.addr.ifEmpty { p.name }) { Stat(p.name) }
-    private fun account(p: CarLink.Peer, tx: Long, rx: Long, giving: Boolean) {
+    fun account(p: CarLink.Peer, tx: Long, rx: Long, giving: Boolean) {
         val st = stat(p); st.tx += tx; st.rx += rx
         if (giving) st.lastGive = System.currentTimeMillis() else st.lastGet = System.currentTimeMillis()
         val k = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
@@ -250,6 +250,7 @@ object NetShare {
                 if (it.total >= 0 && it.parts.size >= it.total) it.latch.countDown()
             }
             "no" -> waits[id]?.let { it.err = j.optString("why", "refused"); it.latch.countDown() }
+            else -> VpnRelay.onLine(c, j, p)
         }
     }
 
