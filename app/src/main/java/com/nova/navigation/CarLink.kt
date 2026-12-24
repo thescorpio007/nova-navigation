@@ -60,7 +60,17 @@ object CarLink {
         @Volatile var rid = 0L
         /** Build 107: one line at a time on the socket (fair, so the heartbeat is never starved by a file transfer). */
         val wlock = java.util.concurrent.locks.ReentrantLock(true)
+        /** Build 109: the other phone's local network addresses and the Wi-Fi path when it is open. */
+        @Volatile var wfIps: List<String> = emptyList()
+        @Volatile var wfPort = 0
+        @Volatile var wfTry = 0L
+        @Volatile var wifi: WifiChan? = null
     }
+
+    class WifiChan(val sock: java.net.Socket) { val lock = java.util.concurrent.locks.ReentrantLock(true) }
+
+    /** "Wi-Fi" while a direct connection to this phone is open, else "Bluetooth". */
+    fun pathOf(p: Peer): String = if (p.wifi != null) "Wi-Fi" else "Bluetooth"
 
     /** What the other phone last told us: its name, satellites per system, accuracy and so on. */
     class Remote {
@@ -137,6 +147,19 @@ object CarLink {
 
     /** Writes one line to one phone, encrypted when the link is a code link. False when the link is gone. */
     fun sendTo(p: Peer, j: JSONObject): Boolean {
+        val w = p.wifi
+        if (w != null && j.has("ft") && p.key != null) {
+            try {
+                val d = (encrypt(p.key, j.toString()) + "\n").toByteArray()
+                w.lock.lock()
+                try { w.sock.getOutputStream().write(d); w.sock.getOutputStream().flush() } finally { w.lock.unlock() }
+                lastSentAt = SystemClock.elapsedRealtime()
+                return true
+            } catch (e: Throwable) {
+                NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} failed (${e.message}): using Bluetooth")
+                p.wifi = null; try { w.sock.close() } catch (_: Throwable) {}
+            }
+        }
         return try {
             val plain = j.toString()
             val data = ((if (p.key != null) encrypt(p.key, plain) else plain) + "\n").toByteArray()
@@ -243,6 +266,7 @@ object CarLink {
 
     fun stop() {
         FileTransfer.stop()
+        WifiLink.stop()
         halt()
         if (receiverOn) { try { ctx?.unregisterReceiver(receiver) } catch (_: Throwable) {}; receiverOn = false }
         try { ctx?.stopService(Intent(ctx, CarLinkService::class.java)) } catch (_: Throwable) {}
@@ -410,6 +434,10 @@ object CarLink {
                 }
             }
             n++
+            if (n % 10 == 2) {
+                val cx = ctx
+                if (cx != null && Prefs.ftOn(cx) && Prefs.ftWifi(cx)) for (p in peers) if (p.key != null && FileTransfer.allowed(cx, p)) sendTo(p, WifiLink.advert())
+            }
             if (n % 5 == 0) pingDue = true
             if (peers.isNotEmpty() && now - lastSentAt > 900) broadcast(buildLine(null, false))
         }
@@ -433,6 +461,14 @@ object CarLink {
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
             if (j.has("ft")) { val cx0 = ctx; if (cx0 != null) FileTransfer.onLine(cx0, j, p); return }
+            if (j.has("wf")) {
+                val a = j.optJSONArray("ips")
+                p.wfIps = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+                p.wfPort = j.optInt("port", 0)
+                val cx1 = ctx
+                if (cx1 != null && Prefs.ftWifi(cx1) && FileTransfer.allowed(cx1, p)) maybeWifi(p)
+                return
+            }
             if (j.has("cmd")) {
                 val cx = ctx
                 if (cx != null && !LinkedPhones.commandsOk(cx, p.addr)) {
@@ -549,6 +585,93 @@ object CarLink {
     fun send(l: Location, used: Int) {
         if (peers.isEmpty()) return
         broadcast(buildLine(l, false))
+    }
+
+    // ---- Build 109: Wi-Fi path
+
+    /** The phone with the lower number opens the connection (so there is only one); tried at most every 20 s. */
+    private fun maybeWifi(p: Peer) {
+        if (p.wifi != null || p.rid == 0L || myId >= p.rid || p.wfIps.isEmpty() || p.wfPort == 0) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - p.wfTry < 20_000) return
+        p.wfTry = now
+        val key = p.key ?: return
+        thread(name = "nova-wifi-connect") {
+            var s: java.net.Socket? = null
+            try {
+                val mine = WifiLink.addresses().map { it.substringBeforeLast('.') }
+                val ips = p.wfIps.sortedBy { if (it.substringBeforeLast('.') in mine) 0 else 1 }
+                for (ip in ips) {
+                    try { val x = java.net.Socket(); x.connect(java.net.InetSocketAddress(ip, p.wfPort), 2500); s = x; break } catch (_: Throwable) {}
+                }
+                val sock = s ?: run { NovaLog.info("WIFI", "${p.name} is not reachable on the local network (${p.wfIps.joinToString()}): Bluetooth stays in use"); return@thread }
+                sock.soTimeout = 6000; sock.tcpNoDelay = true
+                val nonce = b64(ByteArray(12).also { java.security.SecureRandom().nextBytes(it) })
+                val out = sock.getOutputStream()
+                val rd = BufferedReader(InputStreamReader(sock.getInputStream()))
+                out.write((encrypt(key, JSONObject().put("hello", nonce).put("id", myId).toString()) + "\n").toByteArray()); out.flush()
+                val line = rd.readLine() ?: throw java.io.IOException("closed")
+                val resp = decrypt(key, line) ?: throw java.io.IOException("the answer could not be read")
+                if (JSONObject(resp).optString("ack") != nonce) throw java.io.IOException("wrong answer")
+                sock.soTimeout = 0
+                attachWifi(p, sock, rd)
+            } catch (e: Throwable) {
+                NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} not opened: ${e.message}")
+                try { s?.close() } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    /** Another phone connected to this phone's Wi-Fi port: it must prove it knows the session key of a linked phone. */
+    fun wifiAccept(sock: java.net.Socket) {
+        thread(name = "nova-wifi-accept1") {
+            try {
+                val cx = ctx
+                if (cx == null || !Prefs.ftOn(cx) || !Prefs.ftWifi(cx)) { sock.close(); return@thread }
+                sock.soTimeout = 6000
+                val rd = BufferedReader(InputStreamReader(sock.getInputStream()))
+                val line = rd.readLine() ?: run { sock.close(); return@thread }
+                var peer: Peer? = null; var hello: JSONObject? = null
+                for (q in peers) {
+                    val k = q.key ?: continue
+                    val t = decrypt(k, line) ?: continue
+                    hello = try { JSONObject(t) } catch (_: Throwable) { null }
+                    if (hello != null && hello.has("hello")) { peer = q; break }
+                }
+                val pr = peer; val h = hello
+                if (pr == null || h == null || !FileTransfer.allowed(cx, pr)) { NovaLog.warn("WIFI", "A connection was refused (not a trusted linked phone)"); sock.close(); return@thread }
+                val out = sock.getOutputStream()
+                out.write((encrypt(pr.key!!, JSONObject().put("ack", h.optString("hello")).put("id", myId).toString()) + "\n").toByteArray()); out.flush()
+                sock.soTimeout = 0
+                attachWifi(pr, sock, rd)
+            } catch (e: Throwable) {
+                NovaLog.warn("WIFI", "A Wi-Fi connection failed: ${e.message}")
+                try { sock.close() } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun attachWifi(p: Peer, sock: java.net.Socket, rd: BufferedReader) {
+        val key = p.key ?: return
+        p.wifi?.let { try { it.sock.close() } catch (_: Throwable) {} }
+        val ch = WifiChan(sock)
+        p.wifi = ch
+        NovaLog.info("WIFI", "Wi-Fi path to ${p.name} is open (encrypted)")
+        thread(name = "nova-wifi-rx") {
+            try {
+                while (true) {
+                    var line = rd.readLine() ?: break
+                    if (!line.startsWith("E:")) continue
+                    line = decrypt(key, line) ?: continue
+                    receive(line, p)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                if (p.wifi === ch) p.wifi = null
+                try { sock.close() } catch (_: Throwable) {}
+                NovaLog.info("WIFI", "Wi-Fi path to ${p.name} closed")
+            }
+        }
     }
 
     // ---- scan for phones that are not paired yet (Settings 11.5)

@@ -78,7 +78,7 @@ class TransferActivity : NovaActivity() {
                     LinkedPhones.get(this, q.addr)?.trusted != true -> "not trusted yet (Linked phones, Settings 11.17)"
                     !on -> "waiting for switch 11.22"
                     else -> "ready"
-                })
+                }) + " · " + CarLink.pathOf(q)
             }, 13f, p.sub))
         if (FileTransfer.busy.isNotEmpty()) card.addView(line(FileTransfer.busy, 14f, p.accent, true))
         val waiting = FileTransfer.waitingCount(this)

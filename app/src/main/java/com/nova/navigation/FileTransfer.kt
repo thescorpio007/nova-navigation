@@ -29,6 +29,7 @@ object FileTransfer {
     const val TO = "Transfer/To other phone"
     const val FROM = "Transfer/From other phone"
     private const val CHUNK = 6 * 1024
+    private const val WIFI_CHUNK = 48 * 1024
     private const val WINDOW = 32
 
     class Item(val name: String, val size: Long, val mod: Long, val open: () -> InputStream)
@@ -189,14 +190,14 @@ object FileTransfer {
             it.open().use { ins ->
                 var skipped = 0L
                 while (skipped < off) { val n = ins.skip(off - skipped); if (n <= 0) break; skipped += n }
-                val buf = ByteArray(CHUNK)
+                val buf = ByteArray(WIFI_CHUNK)
                 var sinceAck = 0
                 while (off < it.size) {
                     if (!CarLink.isConnected(p)) { note("Link to ${p.name} lost during $name; it continues when the link is back"); return false }
-                    val n = ins.read(buf); if (n <= 0) break
+                    val n = ins.read(buf, 0, if (p.wifi != null) WIFI_CHUNK else CHUNK); if (n <= 0) break
                     if (!CarLink.sendTo(p, JSONObject().put("ft", "d").put("tid", tid).put("o", off).put("b", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)))) return false
                     off += n; sinceAck++
-                    busy = "Sending $name " + (off * 100 / it.size.coerceAtLeast(1)) + " %"
+                    busy = "Sending $name " + (off * 100 / it.size.coerceAtLeast(1)) + " % · " + CarLink.pathOf(p)
                     if (sinceAck >= WINDOW) {
                         val a = awaitReply(tid, 40) ?: run { note("No answer from ${p.name} while sending $name"); return false }
                         if (a.optString("ft") == "no") { note("${p.name} stopped $name: ${a.optString("why")}"); return false }
@@ -215,7 +216,7 @@ object FileTransfer {
                 note("$name was not saved by ${p.name}: ${done?.optString("why") ?: "no answer"}")
                 return false
             }
-            note("Sent $name (${it.size / 1024} KB) to ${p.name} in ${(System.currentTimeMillis() - t0) / 1000} s")
+            note("Sent $name (${it.size / 1024} KB) to ${p.name} by ${CarLink.pathOf(p)} in ${(System.currentTimeMillis() - t0) / 1000} s")
             if (ledgerKey != null) markSent(c, p.addr, ledgerKey)
             return true
         } finally {

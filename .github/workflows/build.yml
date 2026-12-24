@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Transfer folder between trusted phones, movable route sheet)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Transfer folder in both ways between trusted phones linked by code (Settings 11.22, 11.23 and Trusted in 11.17); the bottom sheet of the route and simulation screen can be dragged"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Wi-Fi path for file transfer between trusted phones)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: files between trusted phones travel over a direct encrypted Wi-Fi connection when both phones share a network (Settings 11.24), Bluetooth otherwise"
