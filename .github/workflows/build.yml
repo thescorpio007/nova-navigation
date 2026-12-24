@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Sharing section: files and internet, test page, wider internet sharing)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: new Settings 23 Sharing (files and internet) below Car link, internet sharing status and test page with the exact missing step, internet sharing now covers every Nova request (search, routes, updates check, key tests, links, voice), option to use the other phone first"
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Car link banner with internet sharing speeds, all linked phones listed, Connect now)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: the Car link notification shows who gets your internet or where it comes from with download and upload speed per phone, the sharing pages list every linked phone with Connect now and a test for each"

@@ -71,15 +71,19 @@ class TransferActivity : NovaActivity() {
         val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
         card.addView(line(T.t(if (on) "Switch 23.1: on" else "Switch 23.1: off. Nothing is sent or received."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
         card.addView(line(
-            if (peers.isEmpty()) T.t("No phone is linked now (Car link, Settings 11).")
-            else peers.joinToString("\n") { q ->
+            if (peers.isEmpty() && LinkedPhones.all(this).isEmpty()) T.t("No phone is linked now (Car link, Settings 11).")
+            else (LinkedPhones.all(this).filter { ph -> peers.none { it.addr == ph.addr } }.joinToString("\n") { ph -> ph.name + " · " + T.t("not connected now (Nova open on it, Car link on, Bluetooth on)") } +
+                (if (peers.isNotEmpty() && LinkedPhones.all(this).any { ph -> peers.none { it.addr == ph.addr } }) "\n" else "")).let { off -> off + peers.joinToString("\n") { q ->
                 q.name + " · " + T.t(when {
                     q.key == null -> "plain paired link: files refused (link it by code)"
                     LinkedPhones.get(this, q.addr)?.trusted != true -> "not trusted yet (Linked phones, Settings 11.17)"
                     !on -> "waiting for switch 23.1"
                     else -> "ready"
                 }) + " · " + CarLink.pathOf(q)
-            }, 13f, p.sub))
+            } },13f, p.sub))
+        if (LinkedPhones.all(this).any { ph -> peers.none { it.addr == ph.addr } })
+            card.addView(NButton(this).apply { text = "🔄 " + T.t("Connect now"); isAllCaps = false; setOnClickListener { CarLink.wake(); T.toast(this@TransferActivity, "Searching for the other phone…", android.widget.Toast.LENGTH_SHORT).show() } },
+                LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
         if (FileTransfer.busy.isNotEmpty()) card.addView(line(FileTransfer.busy, 14f, p.accent, true))
         val waiting = FileTransfer.waitingCount(this)
         if (ready.isNotEmpty()) card.addView(line(T.t("Waiting to be sent") + ": " + waiting, 13f, p.sub))

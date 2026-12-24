@@ -71,20 +71,23 @@ class NetShareActivity : NovaActivity() {
         if (NetShare.lastServed.isNotEmpty()) top.addView(line(NetShare.lastServed, 12f, p.sub))
         content.addView(top)
 
-        if (peers.isEmpty()) {
-            content.addView(line(T.t("No phone is linked now (Car link, Settings 11)."), 14f, 0xFFE5484D.toInt()))
-            for ((ok, t) in NetShare.readiness(this, null)) content.addView(line((if (ok) "✓ " else "✗ ") + T.t(t), 13f, if (ok) p.sub else 0xFFE5484D.toInt()))
-        }
-        for (q in peers) {
+        val linked = LinkedPhones.all(this)
+        if (linked.isEmpty()) content.addView(line(T.t("No phone has been linked yet (Car link, Settings 11)."), 14f, 0xFFE5484D.toInt()))
+        for (ph in linked) {
+            val q = peers.firstOrNull { it.addr == ph.addr }
             val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
-            card.addView(line(q.name, 16f, p.text, true))
-            for ((ok, t) in NetShare.readiness(this, q)) card.addView(line((if (ok) "✓ " else "✗ ") + T.t(t), 13f, if (ok) p.sub else 0xFFE5484D.toInt()))
-            val ph = LinkedPhones.get(this, q.addr)
-            card.addView(line((if (ph?.netOut == true) "✓ " else "✗ ") + T.t("\"Share my internet with this phone\" is on here (so this phone can borrow mine)"), 13f, p.sub))
-            card.addView(button("🧪 " + T.t("Test the internet of") + " " + q.name) {
-                result = T.t("Testing…"); render()
-                NetShare.test(this, q) { r -> h.post { result = r; render() } }
+            card.addView(line(ph.name, 16f, p.text, true))
+            for ((ok, t) in NetShare.readinessFor(this, ph, q)) card.addView(line((if (ok) "✓ " else "✗ ") + T.t(t), 13f, if (ok) p.sub else 0xFFE5484D.toInt()))
+            card.addView(line((if (ph.netOut) "✓ " else "✗ ") + T.t("\"Share my internet with this phone\" is on here (so this phone can borrow mine)"), 13f, p.sub))
+            if (q == null) card.addView(button("🔄 " + T.t("Connect now")) {
+                CarLink.wake(); result = T.t("Searching for") + " " + ph.name + "…"; render()
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            card.addView(button("🧪 " + T.t("Test the internet of") + " " + ph.name) {
+                result = T.t("Testing…"); render()
+                NetShare.test(this, q, ph) { r -> h.post { result = r; render() } }
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            card.addView(button("📱 " + T.t("Trusted and internet switches")) { startActivity(android.content.Intent(this, LinkedPhonesActivity::class.java)) },
+                LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         if (result.isNotEmpty()) {

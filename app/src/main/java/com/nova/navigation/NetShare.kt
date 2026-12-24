@@ -37,6 +37,81 @@ object NetShare {
     private val waits = ConcurrentHashMap<String, Wait>()
     private val pool = Executors.newFixedThreadPool(3)
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
+    /** Per phone traffic through Nova's internet sharing (this phone's view: tx = sent to that phone, rx = received from it). */
+    class Stat(val name: String) {
+        @Volatile var tx = 0L; @Volatile var rx = 0L
+        @Volatile var lastGive = 0L; @Volatile var lastGet = 0L
+        @Volatile var pTx = 0L; @Volatile var pRx = 0L; @Volatile var pAt = 0L
+        @Volatile var txRate = 0L; @Volatile var rxRate = 0L
+    }
+    val stats = ConcurrentHashMap<String, Stat>()
+    @Volatile private var todayKey = ""
+    @Volatile var todayBytes = 0L
+    private fun stat(p: CarLink.Peer) = stats.getOrPut(p.addr.ifEmpty { p.name }) { Stat(p.name) }
+    private fun account(p: CarLink.Peer, tx: Long, rx: Long, giving: Boolean) {
+        val st = stat(p); st.tx += tx; st.rx += rx
+        if (giving) st.lastGive = System.currentTimeMillis() else st.lastGet = System.currentTimeMillis()
+        val k = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        if (k != todayKey) { todayKey = k; todayBytes = 0 }
+        todayBytes += tx + rx
+    }
+    /** Called about every 2 s by the notification: turns the counters into KB/s. */
+    fun sampleRates() {
+        val now = System.currentTimeMillis()
+        for (st in stats.values) {
+            if (st.pAt != 0L && now > st.pAt) { st.txRate = (st.tx - st.pTx) * 1000 / (now - st.pAt); st.rxRate = (st.rx - st.pRx) * 1000 / (now - st.pAt) }
+            st.pTx = st.tx; st.pRx = st.rx; st.pAt = now
+        }
+    }
+    fun rate(b: Long): String = if (b >= 1_000_000) String.format(java.util.Locale.US, "%.1f MB/s", b / 1_000_000.0) else if (b >= 1000) "${b / 1000} KB/s" else "$b B/s"
+    private fun mb(b: Long) = String.format(java.util.Locale.US, "%.1f MB", b / 1_000_000.0)
+
+    class Banner(val title: String, val collapsed: String, val lines: List<String>)
+
+    /** The text of the Car link notification: who gets my internet, or where my internet comes from, with speeds. */
+    fun banner(c: Context): Banner? {
+        if (!Prefs.netShareOn(c)) return null
+        sampleRates()
+        val peers = CarLink.transferPeers()
+        val all = LinkedPhones.all(c)
+        val giveList = all.filter { it.trusted && it.netOut }
+        val getList = all.filter { it.trusted && it.netIn }
+        val now = System.currentTimeMillis()
+        val lines = ArrayList<String>()
+        var totTx = 0L; var totRx = 0L
+        var title = ""; var coll = ""
+        val connectedGive = giveList.filter { ph -> peers.any { it.addr == ph.addr && it.key != null } }
+        if (giveList.isNotEmpty()) {
+            if (connectedGive.isNotEmpty()) title = "Nova Car link · sharing internet with ${connectedGive.size} phone" + (if (connectedGive.size > 1) "s" else "")
+            giveList.forEachIndexed { i, ph ->
+                val pr = peers.firstOrNull { it.addr == ph.addr && it.key != null }
+                if (pr == null) lines.add("${i + 1}  ${ph.name} · not connected now")
+                else { val st = stat(pr); totTx += st.txRate; totRx += st.rxRate
+                    lines.add("${i + 1}  ${ph.name} · ${CarLink.pathOf(pr)} · ↓ ${rate(st.rxRate)}  ↑ ${rate(st.txRate)}") }
+            }
+        }
+        val usingNow = getList.any { ph -> stats.values.any { it.name == ph.name && now - it.lastGet < 60_000 } }
+        if (getList.isNotEmpty() && (usingNow || !hasInternet(c) || Prefs.netShareForce(c))) {
+            val active = provider(c)
+            if (title.isEmpty()) {
+                if (active != null) { title = "Nova Car link · internet from ${active.name}"; val st = stat(active); coll = "↓ ${rate(st.rxRate)}   ↑ ${rate(st.txRate)} · ${CarLink.pathOf(active)}" }
+                else { title = "Nova Car link · no internet source"; coll = getList.first().name + " is not connected. Searching…" }
+            }
+            if (lines.isNotEmpty()) lines.add("Internet taken from:")
+            getList.forEachIndexed { i, ph ->
+                val pr = peers.firstOrNull { it.addr == ph.addr && it.key != null }
+                if (pr == null) lines.add("${i + 1}  ${ph.name} · not connected now")
+                else if (pr === active) { val st = stat(pr); totTx += st.txRate; totRx += st.rxRate
+                    lines.add("${i + 1}  ${ph.name} · source of internet · ${CarLink.pathOf(pr)} · ↓ ${rate(st.rxRate)}  ↑ ${rate(st.txRate)}") }
+                else lines.add("${i + 1}  ${ph.name} · reserve, not used now")
+            }
+        }
+        if (title.isEmpty()) return null
+        if (coll.isEmpty()) coll = "↓ ${rate(totRx)}   ↑ ${rate(totTx)}"
+        lines.add("Total ↓ ${rate(totRx)} · ↑ ${rate(totTx)} · ${mb(todayBytes)} today")
+        return Banner(title, coll, lines)
+    }
+
     @Volatile var lastNote = ""
     @Volatile var servedCount = 0
     @Volatile var lastServed = ""
@@ -62,6 +137,17 @@ object NetShare {
         return l
     }
 
+    /** Same checks for a phone from the Linked phones list, connected or not. */
+    fun readinessFor(c: Context, ph: LinkedPhones.Phone, p: CarLink.Peer?): List<Pair<Boolean, String>> {
+        val l = ArrayList<Pair<Boolean, String>>()
+        l.add(Prefs.netShareOn(c) to "Internet sharing switch (23.4) on this phone")
+        l.add((p != null) to (if (p != null) "Connected: ${ph.name} (${CarLink.pathOf(p)})" else "Not connected now: Nova open on ${ph.name}, Car link on, Bluetooth on (tap Connect now)"))
+        if (p != null) l.add((p.key != null) to "Encrypted code link (a plain paired link is refused)")
+        l.add(ph.trusted to "Trusted here (Linked phones)")
+        l.add(ph.netIn to "\"Use this phone's internet\" is on here (Linked phones)")
+        return l
+    }
+
     /** The linked phone to borrow internet from: connected, encrypted, Trusted and set "Use this phone's internet". */
     fun provider(c: Context): CarLink.Peer? = CarLink.transferPeers().firstOrNull { p ->
         p.key != null && CarLink.isConnected(p) && LinkedPhones.get(c, p.addr)?.let { it.trusted && it.netIn } == true
@@ -77,10 +163,12 @@ object NetShare {
             val j = JSONObject().put("ish", "req").put("id", id).put("m", method).put("u", url)
                 .put("h", JSONObject(headers))
                 .put("bb", if (body == null) "" else Base64.encodeToString(body, Base64.NO_WRAP)).put("ct", ct ?: "")
+            account(p, j.toString().length.toLong(), 0, false)
             if (!CarLink.sendTo(p, j)) return Raw(-1, ByteArray(0), "", 0, "The link to ${p.name} could not send the request")
             if (!w.latch.await(45, TimeUnit.SECONDS)) return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Internet sharing 23.4 on?)")
             if (w.err != null) return Raw(-1, ByteArray(0), "", 0, w.err)
             val bytes = w.parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray()
+            account(p, 0, bytes.size.toLong(), false)
             return Raw(w.code, bytes, w.ct, w.retry, null, p.name + " (" + CarLink.pathOf(p) + ")")
         } finally { waits.remove(id) }
     }
@@ -124,10 +212,10 @@ object NetShare {
     }
 
     /** Settings 23.5: a real test request through the phone, with the exact reason when it fails. */
-    fun test(c: Context, p: CarLink.Peer?, out: (String) -> Unit) {
+    fun test(c: Context, p: CarLink.Peer?, ph: LinkedPhones.Phone? = null, out: (String) -> Unit) {
         Thread {
             val sb = StringBuilder()
-            for ((ok, t) in readiness(c, p)) sb.append(if (ok) "✓ " else "✗ ").append(t).append('\n')
+            for ((ok, t) in (if (ph != null) readinessFor(c, ph, p) else readiness(c, p))) sb.append(if (ok) "✓ " else "✗ ").append(t).append('\n')
             if (p == null || p.key == null) { out(sb.append("\nNot tested: fix the lines marked ✗ first.").toString()); return@Thread }
             val t0 = System.currentTimeMillis()
             val r = fetchVia(p, "GET", "https://www.gstatic.com/generate_204", emptyMap(), null, null)
@@ -186,6 +274,7 @@ object NetShare {
                 if ((r.body?.contentLength() ?: 0L) > MAX_BODY) { no("The answer is too big to share"); return }
                 val bytes = r.body?.bytes() ?: ByteArray(0)
                 if (bytes.size > MAX_BODY) { no("The answer is too big to share"); return }
+                account(p, bytes.size.toLong(), j.toString().length.toLong(), true)
                 val n = (bytes.size + PART - 1) / PART
                 CarLink.sendTo(p, JSONObject().put("ish", "head").put("id", id).put("c", r.code).put("n", n).put("ct", r.header("content-type") ?: "").put("ra", r.header("retry-after")?.toDoubleOrNull()?.toLong() ?: 0L))
                 for (i in 0 until n) {
