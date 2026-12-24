@@ -1707,43 +1707,67 @@ open class SettingsActivity : NovaActivity() {
                     text = mask(k.key); textSize = 13f; setTextColor(p.sub); typeface = android.graphics.Typeface.MONOSPACE
                     setPadding(dp(34), dp(4), 0, dp(8))
                 })
-                val btns = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(28), 0, 0, 0) }
-                val lp = { LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(6) } }
-                btns.addView(small("✔ Test") {
+                val doTest = {
                     T.toast(ctx, "Testing…", Toast.LENGTH_SHORT).show()
                     thread {
-                        val r = Ai.testKey(ctx, pid, k.key)
-                        if (r.refused) Prefs.setAiKeys(ctx, pid, Prefs.aiKeys(ctx, pid).map { x -> if (x.key == k.key) Prefs.AiKey(x.name, x.key, 0L, true) else x })
-                        else if (r.ok) Ai.clearMarks(ctx, pid, k.key)
-                        runOnUiThread { TBuilder(ctx).setMessage(r.message).setPositiveButton("OK", null).show(); renderKeys(); renderModel() }
+                        val msg = test(k.key)
+                        val ok = msg.startsWith("✓")
+                        if (ok || msg.startsWith("✗")) Prefs.setKeyStatus(ctx, sid, ok, msg.removePrefix("✗").removePrefix("✓").trim().substringBefore(". ").take(90))
+                        runOnUiThread { render(); TBuilder(ctx).setMessage(msg).setPositiveButton("OK", null).show() }
                     }
-                }, lp())
-                if (i > 0) btns.addView(small("↑") {
-                    val l = Prefs.aiKeys(ctx, pid).toMutableList(); java.util.Collections.swap(l, i, i - 1); Prefs.setAiKeys(ctx, pid, l); renderKeys()
-                }, lp())
-                if (i < keys.size - 1) btns.addView(small("↓") {
-                    val l = Prefs.aiKeys(ctx, pid).toMutableList(); java.util.Collections.swap(l, i, i + 1); Prefs.setAiKeys(ctx, pid, l); renderKeys()
-                }, lp())
-                btns.addView(small("✎") {
+                    Unit
+                }
+                val doAgain = {
+                    Keys.save(ctx, prov, Keys.list(ctx, prov).map { x -> if (x.key == k.key) Prefs.AiKey(x.name, x.key, 0L, false) else x }); render()
+                }
+                val doMove = { d: Int ->
+                    val l = Keys.list(ctx, prov).toMutableList(); val j = l.indexOfFirst { x -> x.key == k.key }
+                    if (j >= 0 && j + d in l.indices) { java.util.Collections.swap(l, j, j + d); Keys.save(ctx, prov, l); render() }
+                }
+                val doRename = {
                     val input = NEditText(ctx).apply { setSingleLine(); setText(k.name) }
                     TBuilder(ctx).setTitle("Name of this key").setView(input)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Save") { _, _ ->
                             val n = input.text.toString().trim().ifEmpty { k.name }
-                            Prefs.setAiKeys(ctx, pid, Prefs.aiKeys(ctx, pid).map { x -> if (x.key == k.key) Prefs.AiKey(n, x.key, x.coolUntil, x.refused) else x })
-                            renderKeys()
+                            Keys.save(ctx, prov, Keys.list(ctx, prov).map { x -> if (x.key == k.key) Prefs.AiKey(n, x.key, x.coolUntil, false) else x }); render()
                         }.show()
-                }, lp())
-                btns.addView(small("🗑") {
-                    TBuilder(ctx).setTitle("Delete the key \"${k.name}\"?")
+                    Unit
+                }
+                val doDelete = {
+                    val d = TBuilder(ctx).setTitle("Delete the key \"${k.name}\"?")
                         .setMessage("It is removed from this phone. This cannot be undone.")
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton("No", null)
                         .setPositiveButton("Yes, delete") { _, _ ->
-                            Prefs.setAiKeys(ctx, pid, Prefs.aiKeys(ctx, pid).filter { x -> x.key != k.key })
-                            renderKeys()
-                        }.show()
-                }, lp())
+                            Keys.save(ctx, prov, Keys.list(ctx, prov).filter { x -> x.key != k.key }); Prefs.clearKeyStatus(ctx, sid); render()
+                        }.create()
+                    d.show()
+                    d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+                }
+                val lp = { LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) } }
+                val btns = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(28), 0, 0, 0) }
+                btns.addView(small("✔ Test") { doTest() }, lp())
+                if (resting) btns.addView(small("↻ Use again") { doAgain() }, lp())
+                if (i > 0) btns.addView(small("↑") { doMove(-1) }, lp())
+                if (i < keys.size - 1) btns.addView(small("↓") { doMove(1) }, lp())
                 card.addView(btns)
+                val btns2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(28), dp(6), 0, 0) }
+                btns2.addView(small("✎ Rename") { doRename() }, lp())
+                btns2.addView(small("🗑 Delete") { doDelete() }, lp())
+                card.addView(btns2)
+                card.setOnLongClickListener {
+                    val names = ArrayList<String>()
+                    val acts = ArrayList<() -> Unit>()
+                    names.add(T.t("✔ Test")); acts.add { doTest() }
+                    if (resting) { names.add(T.t("↻ Use again")); acts.add { doAgain() } }
+                    names.add(T.t("✎ Rename")); acts.add { doRename() }
+                    if (i > 0) { names.add(T.t("↑ Move up")); acts.add { doMove(-1) } }
+                    if (i < keys.size - 1) { names.add(T.t("↓ Move down")); acts.add { doMove(1) } }
+                    names.add(T.t("🗑 Delete")); acts.add { doDelete() }
+                    TBuilder(ctx).setTitle(k.name).setItems(names.toTypedArray()) { _, w -> acts[w]() }
+                        .setNegativeButton("Cancel", null).show()
+                    true
+                }
                 keysBox.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
             }
         }
