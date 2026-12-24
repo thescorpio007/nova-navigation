@@ -170,6 +170,8 @@ object Prefs {
     fun setFuseHeading(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_heading", v).apply()
     fun fuseBaro(c: Context) = sp(c).getBoolean("fuse_baro", true)
     fun setFuseBaro(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_baro", v).apply()
+    fun fuseLight(c: Context) = sp(c).getBoolean("fuse_light", true)
+    fun setFuseLight(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_light", v).apply()
     fun fuseGyro(c: Context) = sp(c).getBoolean("fuse_gyro", true)
     fun setFuseGyro(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_gyro", v).apply()
     // build 79: Road events screen

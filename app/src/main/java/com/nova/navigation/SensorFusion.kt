@@ -88,6 +88,7 @@ object SensorFusion : SensorEventListener {
             m.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
             m.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
             m.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            m.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
             running = true
         } catch (e: Throwable) { NovaLog.warn("SENSORS", "Sensor fusion not started: ${e.message}") }
     }
@@ -98,6 +99,7 @@ object SensorFusion : SensorEventListener {
         try { sm?.unregisterListener(this) } catch (_: Throwable) {}
         running = false
         hist.clear(); bsamples.clear(); ownTrusted = false; ownHeading = Double.NaN; headingRaw = Double.NaN
+        lightBase = -1.0; lightDark = false; lightLowSince = 0L; lightHighSince = 0L; lightDropAt = 0L; lightRiseAt = 0L; lux = Double.NaN
     }
 
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
@@ -123,6 +125,10 @@ object SensorFusion : SensorEventListener {
                 while (hist.isNotEmpty() && now - hist.first.first > 2000) hist.removeFirst()
                 evaluate(now)
             }
+            Sensor.TYPE_LIGHT -> {
+                lux = max(0.1, e.values[0].toDouble())
+                lightEval(now)
+            }
             Sensor.TYPE_PRESSURE -> {
                 pressure = e.values[0].toDouble()
                 bsamples.addLast(now to pressure)
@@ -130,6 +136,63 @@ object SensorFusion : SensorEventListener {
                 if (now - baroEvalAt > 1000) { baroEvalAt = now; evalBaro(now) }
             }
         }
+    }
+
+    // ---- build 91: light sensor. A sudden fall of the light to a small part of its recent level, held about 1.5 s, is a possible tunnel entrance;
+    // a sudden rise afterwards is a possible exit. It is only supporting evidence: NavSession acts on it together with GPS silence.
+    @Volatile var lux = Double.NaN
+        private set
+    private var lightBase = -1.0
+    private var lightAt = 0L
+    private var lightDark = false
+    private var lightLowSince = 0L
+    private var lightHighSince = 0L
+    private var lightDarkLevel = 0.0
+    @Volatile var lightDropAt = 0L
+        private set
+    @Volatile var lightRiseAt = 0L
+        private set
+
+    @Synchronized private fun lightEval(now: Long) {
+        val v = lux
+        if (v.isNaN()) return
+        if (lightBase < 0) { lightBase = v; lightAt = now; return }
+        val dt = max(0.0, (now - lightAt) / 1000.0)
+        lightAt = now
+        if (!lightDark) {
+            lightBase += (1.0 - exp(-dt / 20.0)) * (v - lightBase)
+            if (lightBase >= 150.0 && v < lightBase * 0.12) {
+                if (lightLowSince == 0L) lightLowSince = now
+                else if (now - lightLowSince >= 1500L) {
+                    lightDark = true; lightDropAt = now; lightDarkLevel = v; lightHighSince = 0L
+                    NovaLog.info("LIGHT", "Sudden drop: ${"%.0f".format(Locale.US, lightBase)} lx to ${"%.0f".format(Locale.US, v)} lx (possible tunnel entrance; used only together with GPS silence)")
+                }
+            } else lightLowSince = 0L
+        } else {
+            if (v > max(lightDarkLevel * 6.0, lightBase * 0.4)) {
+                if (lightHighSince == 0L) lightHighSince = now
+                else if (now - lightHighSince >= 1000L) {
+                    lightDark = false; lightRiseAt = now; lightLowSince = 0L; lightBase = v
+                    NovaLog.info("LIGHT", "Sudden rise to ${"%.0f".format(Locale.US, v)} lx (possible tunnel exit)")
+                }
+            } else lightHighSince = 0L
+            if (now - lightDropAt > 600_000L) { lightDark = false; lightBase = v; lightLowSince = 0L }
+        }
+    }
+
+    /** True when the light fell suddenly within the last [ms] (a possible tunnel entrance). */
+    fun lightDropRecent(ms: Long): Boolean {
+        if (!running) return false
+        val now = SystemClock.elapsedRealtime()
+        lightEval(now)
+        return lightDropAt != 0L && now - lightDropAt <= ms
+    }
+
+    fun lightRiseRecent(ms: Long): Boolean {
+        if (!running) return false
+        val now = SystemClock.elapsedRealtime()
+        lightEval(now)
+        return lightRiseAt != 0L && now - lightRiseAt <= ms
     }
 
     private fun stdDeg(): Double {

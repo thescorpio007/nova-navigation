@@ -230,15 +230,17 @@ open class SettingsActivity : NovaActivity() {
             TBuilder(this)
                 .setTitle("Restore this backup?")
                 .setMessage("Made with build ${j.optString("build")}" + (if (j.optString("device").isNotEmpty()) " on ${j.optString("device")}" else "") + ". " +
-                    T.t("Your settings, keys, saved places and trips are replaced. The settings that belong to this device stay as they are, unless you tick the box. A copy of what is here now is kept: Settings 15.4 undoes the restore."))
+                    T.t("Your settings, keys, saved places and trips are replaced. The settings that belong to this device stay as they are, unless you tick the box. A copy of what is here now is kept: Settings 15.4 undoes the restore.") + "\n\n" + Backup.describe(j))
                 .setView(dev)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Yes, restore") { _, _ ->
                     try {
                         val skipped = Backup.restore(this, j, withDev.isChecked)
                         T.toast(this, "Restored ✔" + (if (skipped > 0) " ($skipped " + T.t("values skipped, see Issues & history") + ")" else ""), Toast.LENGTH_LONG).show()
-                        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
-                        finish()
+                        Backup.afterRestore(this, j) {
+                            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            finish()
+                        }
                     } catch (e: Throwable) {
                         NovaLog.error("BACKUP", "Restore failed", e)
                         T.toast(this, "The restore failed. See Issues & history.", Toast.LENGTH_LONG).show()
@@ -1085,8 +1087,15 @@ open class SettingsActivity : NovaActivity() {
                             if (ok) startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
                         }.show()
                 }
-                addCard(listOf(make, share, restore, undoRow))
-                addNote("The file is saved in Download/NovaNavigation/Backups and only this app, with your password, can open it. There is no way to recover the password, so keep it safe. A backup is made only when you press the button. Restoring replaces every setting, key, saved place and trip here.")
+                val contents = Ui.row(ctx, p, "📋", "#D9534F", "15.5", "What is in my backup", "The list with counts")
+                contents.setOnClickListener {
+                    thread {
+                        val text = try { Backup.describe(Backup.buildJson(ctx)) } catch (e: Throwable) { "Could not read: ${e.message}" }
+                        runOnUiThread { TBuilder(ctx).setTitle("What is in my backup").setMessage(text).setPositiveButton("OK", null).show() }
+                    }
+                }
+                addCard(listOf(make, share, restore, undoRow, contents))
+                addNote("The file is saved in Download/NovaNavigation/Backups and only this app, with your password, can open it. There is no way to recover the password, so keep it safe. A backup is made only when you press the button. Restoring replaces every setting, key, saved place and trip here; saved routes from the backup are added to yours. 15.5 lists what the file holds. Offline map pictures cannot be copied: after a restore Nova offers to download your own map areas again on Wi-Fi.")
             }
             "vehicle" -> buildVehicle()
             "alerts" -> {
@@ -1121,6 +1130,7 @@ open class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "🧭", "#26A69A", "10.5", "Compass heading when slow or stopped", Prefs.fuseHeading(ctx)) { Prefs.setFuseHeading(ctx, it) },
                     Ui.switchRow(ctx, p, "🌡", "#26A69A", "10.6", "Barometer: flyovers, ramps and tunnels", Prefs.fuseBaro(ctx)) { Prefs.setFuseBaro(ctx, it) },
                     Ui.switchRow(ctx, p, "🔄", "#26A69A", "10.7", "Gyroscope: steadier arrow in curves", Prefs.fuseGyro(ctx)) { Prefs.setFuseGyro(ctx, it) },
+                    Ui.switchRow(ctx, p, "💡", "#26A69A", "10.8", "Light sensor: tunnel entrances and exits", Prefs.fuseLight(ctx)) { Prefs.setFuseLight(ctx, it) },
                     Ui.row(ctx, p, "⏳", "#26A69A", "10.4", "Keep GPS running after leaving Nova", graceLabel(Prefs.gpsGraceMin(ctx))) {
                         val opts = listOf(1, 5, 30, 0)
                         choose("Keep GPS running after leaving Nova", opts.map { graceLabel(it) }, opts.indexOf(Prefs.gpsGraceMin(ctx)).coerceAtLeast(0)) { i ->
@@ -1130,6 +1140,7 @@ open class SettingsActivity : NovaActivity() {
                 ))
                 addNote("10.4  Moving between Nova screens never stops the GPS. After you leave Nova (for Android settings or another app) it keeps running for this time, then stops to save battery. During navigation it never stops. A longer time means fewer slow restarts and more battery use.")
                 addNote("10.5 to 10.7 (build 81, need 10.3 on): 10.5 uses the phone's compass, tied to the car's direction that Nova learns while driving, to keep the arrow pointing the right way when GPS gives no heading (slow, stopped, just after a tunnel); the other linked phone's compass is used only when both phones agree. 10.6 watches pressure changes to notice climbing or descending (flyover, ramp, tunnel); in this build it is written to the log and shown in the Sensors window, ready to be tuned after drives. 10.7 uses the gyroscope to turn the arrow smoothly between GPS fixes. Each one writes a log line (HEADING, BARO, GYRO).")
+                addNote("10.8 (build 91, needs 10.3 on): the light sensor watches for a sudden fall of the light (a possible tunnel entrance) and a sudden rise (a possible exit). It never acts alone: tunnel mode starts only when the GPS is silent as well, a little sooner than without it; at an exit the dark screen returns sooner. A phone in a pocket, a bag or face-down sees no change, and at night the light changes little. Each event is written to the log (LIGHT).")
                 addNote("10.3  When the satellites are lost (tunnels, interchanges, tall buildings) Nova keeps your place on the route for up to a minute. With this switch on it also uses the phone's turn sensor, and stops guessing if the phone says you turned away from the route. It works in any mounting position.")
             }
             "connector" -> {

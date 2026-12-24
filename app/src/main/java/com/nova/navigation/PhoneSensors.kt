@@ -113,6 +113,8 @@ object PhoneSensors : SensorEventListener {
                 if (on) "Used: speed in tunnels" else "Used in tunnels while driving (Settings 8.3)"
             Sensor.TYPE_GYROSCOPE ->
                 if (on) "Used: turn count while GPS is lost" else "Used while driving (Settings 8.3)"
+            Sensor.TYPE_LIGHT ->
+                if (Prefs.fuseLight(c) && SensorFusion.running) "Used: tunnel entrance and exit hint (with GPS silence)" else "Used while driving (Settings 10.8)"
             else -> "Not used yet"
         }
     }

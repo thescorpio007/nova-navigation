@@ -1039,6 +1039,7 @@ class NavSession(
     private val pipSaved = HashMap<View, Int>()
 
     @Volatile private var pipMode = false
+    private var markerCur = 0
 
     /** Build 72: the saved Edit layout (offsets, size, colour, hidden) put on the driving-screen elements. */
     private fun applyLayout(on: Boolean = true) {
@@ -1067,11 +1068,14 @@ class NavSession(
     /** Build 71: floating window = slim banner (20 %) + map (80 %), everything scales with the window. */
     private fun pipEnforce() {
         try {
-            for (v in ownViews) if (v !== topBox && v.visibility != View.GONE) v.visibility = View.GONE
+            for (v in ownViews) if (v !== topBox && v !== markerView && v.visibility != View.GONE) v.visibility = View.GONE
             for (i in 0 until topBox.childCount) { val c = topBox.getChildAt(i); if (c !== bannerBox && c.visibility != View.GONE) c.visibility = View.GONE }
             thenRow.visibility = View.GONE; nowOn.visibility = View.GONE; bannerRef.visibility = View.GONE; signalSign.visibility = View.GONE
             val h = root.height
             if (h <= 0) return
+            // build 91: the car arrow stays on the map in the floating window, smaller when the window is small
+            val ms = min(markerSize, max(dp(24), (root.width * 0.14f).toInt()))
+            if (markerCur != ms) { markerCur = ms; val ml = markerView.layoutParams; ml.width = ms; ml.height = ms; markerView.layoutParams = ml }
             val bh = (h * 0.20f).toInt()
             val lp = topBox.layoutParams as FrameLayout.LayoutParams
             if (lp.height != bh) { lp.height = bh; topBox.layoutParams = lp }
@@ -1116,6 +1120,7 @@ class NavSession(
                 TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(bannerText, 14, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             } catch (_: Throwable) {}
             for ((v, vis) in pipSaved) v.visibility = vis
+            try { markerCur = markerSize; val ml = markerView.layoutParams; ml.width = markerSize; ml.height = markerSize; markerView.layoutParams = ml } catch (_: Throwable) {}
             applyLayout(true)
             for (i in 0 until topBox.childCount) { val c = topBox.getChildAt(i); if (c !== bannerBox && c !== gpsBanner && c !== turnsPanel) c.visibility = View.VISIBLE }
             pipSaved.clear()
@@ -1808,9 +1813,11 @@ class NavSession(
                 val idx = engine.stepIndex()
                 val sp = tun.at(engine.along, 30.0)
                 val known = sp != null || engine.route.steps.getOrNull(idx)?.tunnel == true
-                val silent = age > (if (sp != null) 800L else if (known) 1500L else 3000L)
+                // build 91: a sudden fall of the light (Settings 10.8) counts as support, never alone: GPS must be silent too
+                val lightEv = Prefs.fuseLight(act) && SensorFusion.lightDropRecent(12_000L)
+                val silent = age > (if (sp != null || lightEv) 800L else if (known) 1500L else 3000L)
                 val startKmh = Brain.num(act, "tunnel_speed")
-                val moving = speed * 3.6 > (if (known) max(8.0, startKmh / 2.0) else startKmh)
+                val moving = speed * 3.6 > (if (known || lightEv) max(8.0, startKmh / 2.0) else startKmh)
                 if (silent && moving) {
                     tunnel = true
                     tunnelStart = now
@@ -1821,6 +1828,7 @@ class NavSession(
                     gapDeviated = false
                     setDark(true)
                     Recorder.event(act, "tunnel", "tunnel mode on")
+                    if (lightEv) NovaLog.info("LIGHT", "The light drop supported tunnel mode (${"%.0f".format(Locale.US, SensorFusion.lux)} lx now)")
                     NovaLog.info("TUNNEL", "Tunnel mode on: no GPS for ${age / 1000} s at ${"%.0f".format(Locale.US, speed * 3.6)} km/h, ${if (sp != null) "the route says tunnel (${tun.source}), entrance reached" else if (known) "the route says tunnel" else "no tunnel data on the route"}; keeping the car on the route")
                 }
             }
@@ -1831,7 +1839,7 @@ class NavSession(
             tunnelCap = null
             tunnelEndedAt = now
         }
-        if (tunnelDark && !tunnel && tunnelEndedAt != 0L && now - tunnelEndedAt > 5000L) setDark(false)
+        if (tunnelDark && !tunnel && tunnelEndedAt != 0L && now - tunnelEndedAt > (if (Prefs.fuseLight(act) && SensorFusion.lightRiseRecent(8000L)) 1500L else 5000L)) setDark(false)
     }
 
     private fun tunnelMaxMs(): Long = (Brain.num(act, "tunnel_max") * 60_000.0).toLong()
@@ -2127,8 +2135,9 @@ class NavSession(
         try {
             val sc = mv.mapboxMap.pixelForCoordinate(p)
             val camB = if (follow && !overviewMode) camBearingApplied else mv.mapboxMap.cameraState.bearing
-            markerView.translationX = (sc.x - markerSize / 2.0).toFloat()
-            markerView.translationY = (sc.y - markerSize / 2.0).toFloat()
+            val ms = if (markerCur > 0) markerCur else markerSize
+            markerView.translationX = (sc.x - ms / 2.0).toFloat()
+            markerView.translationY = (sc.y - ms / 2.0).toFloat()
             markerView.rotation = (markerBearing - camB).toFloat()
             markerView.visibility = View.VISIBLE
         } catch (_: Throwable) {

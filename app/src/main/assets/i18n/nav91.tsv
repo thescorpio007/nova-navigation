@@ -1,0 +1,31 @@
+Light sensor: tunnel entrances and exits	مستشعر الضوء: مداخل ومخارج الأنفاق	Capteur de lumière : entrées et sorties de tunnel
+Used: tunnel entrance and exit hint (with GPS silence)	مستخدم: تلميح لمدخل ومخرج النفق (مع انقطاع GPS)	Utilisé : indice d'entrée et de sortie de tunnel (avec silence du GPS)
+Used while driving (Settings 10.8)	يُستخدم أثناء القيادة (الإعدادات 10.8)	Utilisé en conduisant (Réglages 10.8)
+What is in my backup	ما الموجود في نسختي الاحتياطية	Contenu de ma sauvegarde
+The list with counts	القائمة مع الأعداد	La liste avec les nombres
+Settings	الإعدادات	Réglages
+Mapbox token	رمز Mapbox	Jeton Mapbox
+TomTom key	مفتاح TomTom	Clé TomTom
+Google key	مفتاح Google	Clé Google
+Claude connector token	رمز موصل Claude	Jeton du connecteur Claude
+AI keys	مفاتيح الذكاء الاصطناعي	Clés IA
+Saved places	الأماكن المحفوظة	Lieux enregistrés
+Recent places	الأماكن الأخيرة	Lieux récents
+Search history	سجل البحث	Historique des recherches
+Simulation history	سجل المحاكاة	Historique des simulations
+My cameras	كاميراتي	Mes caméras
+Trips	الرحلات	Trajets
+Saved routes	المسارات المحفوظة	Itinéraires enregistrés
+Roundabout records	سجلات الدوارات	Données des ronds-points
+Trip review logs	سجلات مراجعة الرحلات	Journaux de revue des trajets
+Issues and history log	سجل المشاكل والتاريخ	Journal des problèmes et historique
+Brain rules and history	قواعد Brain وسجله	Règles et historique du Brain
+Screen layout	تخطيط الشاشة	Disposition de l'écran
+Offline map areas listed	مناطق الخرائط دون اتصال المدرجة	Zones de cartes hors ligne listées
+the map pictures themselves are not copied	صور الخريطة نفسها لا تُنسخ	les images de carte ne sont pas copiées
+yes	نعم	oui
+no	لا	non
+Download the map areas again?	تنزيل مناطق الخريطة مرة أخرى؟	Télécharger à nouveau les zones de carte ?
+Offline map pictures cannot be copied in a backup. The device that made it had these areas:	لا يمكن نسخ صور الخرائط دون اتصال في النسخة الاحتياطية. كان لدى الجهاز الذي أنشأها هذه المناطق:	Les images de carte hors ligne ne peuvent pas être copiées dans une sauvegarde. L'appareil qui l'a créée avait ces zones :
+They download again on Wi-Fi in the background.	تُنزَّل مرة أخرى عبر Wi-Fi في الخلفية.	Elles sont téléchargées à nouveau en Wi-Fi, en arrière-plan.
+Yes, download	نعم، نزّل	Oui, télécharger
