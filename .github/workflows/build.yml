@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (open backup file, shared map links, search on map)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: a .novanav backup opens in Nova when tapped in a file manager (password, then the safe restore); map links, geo: links, coordinates and addresses shared from Google Maps, Waze and other apps open as a place with Go now; search results show as numbered pins on the map with the full list folded in a bottom bar; the speed limit sign is 20 percent smaller."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (drag the search panel, History)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: the search panel is dragged up and down by its top edge and stays at any height; new History button (before Home, Work, New) lists every search and chosen place with date and exact time (last 100, hold to remove, Clear history asks first, in the backup); includes build 89 (backup file opens in Nova, shared map links, search results on the map, smaller speed sign)."

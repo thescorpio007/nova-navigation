@@ -832,10 +832,11 @@ class MainActivity : NovaActivity() {
         }
         // handle in the middle; while the panel is open, Back on the left and X on the right
         val head = FrameLayout(this)
+        head.minimumHeight = dp(44)
         head.addView(View(this).apply {
             background = Ui.round(pal.line, dp(3).toFloat())
-            setOnClickListener { if (expanded) collapse() else expand() }
-        }, FrameLayout.LayoutParams(dp(48), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(4), 0, dp(12)) })
+        }, FrameLayout.LayoutParams(dp(56), dp(6), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(8), 0, dp(14)) })
+        attachSheetDrag(head)
         fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
             text = label
             textSize = 20f
@@ -889,17 +890,19 @@ class MainActivity : NovaActivity() {
 
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(4)) }
         fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
-            text = "$icon  $label"
-            textSize = 17f
+            text = "$icon $label"
+            textSize = 15f
+            maxLines = 1
             setTextColor(pal.text)
             gravity = Gravity.CENTER
             background = Ui.round(Color.TRANSPARENT, dp(20).toFloat(), pal.line, dp(2))
-            setPadding(dp(8), dp(14), dp(8), dp(14))
+            setPadding(dp(4), dp(14), dp(4), dp(14))
             setOnClickListener { tap() }
             if (hold != null) setOnLongClickListener { hold(); true }
         }
-        chips.addView(chip("🏠", "Home", { goSaved("home") }, { editSaved("home") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        chips.addView(chip("💼", "Work", { goSaved("work") }, { editSaved("work") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        chips.addView(chip("🕘", "History", { expand(); showHistory() }), LinearLayout.LayoutParams(0, -2, 1.25f).apply { marginEnd = dp(6) })
+        chips.addView(chip("🏠", "Home", { goSaved("home") }, { editSaved("home") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        chips.addView(chip("💼", "Work", { goSaved("work") }, { editSaved("work") }), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
         chips.addView(chip("＋", "New", { addFavourite() }), LinearLayout.LayoutParams(0, -2, 1f))
         sheet.addView(chips)
 
@@ -941,12 +944,63 @@ class MainActivity : NovaActivity() {
         if (searchBox.text.isNotEmpty()) searchBox.setText("") else collapse()
     }
 
+    private var listH = 0
+    private fun maxListH(): Int = (resources.displayMetrics.heightPixels * 0.78).toInt()
+
+    private fun setListH(h: Int) {
+        val lp = listScroll.layoutParams
+        if (lp.height != h) { lp.height = h; listScroll.layoutParams = lp }
+    }
+
+    /** Build 90: the top edge of the panel is dragged up and down with the finger; the panel stays at any height. A tap still opens or closes it. */
+    private fun attachSheetDrag(grab: View) {
+        var downY = 0f; var startH = 0; var moved = false
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        grab.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downY = ev.rawY; moved = false
+                    startH = if (expanded && listScroll.visibility == View.VISIBLE) listScroll.height else 0
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dy = downY - ev.rawY
+                    if (!moved && Math.abs(dy) > slop) moved = true
+                    if (moved) {
+                        val nh = (startH + dy).toInt().coerceIn(0, maxListH())
+                        if (!expanded && nh > dp(24)) expand()
+                        if (expanded) {
+                            if (nh > 0 && listScroll.visibility != View.VISIBLE) listScroll.visibility = View.VISIBLE
+                            setListH(nh)
+                            foldBar?.let { fb -> if (fb.visibility == View.VISIBLE) fb.text = foldText(nh > 0) }
+                        }
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (!moved && ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                        if (expanded) collapse() else expand()
+                    } else if (expanded) {
+                        val h = listScroll.layoutParams.height
+                        if (h < dp(60)) { listH = (resources.displayMetrics.heightPixels * 0.42).toInt(); collapse() }
+                        else listH = h
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     private fun expand() {
         if (!::sheet.isInitialized) return
         expanded = true
         sheetBack?.visibility = View.VISIBLE
         sheetClose?.visibility = View.VISIBLE
         listScroll.visibility = View.VISIBLE
+        if (listH <= 0) listH = (resources.displayMetrics.heightPixels * 0.42).toInt()
+        setListH(listH)
         recenterBtn?.visibility = View.GONE
         mapCol?.visibility = View.GONE
         if (searchBox.text.toString().trim().length < 3) showRecents()
@@ -992,7 +1046,7 @@ class MainActivity : NovaActivity() {
 
     internal fun recents(): List<Routing.Place> = Recents.list(this)
 
-    internal fun addRecent(p: Routing.Place) = Recents.add(this, p)
+    internal fun addRecent(p: Routing.Place) { Recents.add(this, p); SearchHistory.notePlace(this, p) }
 
     /** Hold a place in the history: pin it, or remove it. */
     private fun historyMenu(p: Routing.Place) {
@@ -1019,6 +1073,50 @@ class MainActivity : NovaActivity() {
         if (p.detail.isNotEmpty()) col.addView(NTextView(context).apply { text = p.detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         setOnClickListener { chooseDestination(p) }
+    }
+
+    /** Build 90: every search and every chosen place, newest first, each with its date and exact time. */
+    private fun showHistory() {
+        clearSearchPins()
+        if (expanded) listScroll.visibility = View.VISIBLE
+        resultsBox.removeAllViews()
+        val h = SearchHistory.list(this)
+        if (h.isEmpty()) { resultsBox.addView(note("Nothing here yet. Your searches and chosen places appear here.")); return }
+        for (e in h) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+            }
+            row.addView(NTextView(this).apply { text = if (e.isPlace) "📍" else "🔍"; textSize = 22f; setTextColor(pal.sub) }, LinearLayout.LayoutParams(dp(44), -2))
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(NTextView(this).apply { text = e.text; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            col.addView(NTextView(this).apply {
+                text = SearchHistory.stamp(e.ts) + (if (e.isPlace && e.detail.isNotEmpty()) " · " + e.detail else "")
+                textSize = 13f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            row.setOnClickListener { if (e.isPlace) chooseDestination(e.place()) else searchBox.setText(e.text) }
+            row.setOnLongClickListener {
+                TBuilder(this).setTitle("Remove from history?").setMessage(e.text)
+                    .setNegativeButton("No", null)
+                    .setPositiveButton("Yes, remove") { _, _ -> SearchHistory.remove(this, e); showHistory() }
+                    .show()
+                true
+            }
+            resultsBox.addView(row)
+        }
+        resultsBox.addView(NTextView(this).apply {
+            text = T.t("Clear history")
+            textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#C62828"))
+            setPadding(dp(8), dp(18), dp(8), dp(18))
+            setOnClickListener {
+                TBuilder(this@MainActivity).setTitle("Clear the whole history?").setMessage("All searches and chosen places in this list are deleted. This cannot be undone.")
+                    .setNegativeButton("No", null)
+                    .setPositiveButton("Yes, clear") { _, _ -> SearchHistory.clear(this@MainActivity); showHistory() }
+                    .show()
+            }
+        })
     }
 
     private fun showRecents() {
@@ -1246,6 +1344,7 @@ class MainActivity : NovaActivity() {
             runOnUiThread {
                 Providers.takeNote()?.let { T.toast(this, it, Toast.LENGTH_LONG).show() }
                 if (isFinishing || searchBox.text.toString().trim() != q) return@runOnUiThread
+                if (expanded) SearchHistory.noteSearch(this, q)
                 resultsBox.removeAllViews()
                 if (fail != null) { resultsBox.addView(note(fail.message)); return@runOnUiThread }
                 if (places.isNullOrEmpty()) { resultsBox.addView(note("No place found.")); return@runOnUiThread }
@@ -1267,6 +1366,7 @@ class MainActivity : NovaActivity() {
     /** Build 89: all results first on the map as numbered pins, the full list folded in a bar at the bottom. */
     private fun showResultsOnMap(places: List<Routing.Place>) {
         val mv = mapView ?: return
+        if (!expanded) return
         try {
             if (nav != null || !SearchMap.show(mv, places)) return
             foldCount = places.size

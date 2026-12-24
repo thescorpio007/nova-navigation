@@ -123,6 +123,8 @@ object Prefs {
     /** The 750-tile Mapbox limit stopped a saved route's map: ask before removing the oldest one. */
     fun savedFull(c: Context) = sp(c).getBoolean("saved_full", false)
     fun setSavedFull(c: Context, v: Boolean) = sp(c).edit().putBoolean("saved_full", v).apply()
+    fun searchHistoryJson(c: Context): String = sp(c).getString("search_history", "[]") ?: "[]"
+    fun setSearchHistoryJson(c: Context, v: String) = sp(c).edit().putString("search_history", v).apply()
     fun recentsJson(c: Context): String = sp(c).getString("recents", "[]") ?: "[]"
     fun setRecentsJson(c: Context, v: String) = sp(c).edit().putString("recents", v).apply()
     fun simHistoryJson(c: Context): String = sp(c).getString("sim_history", "[]") ?: "[]"
