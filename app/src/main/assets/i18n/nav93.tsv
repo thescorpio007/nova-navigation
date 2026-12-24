@@ -1,0 +1,11 @@
+Send my voice to the AI (on) or use the Google voice box (off)	إرسال صوتي إلى الذكاء الاصطناعي (تشغيل) أو استخدام مربع صوت Google (إيقاف)	Envoyer ma voix à l'IA (activé) ou utiliser la boîte vocale Google (désactivé)
+Send my voice to the AI?	إرسال صوتي إلى الذكاء الاصطناعي؟	Envoyer ma voix à l'IA ?
+In Ask AI the microphone button records your voice in Nova and sends the recording to your chosen AI (Groq first, then Gemini) to turn it into text. The recording is not kept on the phone. Without internet or a key the Google voice box is used.	في اسأل الذكاء الاصطناعي يسجّل زر الميكروفون صوتك داخل Nova ويرسل التسجيل إلى الذكاء الاصطناعي الذي اخترته (Groq أولًا ثم Gemini) لتحويله إلى نص. لا يُحفظ التسجيل على الهاتف. دون إنترنت أو مفتاح يُستخدم مربع صوت Google.	Dans Demander à l'IA, le bouton micro enregistre votre voix dans Nova et envoie l'enregistrement à l'IA choisie (Groq d'abord, puis Gemini) pour le convertir en texte. L'enregistrement n'est pas gardé sur le téléphone. Sans internet ni clé, la boîte vocale Google est utilisée.
+Recording	تسجيل	Enregistrement
+tap ⏹ to send	اضغط ⏹ للإرسال	touchez ⏹ pour envoyer
+Understanding your voice…	جارٍ فهم صوتك…	Compréhension de votre voix…
+Using the Google voice box.	سيتم استخدام مربع صوت Google.	La boîte vocale Google est utilisée.
+The microphone is not allowed. See Settings 12.5.	الميكروفون غير مسموح. انظر الإعدادات 12.5.	Le micro n'est pas autorisé. Voir Réglages 12.5.
+The microphone could not start. Using the Google voice box.	تعذّر تشغيل الميكروفون. سيتم استخدام مربع صوت Google.	Le micro n'a pas pu démarrer. La boîte vocale Google est utilisée.
+Nothing was recorded. Hold the phone closer and try again.	لم يُسجَّل شيء. قرّب الهاتف وحاول مرة أخرى.	Rien n'a été enregistré. Rapprochez le téléphone et réessayez.
+Voice input	الإدخال الصوتي	Saisie vocale

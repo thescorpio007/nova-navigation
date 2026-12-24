@@ -979,6 +979,20 @@ open class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "↔", "#7E57C2", "14.3.1", "Ask before using another assistant", Prefs.aiAskSwitch(ctx)) { Prefs.setAiAskSwitch(ctx, it) },
                     Ui.switchRow(ctx, p, "🔊", "#7E57C2", "14.3.2", "Speak the answers", Prefs.aiSpeak(ctx)) { Prefs.setAiSpeak(ctx, it) }
                 ))
+                content.addView(Ui.header(ctx, p, "14.5  Voice input"))
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "🎙", "#7E57C2", "14.5.1", "Send my voice to the AI (on) or use the Google voice box (off)", Prefs.voiceAi(ctx)) { on ->
+                        if (!on) Prefs.setVoiceAi(ctx, false) else {
+                            TBuilder(ctx).setTitle("Send my voice to the AI?")
+                                .setMessage("In Ask AI the microphone button records your voice in Nova and sends the recording to your chosen AI (Groq first, then Gemini) to turn it into text. The recording is not kept on the phone. Without internet or a key the Google voice box is used.")
+                                .setCancelable(false)
+                                .setNegativeButton("No") { _, _ -> recreate() }
+                                .setPositiveButton("Yes") { _, _ -> Prefs.setVoiceAi(ctx, true); recreate() }
+                                .show()
+                        }
+                    }
+                ))
+                addNote("14.5.1 On: tap the microphone in Ask AI, it records at once, tap again to send; the AI writes your words and the question is asked. Needs a Groq or Gemini key and the microphone permission (12.5). Off: the Google voice box is used, as before. Your voice is sent only to the AI you chose.")
                 content.addView(Ui.header(ctx, p, "14.4  Navigation support"))
                 addCard(listOf(
                     Ui.switchRow(ctx, p, "💬", "#7E57C2", "14.4.1", "Short card when Nova finds a problem", Prefs.aiCard(ctx)) { Prefs.setAiCard(ctx, it) }

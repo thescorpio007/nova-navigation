@@ -1,27 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original drawing: a car seen from the front (front elevation) -->
+<!-- Original drawing: a car seen from the front on a black road (icon B1) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- road -->
+    <path android:fillColor="#1A1A1A" android:pathData="M0,78 L108,78 L108,108 L0,108 Z" />
+    <path android:fillColor="#FFE55C" android:pathData="M51,82 L57,82 L57,90 L51,90 Z" />
+    <path android:fillColor="#FFE55C" android:pathData="M51,96 L57,96 L57,104 L51,104 Z" />
     <!-- wheels -->
-    <path android:fillColor="#1A1A1A" android:pathData="M29,64 L39,64 L39,80 L29,80 Z" />
-    <path android:fillColor="#1A1A1A" android:pathData="M69,64 L79,64 L79,80 L69,80 Z" />
-    <!-- side mirrors -->
-    <path android:fillColor="#1A1A1A" android:pathData="M30,45 L36,45 L36,50 L30,50 Z" />
-    <path android:fillColor="#1A1A1A" android:pathData="M72,45 L78,45 L78,50 L72,50 Z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M23,60 L32,60 L32,79 L23,79 Z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M76,60 L85,60 L85,79 L76,79 Z" />
     <!-- roof and cabin -->
-    <path android:fillColor="#1A1A1A" android:pathData="M36,54 L42,33 L66,33 L72,54 Z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M36,50 L42,29 L66,29 L72,50 Z" />
     <!-- windscreen -->
-    <path android:fillColor="#BFD7EA" android:pathData="M40,51 L44,37 L64,37 L68,51 Z" />
+    <path android:fillColor="#FFF3A6" android:pathData="M40,47 L44,33 L64,33 L68,47 Z" />
     <!-- body -->
-    <path android:fillColor="#1A1A1A" android:pathData="M27,56 Q27,52 32,52 L76,52 Q81,52 81,56 L81,72 Q81,74 79,74 L29,74 Q27,74 27,72 Z" />
+    <path android:fillColor="#1A1A1A" android:pathData="M27,52 Q27,48 32,48 L76,48 Q81,48 81,52 L81,70 Q81,72 79,72 L29,72 Q27,72 27,70 Z" />
     <!-- headlights -->
-    <path android:fillColor="#FFFFFF" android:pathData="M30,56 L41,56 L41,63 L30,63 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M67,56 L78,56 L78,63 L67,63 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30,53 L41,53 L41,61 L30,61 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M67,53 L78,53 L78,61 L67,61 Z" />
     <!-- grille -->
-    <path android:fillColor="#555555" android:pathData="M46,57 L62,57 L62,64 L46,64 Z" />
-    <!-- number plate -->
-    <path android:fillColor="#FFFFFF" android:pathData="M47,66 L61,66 L61,71 L47,71 Z" />
+    <path android:fillColor="#FFE55C" android:pathData="M46,55 L62,55 L62,62 L46,62 Z" />
 </vector>

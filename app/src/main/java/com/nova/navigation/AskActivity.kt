@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -24,6 +25,72 @@ class AskActivity : NovaActivity() {
     private lateinit var input: EditText
     private var voice: VoiceGuide? = null
     private var busy = false
+    private var micBtn: NTextView? = null
+    private var cancelBtn: NTextView? = null
+    private val tick = android.os.Handler(android.os.Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!VoiceRec.recording) return
+            val s = VoiceRec.seconds()
+            input.hint = T.t("Recording") + " " + (s / 60) + ":" + "%02d".format(s % 60) + " · " + T.t("tap ⏹ to send")
+            if (s >= 120) { finishRecording(true); return }
+            tick.postDelayed(this, 500)
+        }
+    }
+    private val micPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) beginRecording() else T.toast(this, "The microphone is not allowed. See Settings 12.5.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun spoken(t: String) {
+        if (intent.getBooleanExtra("fromMain", false) && TripPlanner.looksLikePlan(t)) {
+            startActivity(Intent(this, MainActivity::class.java).putExtra("plan", t)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
+        } else { input.setText(t); send() }
+    }
+
+    private fun beginRecording() {
+        if (!VoiceRec.start(this)) { T.toast(this, "The microphone could not start. Using the Google voice box.", Toast.LENGTH_LONG).show(); listenGoogle(); return }
+        micBtn?.text = "⏹"; micBtn?.setTextColor(Color.RED); cancelBtn?.visibility = View.VISIBLE
+        tick.post(ticker)
+    }
+
+    private fun resetMic() {
+        micBtn?.text = "🎤"; micBtn?.setTextColor(p.text); cancelBtn?.visibility = View.GONE; input.hint = T.t("Ask a question")
+    }
+
+    private fun finishRecording(send: Boolean) {
+        tick.removeCallbacks(ticker)
+        if (!send) { VoiceRec.cancel(); resetMic(); return }
+        val f = VoiceRec.stop()
+        resetMic()
+        if (f == null) { T.toast(this, "Nothing was recorded. Hold the phone closer and try again.", Toast.LENGTH_LONG).show(); return }
+        input.hint = T.t("Understanding your voice…")
+        val lang = when (Prefs.guideLang(this)) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
+        val app = applicationContext
+        Thread {
+            val o = VoiceRec.transcribe(app, f, lang)
+            try { f.delete() } catch (_: Throwable) {}
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                input.hint = T.t("Ask a question")
+                if (!o.text.isNullOrBlank()) spoken(o.text)
+                else {
+                    T.toast(this, (o.error ?: "The voice was not understood.") + " " + T.t("Using the Google voice box."), Toast.LENGTH_LONG).show()
+                    listenGoogle()
+                }
+            }
+        }.start()
+    }
+
+    private fun listen() {
+        if (!Prefs.voiceAi(this)) { listenGoogle(); return }
+        if (VoiceRec.recording) { finishRecording(true); return }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
+        beginRecording()
+    }
+
+    override fun onPause() { super.onPause(); if (VoiceRec.recording) finishRecording(false) }
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
@@ -96,6 +163,12 @@ class AskActivity : NovaActivity() {
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(NTextView(this).apply {
             text = "🎤"; textSize = 24f; gravity = Gravity.CENTER; setPadding(dp(10), dp(6), dp(10), dp(6)); setOnClickListener { listen() }
+            micBtn = this
+        })
+        row.addView(NTextView(this).apply {
+            text = "✖"; textSize = 20f; gravity = Gravity.CENTER; setPadding(dp(8), dp(6), dp(8), dp(6)); visibility = View.GONE
+            setOnClickListener { finishRecording(false) }
+            cancelBtn = this
         })
         row.addView(NTextView(this).apply {
             text = "Send"; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK)
@@ -147,7 +220,7 @@ class AskActivity : NovaActivity() {
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
-    private fun listen() {
+    private fun listenGoogle() {
         val tag = when (Prefs.guideLang(this)) { "ar" -> "ar"; "fr" -> "fr-FR"; else -> "en-US" }
         try {
             speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

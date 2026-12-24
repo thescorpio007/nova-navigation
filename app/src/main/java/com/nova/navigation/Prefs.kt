@@ -288,6 +288,8 @@ object Prefs {
     /** Short card on the driving screen when Nova detects a real problem (nothing is spoken). */
     fun aiCard(c: Context) = sp(c).getBoolean("ai_card", true)
     fun setAiCard(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_card", v).apply()
+    fun voiceAi(c: Context) = sp(c).getBoolean("voice_ai", true)
+    fun setVoiceAi(c: Context, v: Boolean) = sp(c).edit().putBoolean("voice_ai", v).apply()
     fun aiSpeak(c: Context) = sp(c).getBoolean("ai_speak", false)
     fun setAiSpeak(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_speak", v).apply()
 
