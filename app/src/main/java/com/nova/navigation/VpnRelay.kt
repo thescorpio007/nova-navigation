@@ -384,7 +384,7 @@ object VpnRelay {
 
     private fun allowed(c: Context, p: CarLink.Peer): Boolean {
         val ph = LinkedPhones.get(c, p.addr)
-        return Prefs.netShareOn(c) && Prefs.vpnServe(c) && ph != null && ph.trusted && ph.netOut && p.key != null && NetShare.hasInternet(c)
+        return Prefs.netShareOn(c) && Prefs.vpnServe(c) && ph != null && ph.trusted && ph.netOut && p.key != null && Room.isMember(c, p.addr) && NetShare.hasInternet(c)
     }
 
     private fun blocked(a: InetAddress) = a.isAnyLocalAddress || a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isMulticastAddress

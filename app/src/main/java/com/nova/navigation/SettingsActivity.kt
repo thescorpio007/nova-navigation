@@ -69,7 +69,7 @@ open class SettingsActivity : NovaActivity() {
         Group("12", "permissions", "Permissions", "🛡", "#E5484D", "permissions display over other apps floating window background location all the time notifications battery unrestricted microphone"),
         Group("4", "mapitems", "Map items", "📍", "#26A69A", "map items petrol gas station fuel mosque prayer camera radar charging ev parking hospital pharmacy restaurant cafe supermarket atm bank car wash garage toilet report"),
         Group("11", "carlink", "Car link", "🚘", "#FF6F00", "car link bluetooth share position phones family same car host join"),
-        Group("23", "sharing", "Sharing: files and internet", "🔗", "#FF6F00", "sharing files transfer internet share trusted phones folder wifi bluetooth hotspot tethering send receive"),
+        Group("23", "sharing", "Nova Share: files and internet", "🔗", "#FF6F00", "sharing files transfer internet share trusted phones folder wifi bluetooth hotspot tethering send receive"),
         Group("2", "mapbase", "Map base & layers", "🗺", "#5C6BC0", "map base layers satellite dark tomtom openstreetmap traffic flow incidents opacity style")
     )
 
@@ -1320,6 +1320,19 @@ open class SettingsActivity : NovaActivity() {
     /** Settings 23 (build 111): files and internet between trusted linked phones, shown below Car link. */
     private fun buildSharing() {
         val ctx = this
+        val room = Room.get(ctx)
+        val roomPhones = if (room == null) emptyList() else room.members.mapNotNull { m -> LinkedPhones.get(ctx, m.addr) ?: LinkedPhones.Phone(m.addr, m.name.ifEmpty { m.addr }, "code", 0L, 0L, false, false, false) }
+        val untrusted = roomPhones.filter { !it.trusted }
+        addCard(listOf(Ui.row(ctx, p, "🤝", "#FF6F00", "23.10", "Trust the phones of my room",
+            if (room == null) "No room yet. Create or join a room in Car link (11.22) first." else if (roomPhones.isEmpty()) "The room has no other phone yet" else if (untrusted.isEmpty()) "All ${roomPhones.size} room phones are trusted (tap to see)" else "${untrusted.size} " + T.t("phone(s) not trusted yet (tap to trust)")) {
+            if (room == null) { T.toast(ctx, "Create or join a room first (Car link 11.22).", Toast.LENGTH_LONG).show(); return@row }
+            if (untrusted.isEmpty()) { T.toast(ctx, "All phones of the room are trusted. Change one in Linked phones.", Toast.LENGTH_LONG).show(); return@row }
+            TBuilder(ctx).setTitle("Trust the phones of the room ${room.name}?")
+                .setMessage("Nova Share works only with trusted phones of your room: " + untrusted.joinToString(", ") { it.name } + ". They can send you files and, if you allow it per phone, use your internet. One tap trusts them all; you can change each phone in Linked phones.")
+                .setNegativeButton("No", null)
+                .setPositiveButton("Yes, trust them") { _, _ -> untrusted.forEach { ph -> ph.trusted = true; LinkedPhones.save(ctx, ph) }; recreate() }
+                .show()
+        }))
         addCard(listOf(
             Ui.switchRow(ctx, p, "📂", "#FF6F00", "23.1", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
                 if (v) {
@@ -1366,7 +1379,7 @@ open class SettingsActivity : NovaActivity() {
                 startActivity(Intent(ctx, NetShareActivity::class.java))
             }
         ))
-        addNote("23.1 to 23.7 (build 111): files and internet between your own phones, in both ways, only over the encrypted code link (Settings 11.6, 11.7 or 11.20, 11.21) and only for phones you mark Trusted in Linked phones (23.7). Files: put them in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Internet: per phone you switch on \"Share my internet with this phone\" on the phone that has internet and \"Use this phone's internet\" on the phone that has none; Nova's own requests (search, routes, traffic, AI, update check, key tests, links) then go through it. Map pictures drawn by the map engine, other apps and big downloads do not pass. 23.5 shows what is missing and runs a real test. For the whole phone (build 115): on the phone that has no internet press Start in 23.9 (Nova VPN: every app goes through the encrypted link; the other phone needs 23.8 on); or use Bluetooth tethering, which the Nova helper in 23.9 can switch on for you after you allow it once in Android Accessibility. Wi-Fi is used when both phones share a network (23.3), else Bluetooth; Bluetooth is slow.")
+        addNote("Nova Share (build 117): it works only between phones of your Car link room (11.22) that you trusted with one tap (23.10). Files, internet sharing and the VPN use the same encrypted room link as the GPS, with Wi-Fi as the fast path when both phones share a network; a separate second Bluetooth connection is not built yet. 23.1 to 23.7 (build 111): files and internet between your own phones, in both ways, only over the encrypted code link (room: Settings 11.23 to 11.26) and only for phones you mark Trusted in Linked phones (23.7). Files: put them in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Internet: per phone you switch on \"Share my internet with this phone\" on the phone that has internet and \"Use this phone's internet\" on the phone that has none; Nova's own requests (search, routes, traffic, AI, update check, key tests, links) then go through it. Map pictures drawn by the map engine, other apps and big downloads do not pass. 23.5 shows what is missing and runs a real test. For the whole phone (build 115): on the phone that has no internet press Start in 23.9 (Nova VPN: every app goes through the encrypted link; the other phone needs 23.8 on); or use Bluetooth tethering, which the Nova helper in 23.9 can switch on for you after you allow it once in Android Accessibility. Wi-Fi is used when both phones share a network (23.3), else Bluetooth; Bluetooth is slow.")
     }
 
     private fun openRecords(act: androidx.appcompat.app.AppCompatActivity) = Recorder.openList(act)

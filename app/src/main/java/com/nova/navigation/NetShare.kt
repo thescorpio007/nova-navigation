@@ -151,7 +151,7 @@ object NetShare {
 
     /** The linked phone to borrow internet from: connected, encrypted, Trusted and set "Use this phone's internet". */
     fun provider(c: Context): CarLink.Peer? = CarLink.transferPeers().firstOrNull { p ->
-        p.key != null && CarLink.isConnected(p) && LinkedPhones.get(c, p.addr)?.let { it.trusted && it.netIn } == true
+        p.key != null && Room.isMember(c, p.addr) && CarLink.isConnected(p) && LinkedPhones.get(c, p.addr)?.let { it.trusted && it.netIn } == true
     }
 
     class Raw(val code: Int, val bytes: ByteArray, val ct: String, val retry: Long, val err: String?, val via: String = "")
@@ -258,7 +258,7 @@ object NetShare {
         fun no(why: String) { CarLink.sendTo(p, JSONObject().put("ish", "no").put("id", id).put("why", why)) }
         try {
             val ph = LinkedPhones.get(c, p.addr)
-            if (!Prefs.netShareOn(c) || ph == null || !ph.trusted || !ph.netOut || p.key == null) { no("${CarLink.myDeviceName()} does not share its internet with this phone"); return }
+            if (!Prefs.netShareOn(c) || ph == null || !ph.trusted || !ph.netOut || p.key == null || !Room.isMember(c, p.addr)) { no("${CarLink.myDeviceName()} does not share its internet with this phone"); return }
             if (!hasInternet(c)) { no("${CarLink.myDeviceName()} has no internet either"); return }
             val url = j.optString("u")
             val uri = try { java.net.URI(url) } catch (_: Throwable) { null }

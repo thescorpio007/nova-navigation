@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Car link room)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Car link is now a room for GPS only. One shared room key, no master or slave, every phone connects to every other phone by itself over Bluetooth and sees all the GPS updates. Join with a QR code or 6 numbers. Old plain links are removed. Files and internet sharing move to Nova Share in the next build."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Nova Share)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova Share (Settings 23): files, internet sharing and the whole-phone VPN now work only between phones of your Car link room that you trust with one Yes tap (23.10)."

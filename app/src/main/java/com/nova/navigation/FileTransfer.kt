@@ -53,7 +53,7 @@ object FileTransfer {
     }
 
     fun allowed(c: Context, p: CarLink.Peer): Boolean =
-        Prefs.ftOn(c) && p.key != null && !LinkedPhones.expired(c, p.addr) && LinkedPhones.get(c, p.addr)?.trusted == true
+        Prefs.ftOn(c) && p.key != null && Room.isMember(c, p.addr) && !LinkedPhones.expired(c, p.addr) && LinkedPhones.get(c, p.addr)?.trusted == true
 
     // ---------------------------------------------------------------- the folder
 
