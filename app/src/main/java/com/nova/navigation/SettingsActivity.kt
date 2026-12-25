@@ -377,6 +377,7 @@ open class SettingsActivity : NovaActivity() {
                     }
                 b.show()
             })
+        }
         fun needOn(): Boolean { if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return false }; return true }
         fun needAdvertise(): Boolean {
             if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
