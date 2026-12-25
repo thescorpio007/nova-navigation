@@ -64,6 +64,8 @@ object CarLink {
         @Volatile var bld = ""
         /** Build 116: this link was made with the room key (or the phone just joined through it): room lines are accepted. */
         @Volatile var room = false
+        /** Build 118: a Nova Share link (files, internet): separate from the GPS links, carries no GPS. */
+        @Volatile var share = false
         @Volatile var wfIps: List<String> = emptyList()
         @Volatile var wfPort = 0
         @Volatile var wfTry = 0L
@@ -122,6 +124,7 @@ object CarLink {
     fun isLinked(r: Remote): Boolean = r.at != 0L && peers.any { (it.addr.ifEmpty { it.name }) == r.key } && SystemClock.elapsedRealtime() - r.at < 5000
 
     private val peers = CopyOnWriteArrayList<Peer>()
+    private val sharePeers = CopyOnWriteArrayList<Peer>()
     private val sender = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val wakeSem = Semaphore(0)
@@ -144,8 +147,8 @@ object CarLink {
     fun connectedNames(): List<String> = peers.map { it.name }
 
     /** Build 107: phones linked now (used by file transfer). */
-    fun transferPeers(): List<Peer> = peers.toList()
-    fun isConnected(p: Peer): Boolean = peers.contains(p)
+    fun transferPeers(): List<Peer> = sharePeers.toList()
+    fun isConnected(p: Peer): Boolean = sharePeers.contains(p) || peers.contains(p)
     fun myDeviceName(): String = myName()
 
     /** Writes one line to one phone, encrypted when the link is a code link. False when the link is gone. */
@@ -170,7 +173,7 @@ object CarLink {
             try { p.sock.outputStream.write(data); p.sock.outputStream.flush() } finally { p.wlock.unlock() }
             lastSentAt = SystemClock.elapsedRealtime()
             true
-        } catch (e: Throwable) { peers.remove(p); try { p.sock.close() } catch (_: Throwable) {}; false }
+        } catch (e: Throwable) { peers.remove(p); sharePeers.remove(p); try { p.sock.close() } catch (_: Throwable) {}; false }
     }
 
     /** True when the other phone sent its satellite data in the last 5 s. */
@@ -211,6 +214,178 @@ object CarLink {
     } catch (_: Throwable) { emptyList() }
 
     /** Ask the search to run now instead of waiting for the next try. */
+    // ---- Build 118: Nova Share link. A second Bluetooth connection per phone, with its own service, opened only when Nova Share
+    // is switched on or asked for. It is proved with the room key (members only) and carries files and internet, never GPS.
+    private val ID_S: UUID = UUID.fromString("7f2c9b14-5a3d-4e86-b0c1-93d8e4a62f57")
+    @Volatile private var shareAskUntil = 0L
+    private val shareNext = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val shareFails = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val shareConnecting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var shareUnwantedSince = 0L
+    @Volatile private var shareLastKeep = 0L
+
+    /** Called when the user asks for a Nova Share connection (Connect now, Start): opens it for 2 minutes. */
+    fun shareWake() { shareAskUntil = SystemClock.elapsedRealtime() + 120_000L; shareNext.clear(); shareFails.clear(); wakeSem.release() }
+
+    private fun shareWanted(c: Context): Boolean =
+        Prefs.ftOn(c) || Prefs.netShareOn(c) || Prefs.vpnServe(c) || SystemClock.elapsedRealtime() < shareAskUntil
+
+    private fun shareTick(now: Long) {
+        val c = ctx ?: return
+        if (sharePeers.isEmpty()) return
+        if (now - shareLastKeep > 4000) { shareLastKeep = now; for (p in sharePeers) sendTo(p, JSONObject().put("sk", 1).put("id", myId)) }
+        for (p in sharePeers) if (now - p.lastRx > 15_000) {
+            NovaLog.warn("SHARE", "No data from ${p.name} for 15 s: Nova Share link closed")
+            try { p.sock.close() } catch (_: Throwable) {}
+        }
+        if (shareWanted(c)) shareUnwantedSince = 0L
+        else {
+            if (shareUnwantedSince == 0L) shareUnwantedSince = now
+            else if (now - shareUnwantedSince > 60_000L) { sharePeers.forEach { try { it.sock.close() } catch (_: Throwable) {} }; shareUnwantedSince = 0L }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun shareLoop(ad: BluetoothAdapter, g: Int) {
+        while (g == gen) {
+            val c = ctx ?: return
+            val room = Room.get(c)
+            if (room != null && shareWanted(c)) {
+                val now = SystemClock.elapsedRealtime()
+                for (m in room.members) {
+                    if (g != gen) return
+                    if (sharePeers.any { it.addr == m.addr }) { shareFails.remove(m.addr); continue }
+                    if ((shareNext[m.addr] ?: 0L) > now) continue
+                    if (LinkedPhones.get(c, m.addr)?.trusted != true) continue
+                    if (!shareConnecting.add(m.addr)) continue
+                    thread {
+                        try {
+                            val err = connectShare(ad, ad.getRemoteDevice(m.addr), room.key, g)
+                            if (err == null) { shareFails.remove(m.addr); shareNext.remove(m.addr) }
+                            else {
+                                val n = (shareFails[m.addr] ?: 0) + 1
+                                shareFails[m.addr] = n
+                                shareNext[m.addr] = SystemClock.elapsedRealtime() + minOf(30_000L, 2_000L shl minOf(n, 4))
+                            }
+                        } catch (_: Throwable) { shareNext[m.addr] = SystemClock.elapsedRealtime() + 10_000L }
+                        finally { shareConnecting.remove(m.addr) }
+                    }
+                }
+            }
+            try { wakeSem.tryAcquire(2, TimeUnit.SECONDS) } catch (_: Throwable) {}
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connectShare(ad: BluetoothAdapter, dev: BluetoothDevice, secret: ByteArray, g: Int): String? {
+        var s: BluetoothSocket? = null
+        try {
+            try { ad.cancelDiscovery() } catch (_: Throwable) {}
+            s = dev.createInsecureRfcommSocketToServiceRecord(ID_S)
+            s.connect()
+            val sock = s
+            val killer = Runnable { try { sock.close() } catch (_: Throwable) {} }
+            handler.postDelayed(killer, 7000)
+            val rd = BufferedReader(InputStreamReader(sock.inputStream))
+            val ch = JSONObject(rd.readLine() ?: return "no answer").getString("ch")
+            sock.outputStream.write((JSONObject().put("rs", hex(hmac(secret, ch.toByteArray()))).toString() + "\n").toByteArray()); sock.outputStream.flush()
+            val ok = JSONObject(rd.readLine() ?: return "refused")
+            handler.removeCallbacks(killer)
+            if (!ok.has("ok")) { try { sock.close() } catch (_: Throwable) {}; return "refused" }
+            shareAdopt(sock, true, g, sessionKey(secret, ch), rd)
+            return null
+        } catch (e: Throwable) {
+            try { s?.close() } catch (_: Throwable) {}
+            return e.message ?: "no answer"
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun shareHostLoop(ad: BluetoothAdapter, g: Int) {
+        while (g == gen) {
+            try {
+                val srv = ad.listenUsingInsecureRfcommWithServiceRecord("NovaShare", ID_S)
+                while (g == gen) { val s = srv.accept(); thread { acceptShare(s, g) } }
+            } catch (e: Throwable) {
+                if (g != gen) return
+                try { Thread.sleep(2000) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun acceptShare(s: BluetoothSocket, g: Int) {
+        val c = ctx ?: return
+        val killer = Runnable { try { s.close() } catch (_: Throwable) {} }
+        handler.postDelayed(killer, 7000)
+        try {
+            val room = Room.get(c) ?: throw Exception("no room")
+            val ch = hex(ByteArray(16).also { java.security.SecureRandom().nextBytes(it) })
+            s.outputStream.write((JSONObject().put("ch", ch).toString() + "\n").toByteArray()); s.outputStream.flush()
+            val rd = BufferedReader(InputStreamReader(s.inputStream))
+            val rs = JSONObject(rd.readLine() ?: throw Exception("closed")).getString("rs")
+            val addr = s.remoteDevice.address
+            if (!MessageDigest.isEqual(hmac(room.key, ch.toByteArray()), unhex(rs)) || !Room.isMember(c, addr)) {
+                NovaLog.warn("SHARE", "A Nova Share connection was refused (not a phone of the room)"); s.close(); return
+            }
+            if (!shareWanted(c)) { NovaLog.info("SHARE", "A Nova Share connection was refused: Nova Share is off on this phone"); s.close(); return }
+            s.outputStream.write((JSONObject().put("ok", 1).toString() + "\n").toByteArray()); s.outputStream.flush()
+            handler.removeCallbacks(killer)
+            shareAdopt(s, false, g, sessionKey(room.key, ch), rd)
+        } catch (e: Throwable) { try { s.close() } catch (_: Throwable) {} }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun shareAdopt(s: BluetoothSocket, outbound: Boolean, g: Int, key: ByteArray, reader: BufferedReader) {
+        val name = try { s.remoteDevice.name ?: s.remoteDevice.address } catch (_: Throwable) { "phone" }
+        val addr = try { s.remoteDevice.address } catch (_: Throwable) { "" }
+        val p = Peer(s, name, addr, outbound, key)
+        p.share = true; p.room = true
+        p.lastRx = SystemClock.elapsedRealtime()
+        sharePeers.add(p)
+        NovaLog.info("SHARE", "Nova Share link to $name open (${if (outbound) "this phone connected" else "the other phone connected"}, encrypted)")
+        thread {
+            try {
+                sendTo(p, JSONObject().put("sk", 1).put("id", myId))
+                if (ctx?.let { Prefs.ftOn(it) && Prefs.ftWifi(it) } == true) sendTo(p, WifiLink.advert())
+                while (g == gen) {
+                    var line = reader.readLine() ?: break
+                    if (!line.startsWith("E:")) continue
+                    line = decrypt(key, line) ?: continue
+                    receive(line, p)
+                }
+            } catch (e: Throwable) {
+                if (g == gen) NovaLog.warn("SHARE", "Nova Share link to $name ended: ${e.message}")
+            } finally {
+                sharePeers.remove(p)
+                try { s.close() } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun receiveShare(j: JSONObject, p: Peer) {
+        val cx = ctx ?: return
+        if (j.has("ft")) { FileTransfer.onLine(cx, j, p); return }
+        if (j.has("ish")) { NetShare.onLine(cx, j, p); return }
+        if (j.has("wf")) {
+            val a = j.optJSONArray("ips")
+            p.wfIps = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+            p.wfPort = j.optInt("port", 0)
+            if (Prefs.ftWifi(cx) && FileTransfer.allowed(cx, p)) maybeWifi(p)
+            return
+        }
+        if (j.has("sk")) {
+            if (j.has("id") && p.rid == 0L) {
+                p.rid = j.getLong("id")
+                val same = sharePeers.filter { it.addr == p.addr }
+                if (same.size > 1) {
+                    val keepOutbound = myId < p.rid
+                    for (q in same) if (q.outbound != keepOutbound) { try { q.sock.close() } catch (_: Throwable) {} }
+                }
+            }
+        }
+    }
+
     // ---- Build 116: room lines
     @Volatile private var joinUntil = 0L
 
@@ -322,6 +497,8 @@ object CarLink {
         remote = Remote()
         thread { qrHostLoop(ad, g) }
         thread { connectLoop(ad, g) }
+        thread { shareHostLoop(ad, g) }
+        thread { shareLoop(ad, g) }
         thread { watchdog(g) }
         FileTransfer.start(cx)
         refreshStatus()
@@ -336,6 +513,8 @@ object CarLink {
         server = null
         peers.forEach { try { it.sock.close() } catch (_: Throwable) {} }
         peers.clear()
+        sharePeers.forEach { try { it.sock.close() } catch (_: Throwable) {} }
+        sharePeers.clear()
         wake()
     }
 
@@ -516,8 +695,9 @@ object CarLink {
             n++
             if (n % 10 == 2) {
                 val cx = ctx
-                if (cx != null && Prefs.ftOn(cx) && Prefs.ftWifi(cx)) for (p in peers) if (p.key != null && FileTransfer.allowed(cx, p)) sendTo(p, WifiLink.advert())
+                if (cx != null && Prefs.ftOn(cx) && Prefs.ftWifi(cx)) for (p in sharePeers) if (p.key != null && FileTransfer.allowed(cx, p)) sendTo(p, WifiLink.advert())
             }
+            shareTick(now)
             if (n % 5 == 0) pingDue = true
             if (peers.isNotEmpty() && now - lastSentAt > 900) broadcast(buildLine(null, false))
         }
@@ -540,17 +720,9 @@ object CarLink {
             val j = JSONObject(line)
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
+            if (p.share) { receiveShare(j, p); return }
             if (j.has("rm")) { roomLine(j, p); return }
-            if (j.has("ft")) { val cx0 = ctx; if (cx0 != null) FileTransfer.onLine(cx0, j, p); return }
-            if (j.has("ish")) { val cx2 = ctx; if (cx2 != null && p.key != null) NetShare.onLine(cx2, j, p); return }
-            if (j.has("wf")) {
-                val a = j.optJSONArray("ips")
-                p.wfIps = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
-                p.wfPort = j.optInt("port", 0)
-                val cx1 = ctx
-                if (cx1 != null && Prefs.ftWifi(cx1) && FileTransfer.allowed(cx1, p)) maybeWifi(p)
-                return
-            }
+            if (j.has("ft") || j.has("ish") || j.has("wf")) return   // Build 118: files and internet use the Nova Share link only
             if (j.has("cmd")) {
                 val cx = ctx
                 if (cx != null && !LinkedPhones.commandsOk(cx, p.addr)) {
@@ -717,7 +889,7 @@ object CarLink {
                 val rd = BufferedReader(InputStreamReader(sock.getInputStream()))
                 val line = rd.readLine() ?: run { sock.close(); return@thread }
                 var peer: Peer? = null; var hello: JSONObject? = null
-                for (q in peers) {
+                for (q in sharePeers) {
                     val k = q.key ?: continue
                     val t = decrypt(k, line) ?: continue
                     hello = try { JSONObject(t) } catch (_: Throwable) { null }
@@ -846,7 +1018,7 @@ object CarLink {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("a", it.addr).put("n", it.name).put("s", hex(it.secret))) }
         Prefs.setCarLinkQr(c, a.toString())
-        peers.filter { it.addr == addr || (name.isNotEmpty() && it.name == name) }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
+        (peers + sharePeers).filter { it.addr == addr || (name.isNotEmpty() && it.name == name) }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
         remotes.entries.removeIf { it.key == addr || (name.isNotEmpty() && it.value.name == name) }
     }
 

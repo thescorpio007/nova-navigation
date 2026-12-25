@@ -150,7 +150,8 @@ object NetShare {
     }
 
     /** The linked phone to borrow internet from: connected, encrypted, Trusted and set "Use this phone's internet". */
-    fun provider(c: Context): CarLink.Peer? = CarLink.transferPeers().firstOrNull { p ->
+    fun provider(c: Context): CarLink.Peer? = providerNow(c) ?: run { CarLink.shareWake(); null }
+    private fun providerNow(c: Context): CarLink.Peer? = CarLink.transferPeers().firstOrNull { p ->
         p.key != null && Room.isMember(c, p.addr) && CarLink.isConnected(p) && LinkedPhones.get(c, p.addr)?.let { it.trusted && it.netIn } == true
     }
 

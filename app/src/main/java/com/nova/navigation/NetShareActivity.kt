@@ -69,6 +69,7 @@ class NetShareActivity : NovaActivity() {
     }
 
     private fun startVpnNow() {
+        CarLink.shareWake()
         try { startService(Intent(this, NovaVpn::class.java)) } catch (e: Throwable) { result = "VPN: " + e.message }
         h.postDelayed({ render() }, 800)
     }
@@ -125,7 +126,7 @@ class NetShareActivity : NovaActivity() {
             for ((ok, t) in NetShare.readinessFor(this, ph, q)) card.addView(line((if (ok) "✓ " else "✗ ") + T.t(t), 13f, if (ok) p.sub else 0xFFE5484D.toInt()))
             card.addView(line((if (ph.netOut) "✓ " else "✗ ") + T.t("\"Share my internet with this phone\" is on here (so this phone can borrow mine)"), 13f, p.sub))
             if (q == null) card.addView(button("🔄 " + T.t("Connect now")) {
-                CarLink.wake(); result = T.t("Searching for") + " " + ph.name + "…"; render()
+                CarLink.shareWake(); result = T.t("Searching for") + " " + ph.name + "…"; render()
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             card.addView(button("🧪 " + T.t("Test the internet of") + " " + ph.name) {
                 result = T.t("Testing…"); render()

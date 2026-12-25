@@ -82,7 +82,7 @@ class TransferActivity : NovaActivity() {
                 }) + " · " + CarLink.pathOf(q)
             } },13f, p.sub))
         if (LinkedPhones.all(this).any { ph -> peers.none { it.addr == ph.addr } })
-            card.addView(NButton(this).apply { text = "🔄 " + T.t("Connect now"); isAllCaps = false; setOnClickListener { CarLink.wake(); T.toast(this@TransferActivity, "Searching for the other phone…", android.widget.Toast.LENGTH_SHORT).show() } },
+            card.addView(NButton(this).apply { text = "🔄 " + T.t("Connect now"); isAllCaps = false; setOnClickListener { CarLink.shareWake(); T.toast(this@TransferActivity, "Searching for the other phone…", android.widget.Toast.LENGTH_SHORT).show() } },
                 LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
         if (FileTransfer.busy.isNotEmpty()) card.addView(line(FileTransfer.busy, 14f, p.accent, true))
         val waiting = FileTransfer.waitingCount(this)
