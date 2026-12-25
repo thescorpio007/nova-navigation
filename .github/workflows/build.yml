@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Nova Share own link)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Nova Share has its own Bluetooth connection, separate from the GPS link. The GPS link carries only GPS; files, internet sharing and the VPN use the Nova Share link, proved with the room key, opened only when Nova Share is on or asked for, and only for phones you trust (23.10)."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (room owner and name sync)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Room owner (only the creator can remove a phone or close the room; any phone can leave), room name shared by every phone (latest change wins), members list when the room is opened, and Nova Share on its own Bluetooth link (build 118)."

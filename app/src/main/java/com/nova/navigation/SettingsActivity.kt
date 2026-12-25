@@ -354,16 +354,29 @@ open class SettingsActivity : NovaActivity() {
                     .show()
             })
         } else {
-            roomRows.add(Ui.row(ctx, p, "🏠", "#FF6F00", "11.22", room.name, "${room.members.size + 1} " + T.t("phones in the room, this one included") + " (" + T.t("tap to rename") + ")") {
-                val et = NEditText(ctx).apply { setText(room.name); setSingleLine(true); setSelectAllOnFocus(true) }
-                val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
-                box.addView(et)
-                TBuilder(ctx).setTitle("Name of the room").setView(box)
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Save") { _, _ -> Room.rename(ctx, et.text.toString()); recreate() }
-                    .show()
+            val ownerLabel = if (room.mine) T.t("You are the owner of this room") else T.t("The owner is") + " " + (room.members.firstOrNull { it.addr == room.owner }?.name?.ifEmpty { room.owner } ?: T.t("not known (room made before build 119)"))
+            roomRows.add(Ui.row(ctx, p, "🏠", "#FF6F00", "11.22", room.name, "${room.members.size + 1} " + T.t("phones in the room, this one included") + "\n" + ownerLabel + " (" + T.t("tap to open") + ")") {
+                val st = CarLink.roomState(ctx)
+                val lines = ArrayList<String>()
+                lines.add("• " + T.t("This phone") + (if (room.mine) " (" + T.t("owner") + ")" else ""))
+                for (m in room.members) {
+                    val x = st.firstOrNull { it.addr == m.addr }
+                    lines.add("• " + m.name.ifEmpty { m.addr } + (if (m.addr == room.owner) " (" + T.t("owner") + ")" else "") + " — " + (if (x != null && x.connected) T.t("connected") else T.t("not connected")))
+                }
+                val tv = NTextView(ctx).apply { text = lines.joinToString("\n"); textSize = 16f; setTextColor(p.text); setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
+                val b = TBuilder(ctx).setTitle(room.name).setView(tv)
+                    .setNegativeButton("Close", null)
+                    .setPositiveButton("Rename") { _, _ ->
+                        val et = NEditText(ctx).apply { setText(room.name); setSingleLine(true); setSelectAllOnFocus(true) }
+                        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
+                        box.addView(et)
+                        TBuilder(ctx).setTitle("Name of the room (every phone gets the new name)").setView(box)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Save") { _, _ -> Room.rename(ctx, et.text.toString()); CarLink.broadcastName(ctx); recreate() }
+                            .show()
+                    }
+                b.show()
             })
-        }
         fun needOn(): Boolean { if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return false }; return true }
         fun needAdvertise(): Boolean {
             if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -408,14 +421,25 @@ open class SettingsActivity : NovaActivity() {
         roomRows.add(Ui.switchRow(ctx, p, "📤", "#FF6F00", "11.27", "Send my GPS to the room", Prefs.carSend(ctx)) { Prefs.setCarSend(ctx, it) })
         roomRows.add(Ui.switchRow(ctx, p, "📥", "#FF6F00", "11.28", "Use the room's GPS when it is better", Prefs.carUse(ctx)) { Prefs.setCarUse(ctx, it) })
         if (room != null) {
-            roomRows.add(Ui.row(ctx, p, "🚪", "#FF6F00", "11.29", "Leave the room", "Only this phone leaves; the others stay") {
+            roomRows.add(Ui.row(ctx, p, "🚪", "#FF6F00", "11.29", "Leave the room", "Any phone can leave; the others stay") {
                 TBuilder(ctx).setTitle("Leave the room ${room.name}?")
                     .setMessage("This phone forgets the room key and disconnects from the room phones. It needs a new QR code or 6 numbers to come back.")
                     .setNegativeButton("No", null)
                     .setPositiveButton("Yes, leave") { _, _ -> Room.leave(ctx); CarLink.stop(); if (Prefs.carLinkOn(ctx)) CarLink.start(ctx); recreate() }
                     .show()
             })
-            roomRows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "11.30", "Close the room for everyone", "Every connected phone leaves it; make a new room to start again") {
+            if (room.mine) roomRows.add(Ui.row(ctx, p, "👤", "#FF6F00", "11.33", "Remove a phone from the room", "Only the owner can; the phone is cut off and the room key changes") {
+                if (room.members.isEmpty()) { T.toast(ctx, "No other phone in the room.", Toast.LENGTH_LONG).show(); return@row }
+                choose("Remove which phone?", room.members.map { it.name.ifEmpty { it.addr } }, -1) { i ->
+                    val m = room.members[i]
+                    TBuilder(ctx).setTitle("Remove ${m.name.ifEmpty { m.addr }}?")
+                        .setMessage("This phone leaves the room at once and can only come back if you add it again. Every other phone gets a new room key; a phone that is away gets it when it connects.")
+                        .setNegativeButton("No", null)
+                        .setPositiveButton("Yes, remove it") { _, _ -> Thread { CarLink.removeFromRoom(ctx, m.addr); runOnUiThread { recreate() } }.start() }
+                        .show()
+                }
+            })
+            if (room.mine) roomRows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "11.30", "Close the room for everyone", "Every connected phone leaves it; make a new room to start again") {
                 TBuilder(ctx).setTitle("Close the room ${room.name} for everyone?")
                     .setMessage("Every phone that is connected now leaves the room. A phone that is not connected now leaves it when you leave. Use this to remove a phone you do not trust any more, then create a new room.")
                     .setNegativeButton("No", null)
@@ -439,6 +463,7 @@ open class SettingsActivity : NovaActivity() {
             lateinit var tick: Runnable
             tick = Runnable {
                 if (isFinishing || isDestroyed) return@Runnable
+                if (CarLink.nameChanged) { CarLink.nameChanged = false; recreate(); return@Runnable }
                 try {
                     val l = LocationHub.lastLoc
                     val stt = LocationHub.status
@@ -517,7 +542,7 @@ open class SettingsActivity : NovaActivity() {
             Ui.switchRow(ctx, p, "📲", "#FF6F00", "11.13", "Accept instructions from the linked device", Prefs.carCmdOn(ctx)) { Prefs.setCarCmdOn(ctx, it) },
             dlSend, stopSend, offSend
         ))
-        addNote("Room (build 116): a room is a private group of your phones with one shared secret key. Create it on one phone (11.22), then add each other phone once with a QR code (11.23 and 11.25) or 6 numbers (11.24 and 11.26). After that every phone connects to every other phone by itself over Bluetooth, with no master and no slave, and every phone sees the GPS of all of them in the GPS status page. Phones in the room never need Android pairing and the link is always encrypted. If a phone is lost or not trusted, close the room (11.30) and make a new one. Files, internet sharing and the whole-phone VPN are not in Car link any more: they are in Nova Share (Settings 23). Phones that were linked before build 116 must join the room once; the old plain link is removed.")
+        addNote("Owner (build 119): the phone that created the room is its owner. Only the owner can remove a phone (11.33) or close the room for everyone (11.30); every phone can rename the room (the latest name wins on every phone), add phones and leave. Removing a phone changes the room key. A room made before build 119 has no owner: leave it and create a new one on the phone that should own it. Room (build 116): a room is a private group of your phones with one shared secret key. Create it on one phone (11.22), then add each other phone once with a QR code (11.23 and 11.25) or 6 numbers (11.24 and 11.26). After that every phone connects to every other phone by itself over Bluetooth, with no master and no slave, and every phone sees the GPS of all of them in the GPS status page. Phones in the room never need Android pairing and the link is always encrypted. If a phone is lost or not trusted, close the room (11.30) and make a new one. Files, internet sharing and the whole-phone VPN are not in Car link any more: they are in Nova Share (Settings 23). Phones that were linked before build 116 must join the room once; the old plain link is removed.")
         addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger). 11.11 makes the box use the phone's position while it arrives. 11.12 chooses the internet the map download may use. 11.13 to 11.16: a phone of the room can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth.")
     }
 

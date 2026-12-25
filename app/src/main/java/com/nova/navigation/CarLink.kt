@@ -388,6 +388,35 @@ object CarLink {
 
     // ---- Build 116: room lines
     @Volatile private var joinUntil = 0L
+    @Volatile var nameChanged = false
+
+    /** Sends the new room name (with its time) to every room phone. */
+    fun broadcastName(c: Context) {
+        val r = Room.get(c) ?: return
+        val j = JSONObject().put("rm", "nm").put("id", r.id).put("nm", r.name).put("nt", r.nameAt)
+        for (p in peers) if (p.room && p.key != null) sendTo(p, j)
+    }
+
+    /** Owner: removes a phone, tells it, then gives every other phone the new key. */
+    fun removeFromRoom(c: Context, addr: String) {
+        val r = Room.get(c) ?: return
+        if (!r.mine) return
+        val id = r.id
+        peers.firstOrNull { it.addr == addr && it.room && it.key != null }?.let { sendTo(it, JSONObject().put("rm", "kick").put("id", id)) }
+        Thread.sleep(300)
+        peers.filter { it.addr == addr }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
+        Room.removeMember(c, addr) ?: return
+        sendRekeys(c)
+    }
+
+    private fun rekeyLine(c: Context, toAddr: String): JSONObject? {
+        val r = Room.get(c) ?: return null
+        return JSONObject().put("rm", "rekey").put("id", r.id).put("k", Room.inviteLine(r, toAddr).getString("k")).put("mem", Room.memberArray(r, toAddr))
+    }
+
+    private fun sendRekeys(c: Context) {
+        for (p in peers) if (p.room && p.key != null) rekeyLine(c, p.addr)?.let { sendTo(p, it) }
+    }
 
     /** The phone that showed the code (or numbers): gives the fresh phone the room, then tells the other members. */
     fun sendInvite(c: Context, addr: String) {
@@ -405,7 +434,7 @@ object CarLink {
     private fun sendMembers(p: Peer) {
         val c = ctx ?: return
         val r = Room.get(c) ?: return
-        sendTo(p, JSONObject().put("rm", "mem").put("id", r.id).put("mem", Room.memberArray(r, p.addr)))
+        sendTo(p, JSONObject().put("rm", "mem").put("id", r.id).put("nm", r.name).put("nt", r.nameAt).put("mem", Room.memberArray(r, p.addr)))
     }
 
     private fun roomLine(j: JSONObject, p: Peer) {
@@ -425,11 +454,26 @@ object CarLink {
                 if (r.id != j.optString("id")) return
                 Room.addMember(c, p.addr, p.name)
                 Room.merge(c, j.optJSONArray("mem"))
+                if (j.has("nm") && Room.applyName(c, j.optString("nm"), j.optLong("nt", 0L))) nameChanged = true
                 wake()
+            }
+            "nm" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.id == j.optString("id") && Room.applyName(c, j.optString("nm"), j.optLong("nt", 0L))) {
+                    nameChanged = true
+                    for (q in peers) if (q !== p && q.room && q.key != null) sendTo(q, j)
+                }
+            }
+            "kick" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.id == j.optString("id") && r.owner == p.addr) { NovaLog.warn("ROOM", "The owner removed this phone from the room"); Room.leave(c); handler.post { try { android.widget.Toast.makeText(c, T.t("You were removed from the room"), android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} } }
+            }
+            "rekey" -> if (p.room || true) {
+                if (Room.applyRekey(c, j, p.addr)) { wake() }
             }
             "close" -> if (p.room) {
                 val r = Room.get(c) ?: return
-                if (r.id == j.optString("id")) { NovaLog.warn("ROOM", "${p.name} closed the room"); Room.leave(c) }
+                if (r.id == j.optString("id") && r.owner == p.addr) { NovaLog.warn("ROOM", "${p.name} closed the room"); Room.leave(c) }
             }
         }
     }
@@ -1162,6 +1206,9 @@ object CarLink {
             val pend = pendingSecret
             if (pend != null && SystemClock.elapsedRealtime() < pendingUntil) cands.add(pend to true)
             known(c).sortedByDescending { it.addr == addr }.forEach { cands.add(it.secret to false) }
+            val ro = Room.get(c)
+            val prevKey = if (ro != null && ro.mine && addr !in ro.removed && ro.members.any { it.addr == addr }) ro.prev else null
+            if (prevKey != null) cands.add(prevKey to false)
             val hit = cands.firstOrNull { MessageDigest.isEqual(hmac(it.first, ch.toByteArray()), unhex(rs)) }
             if (hit == null) { NovaLog.warn("CARLINK", "A phone answered the code challenge wrongly: refused"); s.close(); return }
             s.outputStream.write((JSONObject().put("ok", 1).toString() + "\n").toByteArray()); s.outputStream.flush()
@@ -1172,8 +1219,11 @@ object CarLink {
                 pendingSecret = null
                 handler.post { stopCode() }
             }
-            val roomLink = Room.isKey(c, hit.first)
+            val roomLink = Room.isKey(c, hit.first) || (prevKey != null && MessageDigest.isEqual(prevKey, hit.first))
             adopt(s, false, g, sessionKey(hit.first, ch), rd, roomLink)
+            if (prevKey != null && MessageDigest.isEqual(prevKey, hit.first) && !Room.isKey(c, hit.first)) {
+                peers.firstOrNull { it.addr == addr && it.key != null }?.let { q -> rekeyLine(c, addr)?.let { sendTo(q, it) } }
+            }
             if (hit.second) sendInvite(c, addr)
         } catch (e: Throwable) {
             try { s.close() } catch (_: Throwable) {}
