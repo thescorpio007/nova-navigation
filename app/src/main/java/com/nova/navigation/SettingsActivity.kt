@@ -326,7 +326,7 @@ open class SettingsActivity : NovaActivity() {
             if (!on) {
                 if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
                 TBuilder(ctx).setTitle("Switch on Car link?")
-                    .setMessage("This phone will share its position with the paired phone in the car over Bluetooth, and use the other phone's position when it is better.")
+                    .setMessage("The phones of your room share their GPS position over Bluetooth and every phone sees all of them. Only the GPS is shared here; files and internet are in Nova Share.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Yes, switch on") { _, _ -> Prefs.setCarLinkOn(ctx, true); CarLink.start(ctx); recreate() }
                     .show()
@@ -334,91 +334,131 @@ open class SettingsActivity : NovaActivity() {
                 Prefs.setCarLinkOn(ctx, false); CarLink.stop(); recreate()
             }
         }
-        val role = Prefs.carLinkRole(ctx)
-        val roleLabels = listOf("Automatic: the phones find each other", "Host: waits for the other phone", "Joiner: connects to the chosen phone")
-        val roleIdx = when (role) { "host" -> 1; "join" -> 2; else -> 0 }
-        val r2 = Ui.row(ctx, p, "🔁", "#FF6F00", "11.2", "This phone is", roleLabels[roleIdx]) {
-            choose("This phone is", roleLabels, roleIdx) { i ->
-                Prefs.setCarLinkRole(ctx, when (i) { 1 -> "host"; 2 -> "join"; else -> "auto" })
-                if (Prefs.carLinkOn(ctx)) CarLink.start(ctx)
-                recreate()
-            }
-        }
-        val rows = arrayListOf<View>(r1, r2)
-        if (role == "join") {
-            val nm = Prefs.carLinkName(ctx)
-            rows.add(Ui.row(ctx, p, "📱", "#FF6F00", "11.3", "Phone to join", if (nm.isEmpty()) "Not chosen (tap to choose a paired phone)" else nm) {
-                if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
-                val dev = CarLink.pairedDevices(ctx)
-                if (dev.isEmpty()) { T.toast(ctx, "No paired phone. Pair the phones in Android Bluetooth settings first.", Toast.LENGTH_LONG).show(); return@row }
-                choose("Phone to join", dev.map { it.first }, dev.indexOfFirst { it.second == Prefs.carLinkAddr(ctx) }) { i ->
-                    Prefs.setCarLinkPhone(ctx, dev[i].second, dev[i].first)
-                    if (Prefs.carLinkOn(ctx)) CarLink.start(ctx)
-                    recreate()
-                }
+        val room = Room.get(ctx)
+        val rows = arrayListOf<View>(r1)
+        val names = CarLink.connectedNames()
+        val stRow = Ui.row(ctx, p, "📶", "#FF6F00", "11.4", "Status", CarLink.status + "\n(tap to refresh)") { CarLink.wake(); recreate() }
+        rows.add(stRow)
+        addCard(rows)
+
+        content.addView(Ui.header(ctx, p, "Room"))
+        val roomRows = arrayListOf<View>()
+        if (room == null) {
+            roomRows.add(Ui.row(ctx, p, "🏠", "#FF6F00", "11.22", "Create a room", "A private room for your phones. Then add the other phones to it.") {
+                val et = NEditText(ctx).apply { setText("My phones"); setSingleLine(true); setSelectAllOnFocus(true) }
+                val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
+                box.addView(et)
+                TBuilder(ctx).setTitle("Name of the room").setView(box)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Create") { _, _ -> Room.create(ctx, et.text.toString()); if (Prefs.carLinkOn(ctx)) CarLink.start(ctx); recreate() }
+                    .show()
+            })
+        } else {
+            roomRows.add(Ui.row(ctx, p, "🏠", "#FF6F00", "11.22", room.name, "${room.members.size + 1} " + T.t("phones in the room, this one included") + " (" + T.t("tap to rename") + ")") {
+                val et = NEditText(ctx).apply { setText(room.name); setSingleLine(true); setSelectAllOnFocus(true) }
+                val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
+                box.addView(et)
+                TBuilder(ctx).setTitle("Name of the room").setView(box)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ -> Room.rename(ctx, et.text.toString()); recreate() }
+                    .show()
             })
         }
-        val names = CarLink.connectedNames()
-        val r = CarLink.remote
-        val extra = if (names.isNotEmpty() && r.delayMs >= 0) "\n" + T.t("Delay between the phones") + ": " + r.delayMs + " ms" else ""
-        rows.add(Ui.row(ctx, p, "📶", "#FF6F00", "11.4", "Status", CarLink.status + (if (names.isNotEmpty()) "\n" + names.joinToString(", ") else "") + extra + "\n(tap to refresh)") { CarLink.wake(); recreate() })
-        rows.add(Ui.row(ctx, p, "🔍", "#FF6F00", "11.5", "Search for the other phone", "Looks at the paired phones now, then scans for phones not paired yet") {
-            if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
-            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
-            TBuilder(ctx).setTitle("Search for the other phone?")
-                .setMessage("Nova tries the paired phones at once and scans for nearby phones that are not paired yet. Scanning takes about 12 seconds.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Search") { _, _ ->
-                    CarLink.wake()
-                    T.toast(ctx, "Searching…", Toast.LENGTH_SHORT).show()
-                    CarLink.scan(ctx) { list ->
-                        if (list.isEmpty()) {
-                            T.toast(ctx, "No new phone found. Paired phones are tried automatically.", Toast.LENGTH_LONG).show()
-                            recreate()
-                        } else {
-                            choose("Phones found (tap to pair)", list.map { it.first }, -1) { i ->
-                                TBuilder(ctx).setTitle("Pair with ${list[i].first}?")
-                                    .setMessage("Both phones will ask you to confirm the pairing. After that Car link connects by itself.")
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Pair") { _, _ ->
-                                        val ok = CarLink.pair(ctx, list[i].second)
-                                        T.toast(ctx, if (ok) "Confirm the pairing on both phones." else "Pairing could not start.", Toast.LENGTH_LONG).show()
-                                    }.show()
-                            }
-                        }
-                    }
-                }.show()
-        })
-        rows.add(Ui.row(ctx, p, "🔳", "#FF6F00", "11.6", "Show code (this phone is the master)", "A code the other phone scans to connect at once, without pairing") {
-            if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+        fun needOn(): Boolean { if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return false }; return true }
+        fun needAdvertise(): Boolean {
             if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return@row
+                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return false
             }
-            TBuilder(ctx).setTitle("Show the code?")
-                .setMessage("Nova shows a code for 5 minutes and starts a Bluetooth signal. Only the phone that scans this code can connect.")
+            return true
+        }
+        roomRows.add(Ui.row(ctx, p, "🔳", "#FF6F00", "11.23", "Add a phone: show a QR code", "The other phone scans it and joins the room") {
+            if (!needOn() || !needAdvertise()) return@row
+            TBuilder(ctx).setTitle("Show the QR code?")
+                .setMessage("Nova shows a code for 5 minutes and starts a Bluetooth signal. The phone that scans it joins your room" + (if (room == null) " (a room is created now)." else "."))
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Show code") { _, _ -> showCodeDialog() }
+                .setPositiveButton("Show code") { _, _ -> Room.ensure(ctx); showCodeDialog() }
                 .show()
         })
-        rows.add(Ui.row(ctx, p, "📷", "#FF6F00", "11.7", "Scan code (this phone is the slave)", "Scan the code shown on the other phone") {
-            if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
+        roomRows.add(Ui.row(ctx, p, "🔢", "#FF6F00", "11.24", "Add a phone: show 6 numbers", "For a phone without a camera, for example the car box") {
+            if (!needOn() || !needAdvertise()) return@row
+            TBuilder(ctx).setTitle("Show 6 numbers?")
+                .setMessage("Nova shows 6 numbers for 5 minutes. On the other phone open 11.26 and type them, and type what you see here.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Show numbers") { _, _ -> Room.ensure(ctx); showNumbersDialog() }
+                .show()
+        })
+        roomRows.add(Ui.row(ctx, p, "📷", "#FF6F00", "11.25", "Join a room: scan a QR code", "Scan the code shown on a phone of the room") {
+            if (!needOn()) return@row
             if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
-            TBuilder(ctx).setTitle("Scan the code?")
-                .setMessage("The camera opens to scan the code on the other phone, then Nova connects to it without pairing.")
+            TBuilder(ctx).setTitle("Join a room?")
+                .setMessage(if (room == null) "The camera opens to scan the code on a phone of the room." else "You are already in the room ${room.name}. Joining another room replaces it on this phone.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Scan") { _, _ -> scanCodeNow() }
                 .show()
         })
-        val knownN = CarLink.known(ctx).size
-        rows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "11.8", "Phones linked by code", if (knownN == 0) "None" else "$knownN (tap to forget them all)") {
-            if (knownN == 0) return@row
-            TBuilder(ctx).setTitle("Forget the phones linked by code?")
-                .setMessage("The next link needs a new code. Pairing in Android is not changed.")
+        roomRows.add(Ui.row(ctx, p, "⌨️", "#FF6F00", "11.26", "Join a room: type 6 numbers", "A phone of the room shows 6 numbers; type them here") {
+            if (!needOn()) return@row
+            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+            TBuilder(ctx).setTitle("Join a room?")
+                .setMessage("First open 11.24 on a phone of the room. Then Nova looks for it and asks you for the 6 numbers it shows." + (if (room != null) " Joining another room replaces ${room.name} on this phone." else ""))
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Forget") { _, _ -> CarLink.forgetKnown(ctx); recreate() }
+                .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
                 .show()
         })
-        addCard(rows)
+        roomRows.add(Ui.switchRow(ctx, p, "📤", "#FF6F00", "11.27", "Send my GPS to the room", Prefs.carSend(ctx)) { Prefs.setCarSend(ctx, it) })
+        roomRows.add(Ui.switchRow(ctx, p, "📥", "#FF6F00", "11.28", "Use the room's GPS when it is better", Prefs.carUse(ctx)) { Prefs.setCarUse(ctx, it) })
+        if (room != null) {
+            roomRows.add(Ui.row(ctx, p, "🚪", "#FF6F00", "11.29", "Leave the room", "Only this phone leaves; the others stay") {
+                TBuilder(ctx).setTitle("Leave the room ${room.name}?")
+                    .setMessage("This phone forgets the room key and disconnects from the room phones. It needs a new QR code or 6 numbers to come back.")
+                    .setNegativeButton("No", null)
+                    .setPositiveButton("Yes, leave") { _, _ -> Room.leave(ctx); CarLink.stop(); if (Prefs.carLinkOn(ctx)) CarLink.start(ctx); recreate() }
+                    .show()
+            })
+            roomRows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "11.30", "Close the room for everyone", "Every connected phone leaves it; make a new room to start again") {
+                TBuilder(ctx).setTitle("Close the room ${room.name} for everyone?")
+                    .setMessage("Every phone that is connected now leaves the room. A phone that is not connected now leaves it when you leave. Use this to remove a phone you do not trust any more, then create a new room.")
+                    .setNegativeButton("No", null)
+                    .setPositiveButton("Yes, close it") { _, _ ->
+                        Thread { CarLink.closeRoomForAll(ctx); runOnUiThread { CarLink.stop(); if (Prefs.carLinkOn(ctx)) CarLink.start(ctx); recreate() } }.start()
+                    }
+                    .show()
+            })
+        }
+        addCard(roomRows)
+
+        if (room != null) {
+            content.addView(Ui.header(ctx, p, "Phones in the room"))
+            val memRows = arrayListOf<View>()
+            val me = Ui.row(ctx, p, "📱", "#FF6F00", "11.31", "This phone", "")
+            memRows.add(me)
+            val rowsByAddr = LinkedHashMap<String, View>()
+            for (m in room.members) { val r = Ui.row(ctx, p, "📱", "#FF6F00", "11.32", m.name.ifEmpty { m.addr }, ""); rowsByAddr[m.addr] = r; memRows.add(r) }
+            addCard(memRows)
+            val h = Handler(Looper.getMainLooper())
+            lateinit var tick: Runnable
+            tick = Runnable {
+                if (isFinishing || isDestroyed) return@Runnable
+                try {
+                    val l = LocationHub.lastLoc
+                    val stt = LocationHub.status
+                    Ui.setSub(me, if (l == null) T.t("No position yet") else "±" + l.accuracy.toInt() + " m · " + (stt?.used ?: 0) + " / " + (stt?.seen ?: 0) + " " + T.t("satellites"))
+                    for (st in CarLink.roomState(ctx)) {
+                        val row = rowsByAddr[st.addr] ?: continue
+                        val fresh = st.connected && st.ageMs in 0..5000
+                        val txt = if (!st.connected) T.t("Not connected") + (if (st.ageMs >= 0) " · " + T.t("last heard") + " " + (st.ageMs / 1000) + " s" else "")
+                        else (if (fresh) "✓ " else "… ") + st.path + (if (st.build.isNotEmpty()) " · build " + st.build else "") +
+                            (if (st.seen > 0 || st.used > 0) "\n" + st.used + " / " + st.seen + " " + T.t("satellites") + (if (st.acc >= 0) " · ±" + st.acc.toInt() + " m" else "") + (if (st.src.isNotEmpty()) " · " + st.src else "") + (if (st.spd >= 0) " · " + (st.spd * 3.6f).toInt() + " km/h" else "") else "") +
+                            (if (st.delayMs >= 0) "\n" + T.t("Delay") + " " + st.delayMs + " ms" else "")
+                        Ui.setSub(row, txt)
+                        row.alpha = if (st.connected && fresh) 1f else 0.5f
+                    }
+                } catch (_: Throwable) {}
+                h.postDelayed(tick, 1000)
+            }
+            h.post(tick)
+        }
+
         content.addView(Ui.header(ctx, p, "Car box"))
         val ors = listOf("auto", "landscape", "portrait")
         val orLabels = listOf("Automatic", "Landscape", "Portrait")
@@ -475,37 +515,10 @@ open class SettingsActivity : NovaActivity() {
             Ui.switchRow(ctx, p, "📡", "#FF6F00", "11.11", "Use the phone's position first", Prefs.phonePosFirst(ctx)) { Prefs.setPhonePosFirst(ctx, it); LocationHub.phoneFirst = it },
             dlRow,
             Ui.switchRow(ctx, p, "📲", "#FF6F00", "11.13", "Accept instructions from the linked device", Prefs.carCmdOn(ctx)) { Prefs.setCarCmdOn(ctx, it) },
-            dlSend, stopSend, offSend,
-            Ui.row(ctx, p, "📱", "#FF6F00", "11.17", "Linked phones", "Permanent, paired link allowed, commands, forget") {
-                startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
-            },
-            Ui.switchRow(ctx, p, "🔒", "#FF6F00", "11.18", "Secure links only", Prefs.carSecureOnly(ctx)) { Prefs.setCarSecureOnly(ctx, it) },
-            Ui.switchRow(ctx, p, "⌛", "#FF6F00", "11.19", "Phones expire after 90 days", Prefs.carExpire(ctx)) { Prefs.setCarExpire(ctx, it) },
-            Ui.row(ctx, p, "🔢", "#FF6F00", "11.20", "Link with numbers: show them", "This phone shows 6 numbers; the other phone types them (no camera needed)") {
-                if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
-                if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return@row
-                }
-                TBuilder(ctx).setTitle("Show 6 numbers?")
-                    .setMessage("Nova shows 6 numbers for 5 minutes and starts a Bluetooth signal. On the other phone open 11.21 Link with numbers: type them, and type what you see here.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Show numbers") { _, _ -> showNumbersDialog() }
-                    .show()
-            },
-            Ui.row(ctx, p, "⌨️", "#FF6F00", "11.21", "Link with numbers: type them", "The other phone shows 6 numbers; type them here (no camera needed)") {
-                if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (11.1).", Toast.LENGTH_LONG).show(); return@row }
-                if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
-                TBuilder(ctx).setTitle("Type the 6 numbers?")
-                    .setMessage("First open 11.20 Link with numbers: show them on the other phone. Then Nova looks for it and asks you for the 6 numbers it shows.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
-                    .show()
-            }
+            dlSend, stopSend, offSend
         ))
-        addNote("11.20 and 11.21 (build 101): link two phones with 6 numbers when one of them has no camera, for example the car box. One phone shows 6 numbers, the other types them (either phone can show). The numbers are worked out from a one-time key that the two phones make between them, so they only match if nobody is listening in the middle; nothing secret is sent. The showing phone allows 3 wrong tries, then stops. The link is encrypted and remembered like a link made with the code (11.6 and 11.7).")
-        addNote("11.17 to 11.19 (build 81): 11.17 lists every phone that linked, with the switches Permanent (never expires; use it for the car box), Allowed on the paired link and Accept commands from this phone, and Forget. 11.18 Secure links only: only phones linked by code (encrypted by Nova) can connect; a phone marked Allowed on the paired link is the exception. Switch it on only after your phones are linked by code and work. 11.19: a phone that was not used for 90 days must be linked again by code, unless it is marked Permanent. Commands (11.13) are off until you switch them on, and every command asks first on the device.")
-        addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger; the layout is the phone layout, scaled). 11.11 makes the box use the phone's position while it arrives, so the box needs no GPS. 11.12 chooses the internet the map download may use: Wi-Fi, or Bluetooth tethering from the phone (turn on Bluetooth tethering on the phone and pair it; it is slow). 11.13 to 11.16: the phone can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth: the box downloads them from the internet.")
-        addNote("A code (11.6 and 11.7) is the fastest way to link two phones: the master shows it, the other phone scans it, and they connect at once without Android pairing; the position lines are then encrypted and the phones remember each other, so the code is needed only the first time. Car link lets phones in the same car help each other: each phone sends its position once a second, and every phone uses the better one (two close positions are averaged by their accuracy). It needs the two phones paired in Android Bluetooth settings and Nova open on both. By default the two phones find each other by themselves (Automatic); you can still make one the Host and the other the Joiner. A link that goes quiet for 4 seconds is closed and the search starts again at once, and a small notification keeps the link alive while Nova is in the background. It helps most when one phone has a weak or missing position. Phones in one car see the same satellites, so the gain in accuracy is small. Nothing leaves the car: no internet is used.")
+        addNote("Room (build 116): a room is a private group of your phones with one shared secret key. Create it on one phone (11.22), then add each other phone once with a QR code (11.23 and 11.25) or 6 numbers (11.24 and 11.26). After that every phone connects to every other phone by itself over Bluetooth, with no master and no slave, and every phone sees the GPS of all of them in the GPS status page. Phones in the room never need Android pairing and the link is always encrypted. If a phone is lost or not trusted, close the room (11.30) and make a new one. Files, internet sharing and the whole-phone VPN are not in Car link any more: they are in Nova Share (Settings 23). Phones that were linked before build 116 must join the room once; the old plain link is removed.")
+        addNote("Car box (Nova installed on an Android head unit): 11.9 and 11.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger). 11.11 makes the box use the phone's position while it arrives. 11.12 chooses the internet the map download may use. 11.13 to 11.16: a phone of the room can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth.")
     }
 
 
@@ -518,7 +531,7 @@ open class SettingsActivity : NovaActivity() {
             for (x in 0 until size) for (y in 0 until size) bmp.setPixel(x, y, if (m.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 8), Ui.dp(ctx, 16), 0) }
             box.addView(android.widget.ImageView(ctx).apply { setImageBitmap(bmp); setBackgroundColor(android.graphics.Color.WHITE) }, LinearLayout.LayoutParams(Ui.dp(ctx, 260), Ui.dp(ctx, 260)))
-            box.addView(NTextView(ctx).apply { text = "On the other phone: Settings 11.7 Scan code. Valid for 5 minutes."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 8), 0, 0) })
+            box.addView(NTextView(ctx).apply { text = "On the other phone: Settings 11.25 Join a room: scan a QR code. Valid for 5 minutes."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 8), 0, 0) })
             val dlg = TBuilder(ctx).setTitle("Code for the other phone").setView(box).setNegativeButton("Close", null).create()
             dlg.setOnDismissListener { CarLink.stopCode() }
             dlg.show()

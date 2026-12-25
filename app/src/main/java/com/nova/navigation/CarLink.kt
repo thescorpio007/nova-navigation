@@ -62,6 +62,8 @@ object CarLink {
         val wlock = java.util.concurrent.locks.ReentrantLock(true)
         /** Build 109: the other phone's local network addresses and the Wi-Fi path when it is open. */
         @Volatile var bld = ""
+        /** Build 116: this link was made with the room key (or the phone just joined through it): room lines are accepted. */
+        @Volatile var room = false
         @Volatile var wfIps: List<String> = emptyList()
         @Volatile var wfPort = 0
         @Volatile var wfTry = 0L
@@ -209,7 +211,79 @@ object CarLink {
     } catch (_: Throwable) { emptyList() }
 
     /** Ask the search to run now instead of waiting for the next try. */
-    fun wake() { wakeSem.release() }
+    // ---- Build 116: room lines
+    @Volatile private var joinUntil = 0L
+
+    /** The phone that showed the code (or numbers): gives the fresh phone the room, then tells the other members. */
+    fun sendInvite(c: Context, addr: String) {
+        val p = peers.firstOrNull { it.addr == addr && it.key != null } ?: return
+        val r = Room.ensure(c)
+        if (!sendTo(p, Room.inviteLine(r, p.addr))) return
+        p.room = true
+        Room.addMember(c, p.addr, p.name)
+        val add = JSONObject().put("rm", "add").put("id", r.id).put("mem", JSONArray().put(JSONObject().put("a", p.addr).put("n", p.name)))
+        for (q in peers) if (q !== p && q.room && q.key != null) sendTo(q, add)
+        NovaLog.info("ROOM", "${p.name} was invited to the room ${r.name}")
+        handler.post { try { android.widget.Toast.makeText(c, T.t("Added to the room") + ": " + p.name, android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
+    }
+
+    private fun sendMembers(p: Peer) {
+        val c = ctx ?: return
+        val r = Room.get(c) ?: return
+        sendTo(p, JSONObject().put("rm", "mem").put("id", r.id).put("mem", Room.memberArray(r, p.addr)))
+    }
+
+    private fun roomLine(j: JSONObject, p: Peer) {
+        val c = ctx ?: return
+        if (p.key == null) return
+        when (j.optString("rm")) {
+            "inv" -> if (!p.room && SystemClock.elapsedRealtime() < joinUntil) {
+                joinUntil = 0L
+                if (Room.acceptInvite(c, j, p)) {
+                    p.room = true
+                    handler.post { try { android.widget.Toast.makeText(c, T.t("Joined the room") + ": " + j.optString("nm"), android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
+                    wake()
+                }
+            }
+            "add", "mem" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.id != j.optString("id")) return
+                Room.addMember(c, p.addr, p.name)
+                Room.merge(c, j.optJSONArray("mem"))
+                wake()
+            }
+            "close" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.id == j.optString("id")) { NovaLog.warn("ROOM", "${p.name} closed the room"); Room.leave(c) }
+            }
+        }
+    }
+
+    /** Tells every member that the room is closed, then leaves it. */
+    fun closeRoomForAll(c: Context) {
+        val r = Room.get(c) ?: return
+        val j = JSONObject().put("rm", "close").put("id", r.id)
+        for (p in peers) if (p.room && p.key != null) sendTo(p, j)
+        Thread.sleep(300)
+        Room.leave(c)
+    }
+
+    /** One line per room member for the Room page. */
+    class MemberState(val name: String, val addr: String, val connected: Boolean, val path: String, val ageMs: Long, val used: Int, val seen: Int, val acc: Float, val spd: Float, val src: String, val fixAge: Double, val delayMs: Int, val build: String)
+
+    fun roomState(c: Context): List<MemberState> {
+        val r = Room.get(c) ?: return emptyList()
+        val now = SystemClock.elapsedRealtime()
+        return r.members.map { m ->
+            val p = peers.firstOrNull { it.addr == m.addr && it.key != null }
+            val rm = remotes[m.addr] ?: remotes.values.firstOrNull { it.name == m.name }
+            val age = if (rm == null || rm.at == 0L) -1L else now - rm.at
+            MemberState(rm?.name?.ifEmpty { m.name } ?: m.name.ifEmpty { m.addr }, m.addr, p != null, if (p == null) "" else pathOf(p), age,
+                rm?.used ?: 0, rm?.seen ?: 0, rm?.acc ?: -1f, rm?.spd ?: -1f, rm?.src ?: "", rm?.age ?: -1.0, rm?.delayMs ?: -1, p?.bld ?: "")
+        }
+    }
+
+    fun wake() { nextTry.clear(); fails.clear(); wakeSem.release() }
 
     private val receiver = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
@@ -243,11 +317,11 @@ object CarLink {
             receiverOn = true
         } catch (_: Throwable) {}
         if (!ad.isEnabled) { status = "Bluetooth is off. Switch it on."; return }
-        val role = Prefs.carLinkRole(cx)
+        val role = "room"
         val g = ++gen
         remote = Remote()
-        if (role == "host" || role == "auto") { thread { hostLoop(ad, g) }; thread { qrHostLoop(ad, g) } }
-        if (role == "join" || role == "auto") thread { connectLoop(ad, g) }
+        thread { qrHostLoop(ad, g) }
+        thread { connectLoop(ad, g) }
         thread { watchdog(g) }
         FileTransfer.start(cx)
         refreshStatus()
@@ -277,11 +351,11 @@ object CarLink {
 
     private fun refreshStatus() {
         val c = ctx ?: return
+        val room = Room.get(c)
         status = when {
-            peers.isNotEmpty() -> "Connected to ${peers[0].name}"
-            Prefs.carLinkRole(c) == "host" -> "Waiting for the other phone…"
-            Prefs.carLinkRole(c) == "join" -> "Connecting…" + (if (lastError.isNotEmpty()) " ($lastError)" else "")
-            else -> "Searching for the other phone…" + (if (lastError.isNotEmpty()) " ($lastError)" else "")
+            peers.isNotEmpty() -> "Connected to " + peers.joinToString(", ") { it.name }
+            room == null -> "No room yet. Create a room or join one (11.22)."
+            else -> "Searching for the room phones…" + (if (lastError.isNotEmpty()) " ($lastError)" else "")
         }
     }
 
@@ -326,57 +400,46 @@ object CarLink {
         return out.values.toList()
     }
 
+    private val connecting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val nextTry = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val fails = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Build 116: one connection attempt per remembered phone, in parallel, each with its own growing pause after a failure (2 s up to 30 s). */
     @SuppressLint("MissingPermission")
     private fun connectLoop(ad: BluetoothAdapter, g: Int) {
-        val waits = intArrayOf(1, 2, 3, 5)
-        var step = 0
         while (g == gen) {
             val c = ctx ?: return
-            val role = Prefs.carLinkRole(c)
-            val knownNow = known(c)
-            val needCode = knownNow.any { k -> peers.none { it.addr == k.addr && it.key != null } }
-            if (peers.isEmpty() || needCode) {
-                val cands = candidates(ad, role)
-                if (role == "join" && cands.isEmpty()) { status = "Choose the phone to join." }
-                for (d in cands) {
-                    if (g != gen) return
-                    val knD = known(c).firstOrNull { it.addr == d.address }
-                    if (knD == null && peers.isNotEmpty()) continue
-                    if (knD != null && peers.any { it.addr == d.address && it.key != null }) continue
-                    var s: BluetoothSocket? = null
+            val now = SystemClock.elapsedRealtime()
+            for (k in known(c)) {
+                if (g != gen) return
+                if (peers.any { it.addr == k.addr && it.key != null }) { fails.remove(k.addr); continue }
+                if ((nextTry[k.addr] ?: 0L) > now) continue
+                if (!connecting.add(k.addr)) continue
+                thread {
                     try {
-                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
-                        val kn = known(c).firstOrNull { it.addr == d.address }
-                        if (kn != null) {
-                            val err = connectQr(ad, d, kn.secret, g)
-                            if (err == null) { Prefs.setCarLinkLast(c, d.address); step = 0; continue }
+                        val dev = ad.getRemoteDevice(k.addr)
+                        val err = connectQr(ad, dev, k.secret, g)
+                        if (err == null) { Prefs.setCarLinkLast(c, k.addr); fails.remove(k.addr); nextTry.remove(k.addr) }
+                        else {
                             lastError = err
-                            if (d.bondState != BluetoothDevice.BOND_BONDED) throw Exception(err)
-                            if (peers.any { it.addr == d.address }) continue
+                            val n = (fails[k.addr] ?: 0) + 1
+                            fails[k.addr] = n
+                            nextTry[k.addr] = SystemClock.elapsedRealtime() + minOf(30_000L, 2_000L shl minOf(n, 4))
                         }
-                        s = d.createRfcommSocketToServiceRecord(ID)
-                        s.connect()
-                        adopt(s, true, g)
-                        Prefs.setCarLinkLast(c, d.address)
-                        step = 0
-                        continue
                     } catch (e: Throwable) {
-                        if (g != gen) return
-                        lastError = e.message ?: "no answer"
-                        try { s?.close() } catch (_: Throwable) {}
-                    }
+                        nextTry[k.addr] = SystemClock.elapsedRealtime() + 10_000L
+                    } finally { connecting.remove(k.addr); if (g == gen) refreshStatus() }
                 }
-                if (peers.isEmpty()) { refreshStatus(); step = minOf(step + 1, waits.size - 1) }
             }
-            val secs = if (peers.isEmpty()) waits[step] else if (needCode) 8 else 5
-            try { wakeSem.tryAcquire(secs.toLong(), TimeUnit.SECONDS) } catch (_: Throwable) {}
+            try { wakeSem.tryAcquire(2, TimeUnit.SECONDS) } catch (_: Throwable) {}
             wakeSem.drainPermits()
         }
     }
 
     /** Takes a connected socket: starts reading it in its own thread. */
     @SuppressLint("MissingPermission")
-    private fun adopt(s: BluetoothSocket, outbound: Boolean, g: Int, key: ByteArray? = null, reader: BufferedReader? = null) {
+    private fun adopt(s: BluetoothSocket, outbound: Boolean, g: Int, key: ByteArray? = null, reader: BufferedReader? = null, room: Boolean = false) {
+        if (key == null) { NovaLog.warn("CARLINK", "A plain Bluetooth link was refused: Car link uses the room (encrypted) link only"); try { s.close() } catch (_: Throwable) {}; return }
         val name = try { s.remoteDevice.name ?: s.remoteDevice.address } catch (_: Throwable) { "phone" }
         val addr = try { s.remoteDevice.address } catch (_: Throwable) { "" }
         val cx = ctx
@@ -404,6 +467,7 @@ object CarLink {
             try { s.close() } catch (_: Throwable) {}
             return
         }
+        p.room = room
         peers.add(p)
         if (key != null && addr.isNotEmpty()) peers.filter { it !== p && it.addr == addr && it.key == null }.forEach {
             NovaLog.info("CARLINK", "Plain link to $name replaced by the encrypted code link")
@@ -415,6 +479,7 @@ object CarLink {
         thread {
             try {
                 broadcast(buildLine(null, false))
+                if (p.room) sendMembers(p)
                 val rd = reader ?: BufferedReader(InputStreamReader(s.inputStream))
                 while (g == gen) {
                     var line = rd.readLine() ?: break
@@ -475,6 +540,7 @@ object CarLink {
             val j = JSONObject(line)
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
+            if (j.has("rm")) { roomLine(j, p); return }
             if (j.has("ft")) { val cx0 = ctx; if (cx0 != null) FileTransfer.onLine(cx0, j, p); return }
             if (j.has("ish")) { val cx2 = ctx; if (cx2 != null && p.key != null) NetShare.onLine(cx2, j, p); return }
             if (j.has("wf")) {
@@ -545,7 +611,8 @@ object CarLink {
                 } catch (_: Throwable) {}
                 lastFrom = p.name
                 lastAt = now
-                LocationHub.onRemote(l, p.name)
+                val cxu = ctx
+                if (cxu == null || Prefs.carUse(cxu)) LocationHub.onRemote(l, p.name)
             }
         } catch (e: Throwable) {
             NovaLog.warn("CARLINK", "Bad message: ${e.message}")
@@ -563,7 +630,8 @@ object CarLink {
             j.put("sys", arr)
         }
         j.put("rsrc", LocationHub.lastSource).put("age", LocationHub.ageS())
-        if (l != null) {
+        val cxs = ctx
+        if (l != null && (cxs == null || Prefs.carSend(cxs))) {
             j.put("lat", l.latitude).put("lon", l.longitude).put("acc", (if (l.hasAccuracy()) l.accuracy else 50f).toDouble()).put("t", l.time)
             if (l.hasSpeed()) j.put("spd", l.speed.toDouble())
             if (l.hasBearing()) j.put("brg", l.bearing.toDouble())
@@ -763,7 +831,7 @@ object CarLink {
         (0 until a.length()).map { val o = a.getJSONObject(it); Known(o.getString("a"), o.optString("n", o.getString("a")), unhex(o.getString("s"))) }
     } catch (_: Throwable) { emptyList() }
 
-    private fun remember(c: Context, addr: String, name: String, secret: ByteArray) {
+    fun remember(c: Context, addr: String, name: String, secret: ByteArray) {
         val list = known(c).filter { it.addr != addr } + Known(addr, name, secret)
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("a", it.addr).put("n", it.name).put("s", hex(it.secret))) }
@@ -794,7 +862,7 @@ object CarLink {
         if (ad == null || !ad.isEnabled) { onFail("Bluetooth is off. Switch it on."); return }
         if (Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onFail("Nearby devices permission is needed."); return }
         val adv = ad.bluetoothLeAdvertiser
-        if (adv == null || !ad.isMultipleAdvertisementSupported) { onFail("This phone cannot send the Bluetooth signal for the code. Use Search (11.5) and pair the phones instead."); return }
+        if (adv == null || !ad.isMultipleAdvertisementSupported) { onFail("This phone cannot send the Bluetooth signal for the code. Use the 6 numbers (11.24 and 11.26) instead."); return }
         stopCode()
         val secret = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).setConnectable(false).setTimeout(0).build()
@@ -807,7 +875,7 @@ object CarLink {
             }
             override fun onStartFailure(code: Int) {
                 NovaLog.warn("CARLINK", "Code signal failed: error $code")
-                handler.post { onFail("The Bluetooth signal could not start (error $code). Use Search (11.5) and pair the phones instead.") }
+                handler.post { onFail("The Bluetooth signal could not start (error $code). Use the 6 numbers (11.24 and 11.26) instead.") }
             }
         }
         advCb = cb
@@ -832,8 +900,9 @@ object CarLink {
         if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
         if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
         val scanner = ad.bluetoothLeScanner
-        if (scanner == null) { done(false, "This phone cannot scan for the signal. Use Search (11.5) and pair the phones instead."); return }
+        if (scanner == null) { done(false, "This phone cannot scan for the signal. Use the 6 numbers (11.24 and 11.26) instead."); return }
         if (ctx == null || status == "Off") start(cx)
+        joinUntil = SystemClock.elapsedRealtime() + 3 * 60_000L
         val g = gen
         var finished = false
         val cb = object : ScanCallback() {
@@ -847,7 +916,7 @@ object CarLink {
                     LinkedPhones.freshAddr = dev.address
                     val err = connectQr(ad, dev, secret, g)
                     handler.post {
-                        if (err == null) { remember(cx, dev.address, dev.name ?: dev.address, secret); Prefs.setCarLinkLast(cx, dev.address); done(true, "Connected to ${dev.name ?: dev.address}") }
+                        if (err == null) { if (!Room.isMember(cx, dev.address)) remember(cx, dev.address, dev.name ?: dev.address, secret); Prefs.setCarLinkLast(cx, dev.address); done(true, "Connected to ${dev.name ?: dev.address}") }
                         else done(false, "Could not connect: $err")
                     }
                 }
@@ -881,7 +950,7 @@ object CarLink {
             val ok = JSONObject(rd.readLine() ?: return "refused")
             handler.removeCallbacks(killer)
             if (!ok.has("ok")) { try { sock.close() } catch (_: Throwable) {}; return "refused" }
-            adopt(sock, true, g, sessionKey(secret, ch), rd)
+            adopt(sock, true, g, sessionKey(secret, ch), rd, ctx?.let { Room.isKey(it, secret) } == true)
             return null
         } catch (e: Throwable) {
             try { s?.close() } catch (_: Throwable) {}
@@ -931,7 +1000,9 @@ object CarLink {
                 pendingSecret = null
                 handler.post { stopCode() }
             }
-            adopt(s, false, g, sessionKey(hit.first, ch), rd)
+            val roomLink = Room.isKey(c, hit.first)
+            adopt(s, false, g, sessionKey(hit.first, ch), rd, roomLink)
+            if (hit.second) sendInvite(c, addr)
         } catch (e: Throwable) {
             try { s.close() } catch (_: Throwable) {}
         }
@@ -979,7 +1050,7 @@ object CarLink {
         if (ad == null || !ad.isEnabled) { onResult(false, "Bluetooth is off. Switch it on."); return }
         if (Build.VERSION.SDK_INT >= 31 && cx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onResult(false, "Nearby devices permission is needed."); return }
         val adv = ad.bluetoothLeAdvertiser
-        if (adv == null || !ad.isMultipleAdvertisementSupported) { onResult(false, "This phone cannot send the Bluetooth signal. Let the other phone show the numbers, or use Search (11.5) and pair the phones."); return }
+        if (adv == null || !ad.isMultipleAdvertisementSupported) { onResult(false, "This phone cannot send the Bluetooth signal. Let the other phone show the numbers."); return }
         stopNumbers()
         numCtx = cx
         val my = ++numGen
@@ -991,7 +1062,7 @@ object CarLink {
             override fun onStartSuccess(s: AdvertiseSettings?) { NovaLog.info("CARLINK", "Numbers link: Bluetooth signal started") }
             override fun onStartFailure(code: Int) {
                 NovaLog.warn("CARLINK", "Numbers link: signal failed, error $code")
-                handler.post { if (my == numGen) { stopNumbers(); onResult(false, "The Bluetooth signal could not start (error $code). Let the other phone show the numbers, or use Search (11.5).") } }
+                handler.post { if (my == numGen) { stopNumbers(); onResult(false, "The Bluetooth signal could not start (error $code). Let the other phone show the numbers.") } }
             }
         }
         numAdv = cb
@@ -1051,6 +1122,7 @@ object CarLink {
             remember(c, addr, try { s.remoteDevice.name ?: addr } catch (_: Throwable) { addr }, key)
             NovaLog.info("CARLINK", "Linked with 6 numbers (showing side)")
             adopt(s, false, g, key, rd)
+            sendInvite(c, addr)
             return 1
         } catch (e: Throwable) {
             try { s.close() } catch (_: Throwable) {}
@@ -1081,8 +1153,9 @@ object CarLink {
         if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
         if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
         val scanner = ad.bluetoothLeScanner
-        if (scanner == null) { done(false, "This phone cannot scan for the signal. Let the other phone type the numbers, or use Search (11.5) and pair the phones."); return }
+        if (scanner == null) { done(false, "This phone cannot scan for the signal. Let the other phone type the numbers."); return }
         if (ctx == null || status == "Off") start(cx)
+        joinUntil = SystemClock.elapsedRealtime() + 3 * 60_000L
         val g = gen
         var finished = false
         val cb = object : ScanCallback() {
