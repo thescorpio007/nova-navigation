@@ -167,7 +167,11 @@ object Room {
         val r = get(c) ?: return
         dropKnown(c, r, "")
         Prefs.setCarRoom(c, "")
-        if (!r.mine) KeyGuard.wipeShared(c)
+        if (!r.mine) {
+            KeyGuard.wipeShared(c)
+            if (Prefs.relayShared(c)) { Prefs.setRelayToken(c, ""); Prefs.setRelayShared(c, false); Prefs.setConnectorOn(c, false); NovaLog.info("RELAY", "The connector token received from the room owner was removed from this phone") }
+            Prefs.setRoomC9Applied(c, -1)
+        }
         NovaLog.info("ROOM", "Left the room ${r.name}")
     }
 }

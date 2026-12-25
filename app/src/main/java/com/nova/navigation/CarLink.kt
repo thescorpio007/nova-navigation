@@ -203,7 +203,7 @@ object CarLink {
         broadcast(JSONObject().put("ack", cid).put("st", st).put("p", pct).put("msg", msg))
     }
 
-    private fun myName(): String = try {
+    fun myName(): String = try {
         android.provider.Settings.Global.getString(ctx!!.contentResolver, "device_name") ?: Build.MODEL
     } catch (_: Throwable) { Build.MODEL }
 
@@ -396,6 +396,27 @@ object CarLink {
         for (p in peers) if (p.room && p.key != null) sendTo(p, j)
     }
 
+    /** Build 122: owner sends the connector token and the 9.0 default to every room phone. */
+    @Volatile private var lastTokHash = ""
+    fun tokenLine(c: Context): JSONObject? {
+        val r = Room.get(c) ?: return null
+        if (!r.mine) return null
+        val t = Prefs.relayToken(c)
+        if (t.isEmpty() || Prefs.relayShared(c)) return null
+        return JSONObject().put("rm", "rtok").put("id", r.id).put("t", t).put("c9", if (Prefs.roomConnectorDefault(c)) 1 else 0)
+    }
+    fun sendTokenToRoom(c: Context) {
+        val j = tokenLine(c) ?: return
+        for (p in peers) if (p.room && p.key != null) sendTo(p, j)
+    }
+    fun tokenIfChanged(c: Context) {
+        val j = tokenLine(c) ?: return
+        val h = KeyGuard.id(j.toString())
+        if (h == lastTokHash) return
+        lastTokHash = h
+        sendTokenToRoom(c)
+    }
+
     /** Sends the new room name (with its time) to every room phone. */
     fun broadcastName(c: Context) {
         val r = Room.get(c) ?: return
@@ -477,6 +498,18 @@ object CarLink {
             "keys" -> if (p.room) {
                 val r = Room.get(c) ?: return
                 if (r.id == j.optString("id") && r.owner == p.addr && !r.mine) KeyGuard.applyShared(c, j)
+            }
+            "rtok" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.id == j.optString("id") && r.owner == p.addr && !r.mine) {
+                    val t = j.optString("t")
+                    if (t.isNotBlank() && (Prefs.relayToken(c).isEmpty() || Prefs.relayShared(c))) {
+                        if (Prefs.relayToken(c) != t) { Prefs.setRelayToken(c, t); NovaLog.info("RELAY", "Connector token received from the room owner") }
+                        Prefs.setRelayShared(c, true)
+                    }
+                    val c9 = j.optInt("c9", 0)
+                    if (c9 != Prefs.roomC9Applied(c)) { Prefs.setRoomC9Applied(c, c9); Prefs.setConnectorOn(c, c9 == 1); NovaLog.info("RELAY", "Room default for the connector switch 9.0: " + (if (c9 == 1) "on" else "off")) }
+                }
             }
             "rekey" -> if (p.room || true) {
                 if (Room.applyRekey(c, j, p.addr)) { wake() }
@@ -712,7 +745,7 @@ object CarLink {
         thread {
             try {
                 broadcast(buildLine(null, false))
-                if (p.room) { sendMembers(p); ctx?.let { cx9 -> KeyGuard.keysLine(cx9)?.let { sendTo(p, it) } } }
+                if (p.room) { sendMembers(p); ctx?.let { cx9 -> KeyGuard.keysLine(cx9)?.let { sendTo(p, it) }; tokenLine(cx9)?.let { sendTo(p, it) } } }
                 val rd = reader ?: BufferedReader(InputStreamReader(s.inputStream))
                 while (g == gen) {
                     var line = rd.readLine() ?: break

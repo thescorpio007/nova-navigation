@@ -99,6 +99,7 @@ object KeyGuard {
                 if (was == false || it.resting) label(c, "${it.title} ${it.name} is valid again and back in the rotation.")
             }
             shareIfChanged(c)
+            CarLink.tokenIfChanged(c)
         } catch (e: Throwable) { NovaLog.warn("KEYS", "Silent key test failed: ${e.message}") }
     }
 

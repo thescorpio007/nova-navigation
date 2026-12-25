@@ -8,11 +8,19 @@ import java.util.Locale
 
 /** Cleaned reports. They never contain tokens, keys, locations, routes or personal data. */
 object Report {
+    /** Build 122: the phone is known by its name in the room. */
+    fun nameLine(c: Context): String {
+        val r = try { Room.get(c) } catch (_: Throwable) { null }
+        val nm = try { CarLink.myName() } catch (_: Throwable) { Build.MODEL }
+        return "Phone name: $nm · Room: ${r?.name ?: "none"} · Owner: ${if (r?.mine == true) "yes" else "no"}"
+    }
+
     fun status(c: Context): String {
         val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         return buildString {
             appendLine("Nova Navigation - status report")
             appendLine("App: build ${BuildInfo.label(c)} · made $ts")
+            appendLine(nameLine(c))
             appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("No personal data: no tokens, keys, positions, routes or trips.")
             appendLine()

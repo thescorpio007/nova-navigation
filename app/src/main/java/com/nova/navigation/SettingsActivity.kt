@@ -436,10 +436,11 @@ open class SettingsActivity : NovaActivity() {
                     TBuilder(ctx).setTitle("Remove ${m.name.ifEmpty { m.addr }}?")
                         .setMessage("This phone leaves the room at once and can only come back if you add it again. Every other phone gets a new room key; a phone that is away gets it when it connects.")
                         .setNegativeButton("No", null)
-                        .setPositiveButton("Yes, remove it") { _, _ -> Thread { CarLink.removeFromRoom(ctx, m.addr); runOnUiThread { recreate() } }.start() }
+                        .setPositiveButton("Yes, remove it") { _, _ -> Thread { CarLink.removeFromRoom(ctx, m.addr); runOnUiThread { if (Prefs.relayToken(ctx).isNotEmpty() || KeyGuard.keysLine(ctx)?.optJSONArray("keys")?.length() ?: 0 > 0) TBuilder(ctx).setTitle("Replace the shared tokens and keys").setMessage("A phone that was offline may still have the connector token and the keys you shared. Create a new connector token and replace the keys you want to keep private.").setPositiveButton("OK", null).show(); recreate() } }.start() }
                         .show()
                 }
             })
+            if (room.mine) roomRows.add(Ui.switchRow(ctx, p, "🤖", "#FF6F00", "11.34", "Claude connector (9.0) on the room phones starts as On", Prefs.roomConnectorDefault(ctx)) { Prefs.setRoomConnectorDefault(ctx, it); CarLink.sendTokenToRoom(ctx) })
             if (room.mine) roomRows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "11.30", "Close the room for everyone", "Every connected phone leaves it; make a new room to start again") {
                 TBuilder(ctx).setTitle("Close the room ${room.name} for everyone?")
                     .setMessage("Every phone that is connected now leaves the room. A phone that is not connected now leaves it when you leave. Use this to remove a phone you do not trust any more, then create a new room.")

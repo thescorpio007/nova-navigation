@@ -489,6 +489,16 @@ object Prefs {
     fun setRecItems(c: Context, s: Set<Int>) = sp(c).edit().putString("rec_items", s.sorted().joinToString(",")).apply()
     fun recChosen(c: Context): Set<Int> = if (recAll(c)) (1..9).toSet() else recItems(c)
 
+    /** Build 122: the room owner shares the connector token; the member's phone remembers that it came from the room. */
+    fun relayShared(c: Context): Boolean = sp(c).getBoolean("relay_shared", false)
+    fun setRelayShared(c: Context, v: Boolean) = sp(c).edit().putBoolean("relay_shared", v).apply()
+    /** Owner: what switch 9.0 starts as on the phones of the room. */
+    fun roomConnectorDefault(c: Context): Boolean = sp(c).getBoolean("room_c9", false)
+    fun setRoomConnectorDefault(c: Context, v: Boolean) = sp(c).edit().putBoolean("room_c9", v).apply()
+    /** Member: the last default received from the owner (-1 none, 0 off, 1 on). */
+    fun roomC9Applied(c: Context): Int = sp(c).getInt("room_c9_applied", -1)
+    fun setRoomC9Applied(c: Context, v: Int) = sp(c).edit().putInt("room_c9_applied", v).apply()
+
     /** Claude connector switch: epoch ms when it switches itself off; 0 = off. Always off after a fresh install or update. */
     fun connectorUntil(c: Context): Long = sp(c).getLong("connector_until", 0L)
     fun connectorActive(c: Context): Boolean = connectorUntil(c) > System.currentTimeMillis()
