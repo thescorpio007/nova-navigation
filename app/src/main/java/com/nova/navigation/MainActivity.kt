@@ -364,6 +364,7 @@ class MainActivity : NovaActivity() {
         camLat = 999.0
         lastWatch = 0L
         UpdateWatcher.foreground = this
+        handler.postDelayed({ try { TripShare.askPending(this) } catch (_: Throwable) {} }, 2500)
         handler.removeCallbacks(autoMapTask)
         handler.postDelayed(autoMapTask, 20_000)
         if (intent?.getBooleanExtra("update", false) == true) {

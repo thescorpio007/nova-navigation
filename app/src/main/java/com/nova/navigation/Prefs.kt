@@ -217,6 +217,10 @@ object Prefs {
     fun carLinkQr(c: Context): String = secretGet(c, "carlink_qr").ifEmpty { "[]" }
     fun setCarLinkQr(c: Context, v: String) = secretSet(c, "carlink_qr", v)
     /** Build 116: the Car link room (id, name, key, members), kept encrypted. Empty = no room. */
+    fun autoSaveTrips(c: Context) = sp(c).getBoolean("auto_save_trips", true)
+    fun setAutoSaveTrips(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_save_trips", v).apply()
+    fun shareTrips(c: Context) = sp(c).getBoolean("share_trips", true)
+    fun setShareTrips(c: Context, v: Boolean) = sp(c).edit().putBoolean("share_trips", v).apply()
     fun carRoom(c: Context): String = secretGet(c, "carlink_room")
     fun setCarRoom(c: Context, v: String) = secretSet(c, "carlink_room", v)
     fun carSend(c: Context) = sp(c).getBoolean("car_send", true)

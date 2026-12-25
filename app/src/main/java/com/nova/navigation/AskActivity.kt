@@ -49,6 +49,17 @@ class AskActivity : NovaActivity() {
         } else { input.setText(t); send() }
     }
 
+    /** Build 121: the heard text is shown first so a misheard word is fixed before anything runs. */
+    private fun heard(t: String) {
+        input.setText(t)
+        TBuilder(this).setTitle("I heard")
+            .setMessage(t)
+            .setPositiveButton("Send") { _, _ -> spoken(t) }
+            .setNegativeButton("Edit") { _, _ -> input.requestFocus(); input.setSelection(input.text.length) }
+            .setNeutralButton("Try again") { _, _ -> input.setText(""); listen() }
+            .show()
+    }
+
     private fun beginRecording() {
         if (!VoiceRec.start(this)) { T.toast(this, "The microphone could not start. Using the Google voice box.", Toast.LENGTH_LONG).show(); listenGoogle(); return }
         micBtn?.text = "⏹"; micBtn?.setTextColor(Color.RED); cancelBtn?.visibility = View.VISIBLE
@@ -74,7 +85,7 @@ class AskActivity : NovaActivity() {
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 input.hint = T.t("Ask a question")
-                if (!o.text.isNullOrBlank()) spoken(o.text)
+                if (!o.text.isNullOrBlank()) heard(o.text)
                 else {
                     T.toast(this, (o.error ?: "The voice was not understood.") + " " + T.t("Using the Google voice box."), Toast.LENGTH_LONG).show()
                     listenGoogle()
@@ -253,7 +264,8 @@ class AskActivity : NovaActivity() {
                 val pr = AiSupport.prepare(this, task)
                 if (pr.question == null) out = Ai.Outcome(pr.problem, null)
                 else { q = pr.question; out = Ai.ask(this, q, prov) }
-            } else out = Ai.ask(this, q, prov)
+            } else if (RouteSearch.looksLike(q)) out = RouteSearch.run(this, q)
+            else out = Ai.ask(this, q, prov)
             runOnUiThread {
                 busy = false
                 chat.removeView(waiting)

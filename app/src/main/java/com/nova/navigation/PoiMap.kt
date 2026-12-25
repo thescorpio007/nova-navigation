@@ -10,6 +10,7 @@ import android.os.Looper
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.FeatureCollection
 import com.mapbox.geojson.Point
+import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.Image
 import com.mapbox.maps.MapView
 import com.mapbox.maps.RenderedQueryGeometry
@@ -106,6 +107,16 @@ object PoiMap {
     /** Force a redraw after a switch was changed. */
     fun changed() { lastKey = "" }
 
+    private var zoomPending = false
+    private var hintAt = 0L
+    private var loadToastAt = 0L
+    private var errToastAt = 0L
+
+    /** The person ticked or unticked an item: redraw, and zoom in at once when the map is too far out to show them. */
+    fun selectionChanged() { lastKey = ""; zoomPending = true }
+
+    private fun say(t: String) { try { ctx?.let { T.toast(it, t, android.widget.Toast.LENGTH_SHORT).show() } } catch (_: Throwable) {} }
+
     // ------------------------------------------------------------------ drawing
 
     private fun bmp(c: Cat): Bitmap {
@@ -156,10 +167,18 @@ object PoiMap {
         val cs = view.mapboxMap.cameraState
         val z = cs.zoom
         val enabled = cats.filter { on(c, it.key) }
+        if (enabled.isNotEmpty() && z < 11.0 && zoomPending) {
+            zoomPending = false
+            view.mapboxMap.setCamera(CameraOptions.Builder().zoom(12.0).build())
+            return
+        }
         if (enabled.isEmpty() || z < 11.0) {
+            zoomPending = false
+            if (enabled.isNotEmpty() && System.currentTimeMillis() - hintAt > 60_000) { hintAt = System.currentTimeMillis(); say(T.t("Zoom in to see the map items you selected.")) }
             if (lastKey != "off") { lastKey = "off"; setItems(view, emptyList()) }
             return
         }
+        zoomPending = false
         // the visible cells (a little more than the screen)
         val half = 360.0 / Math.pow(2.0, z) * (view.width / view.resources.displayMetrics.density) / 512.0
         val halfLat = half * view.height.toDouble() / view.width.toDouble()
@@ -176,7 +195,12 @@ object PoiMap {
             val need = enabled.filter { cat -> val t = cell?.fetched?.get(cat.key); t == null || now - t > TTL }
             if (need.isNotEmpty()) missing.add(Triple(i, j, need))
         }
-        if (missing.isNotEmpty() && !busy && now - lastOkAt > 0) fetch(missing.first())
+        if (missing.isNotEmpty() && !busy && now - lastOkAt > 0) {
+            val cLat = cs.center.latitude(); val cLon = cs.center.longitude()
+            missing.sortBy { m -> Math.abs((m.first + 0.5) * CELL - cLat) + Math.abs((m.second + 0.5) * CELL - cLon) }
+            if (now - loadToastAt > 30_000) { loadToastAt = now; say(T.t("Loading the map items…") + " " + missing.first().third.joinToString(", ") { it.title }) }
+            fetch(missing.first())
+        }
         if (key != lastKey) {
             lastKey = key
             val out = ArrayList<Item>()
@@ -264,6 +288,7 @@ object PoiMap {
                 val els = r.json?.optJSONArray("elements")
                 if (els == null) {
                     NovaLog.warn("POI", "Map items not available (HTTP ${r.code})")
+                    if (System.currentTimeMillis() - errToastAt > 60_000) { errToastAt = System.currentTimeMillis(); say(T.t("Map items could not be loaded now (the map data server is busy). Nova tries again.")) }
                     // try this cell again later
                     val cell = cells.getOrPut("$i|$j") { Cell(ArrayList(), HashMap()) }
                     for (c in need) cell.fetched[c.key] = System.currentTimeMillis() - TTL + 60_000

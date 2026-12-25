@@ -655,7 +655,7 @@ open class SettingsActivity : NovaActivity() {
         val ctx = this
         val rows = ArrayList<View>()
         PoiMap.cats.forEachIndexed { i, c ->
-            rows.add(Ui.switchRow(ctx, p, c.emoji, "#26A69A", "4.${i + 1}", c.title, PoiMap.on(ctx, c.key)) { Prefs.setPoiOn(ctx, c.key, it); PoiMap.changed() })
+            rows.add(Ui.switchRow(ctx, p, c.emoji, "#26A69A", "4.${i + 1}", c.title, PoiMap.on(ctx, c.key)) { Prefs.setPoiOn(ctx, c.key, it); PoiMap.selectionChanged() })
         }
         addCard(rows)
         val n = PoiMap.userCams(ctx).size
@@ -1197,8 +1197,18 @@ open class SettingsActivity : NovaActivity() {
                 savedRow.setOnClickListener { startActivity(Intent(ctx, SavedRoutesActivity::class.java)) }
                 addCard(listOf(
                     Ui.switchRow(ctx, p, "📶", "#1EA7E8", "5.12", "Save routes on Wi-Fi", Prefs.saveRoutes(ctx)) { Prefs.setSaveRoutes(ctx, it) },
-                    savedRow
+                    savedRow,
+                    Ui.switchRow(ctx, p, "💾", "#1EA7E8", "5.14", "Save every finished trip automatically", Prefs.autoSaveTrips(ctx)) { Prefs.setAutoSaveTrips(ctx, it) },
+                    Ui.switchRow(ctx, p, "👪", "#1EA7E8", "5.15", "Share my finished trips with the room", Prefs.shareTrips(ctx)) { Prefs.setShareTrips(ctx, it) },
+                    Ui.row(ctx, p, "📤", "#1EA7E8", "5.16", "Export my saved trips", "One file in Download/NovaNavigation/Trips") {
+                        TBuilder(ctx).setTitle("Export the saved trips?")
+                            .setMessage("All routes you saved (also the automatic trip saves) are written as one file with their coordinates. The file is not part of the backup.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Export") { _, _ -> Thread { val n = TripShare.exportAll(ctx); runOnUiThread { T.toast(ctx, if (n != null) "Saved: Download/NovaNavigation/Trips/$n" else "The export failed.", Toast.LENGTH_LONG).show() } }.start() }
+                            .show()
+                    }
                 ))
+                addNote("5.14 to 5.16 (build 121): at the end of every real trip Nova saves its route by itself (no question, so it cannot be cancelled by mistake) and keeps it for ever in Saved routes (5.13); delete it there when you do not need it. Saved trips are not part of the backup; 5.16 exports them as one file with coordinates. 5.15: each finished trip is also sent to the trusted phones of your room (needs file transfer 23.1 on, both phones); the other phone gets a notification and adds it with one tap.")
                 addNote("5.12: every route you start, and the routes to your usual places from Home, are saved on this phone while it is on Wi-Fi (never on mobile data), with the map 2 km each side. With no data you can start them from 5.13 and drive them with voice, lanes, cameras and signals; Nova cannot find a new road with no data and only shows the way back to the route. Saved routes are not in the backup.")
                 content.addView(Ui.header(ctx, p, "Automatic map around me"))
                 addCard(listOf(
@@ -2022,9 +2032,18 @@ open class SettingsActivity : NovaActivity() {
                     thread {
                         val msg = test(k.key)
                         val ok = msg.startsWith("✓")
-                        if (ok || msg.startsWith("✗")) Prefs.setKeyStatus(ctx, sid, ok, msg.removePrefix("✗").removePrefix("✓").trim().substringBefore(". ").take(90))
+                        if (ok || msg.startsWith("✗")) { Prefs.setKeyStatus(ctx, sid, ok, msg.removePrefix("✗").removePrefix("✓").trim().substringBefore(". ").take(90)); KeyGuard.setValid(ctx, k.key, ok, msg.take(100)) }
                         runOnUiThread { render(); TBuilder(ctx).setMessage(msg).setPositiveButton("OK", null).show() }
                     }
+                    Unit
+                }
+                val ren = KeyGuard.renew(ctx, k.key)
+                if (ren.isNotEmpty()) card.addView(NTextView(ctx).apply { text = "📅 " + T.t("Renewal date") + ": " + ren; textSize = 12f; setTextColor(p.sub); setPadding(dp(34), 0, 0, dp(6)) })
+                val doRenew = {
+                    val input = NEditText(ctx).apply { setSingleLine(); setText(KeyGuard.renew(ctx, k.key)); hint = "2027-01-05" }
+                    TBuilder(ctx).setTitle("Renewal date of this key").setMessage("A remark for you, shown on the key. Nova tests the key by itself every few minutes while it is blocked.").setView(input)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save") { _, _ -> KeyGuard.setRenew(ctx, k.key, input.text.toString()); render() }.show()
                     Unit
                 }
                 val doAgain = {
@@ -2071,6 +2090,7 @@ open class SettingsActivity : NovaActivity() {
                     names.add(T.t("✔ Test")); acts.add { doTest() }
                     if (resting) { names.add(T.t("↻ Use again")); acts.add { doAgain() } }
                     names.add(T.t("✎ Rename")); acts.add { doRename() }
+                    names.add(T.t("📅 Renewal date")); acts.add { doRenew() }
                     if (i > 0) { names.add(T.t("↑ Move up")); acts.add { doMove(-1) } }
                     if (i < keys.size - 1) { names.add(T.t("↓ Move down")); acts.add { doMove(1) } }
                     names.add(T.t("🗑 Delete")); acts.add { doDelete() }

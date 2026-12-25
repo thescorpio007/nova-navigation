@@ -17,7 +17,7 @@ typealias Ctx = android.content.Context
  * When a model is full it first tries another model of the same key. Never throws.
  */
 object Ai {
-    const val MAX_KEYS = 5
+    const val MAX_KEYS = 10
     val providers = listOf("gemini" to "Gemini", "groq" to "Groq", "mistral" to "Mistral")
 
     fun label(p: String) = providers.firstOrNull { it.first == p }?.second ?: p
@@ -279,8 +279,9 @@ object Ai {
 
     /** Returns the answer or an error; allFailed means no key of this assistant could answer. */
     fun ask(c: Ctx, question: String, provider: String = Prefs.aiProvider(c), extra: String? = null): Outcome {
-        val keys = Prefs.aiKeys(c, provider)
-        if (keys.isEmpty()) return Outcome(null, "No ${label(provider)} key yet. Add it in Settings › Ask AI.", true)
+        val all = Prefs.aiKeys(c, provider)
+        if (all.isEmpty()) return Outcome(null, "No ${label(provider)} key yet. Add it in Settings › Ask AI.", true)
+        val keys = KeyGuard.order(c, all) { it.key }.ifEmpty { all }
         val sys = system(Prefs.guideLang(c), extra)
         val now = System.currentTimeMillis()
         var tried = 0
@@ -295,6 +296,7 @@ object Ai {
                 when (rep.kind) {
                     Kind.OK -> {
                         if (k.coolUntil != 0L) clearMarks(c, provider, k.key)
+                        KeyGuard.setValid(c, k.key, true, "ok")
                         NovaLog.info("AI", "${label(provider)} key '${k.name}' answered with $m")
                         return Outcome(rep.text, null)
                     }
@@ -312,9 +314,12 @@ object Ai {
             }
             if (refused) {
                 mark(c, provider, k.key, 0L, true)
+                KeyGuard.setValid(c, k.key, false, "refused")
                 NovaLog.warn("AI", "${label(provider)} key '${k.name}' was refused")
+                KeyGuard.blocked(c, label(provider), k.name, keys.firstOrNull { it.key != k.key && !it.refused && it.coolUntil <= System.currentTimeMillis() && KeyGuard.valid(c, it.key) != false }?.name, "refused")
             } else if (limited != null) {
                 mark(c, provider, k.key, System.currentTimeMillis() + limited.coolMs, false)
+                KeyGuard.blocked(c, label(provider), k.name, keys.firstOrNull { it.key != k.key && !it.refused && it.coolUntil <= System.currentTimeMillis() && KeyGuard.valid(c, it.key) != false }?.name, "limit")
                 NovaLog.info("AI", "${label(provider)} key '${k.name}' rests until ${timeText(System.currentTimeMillis() + limited.coolMs)}")
             }
         }

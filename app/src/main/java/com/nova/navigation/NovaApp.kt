@@ -20,6 +20,7 @@ class NovaApp : Application() {
         try { Thread { DownloadStore.ensureFolders(applicationContext) }.start() } catch (_: Throwable) {}
         // after Shut off the hourly search stays off until Nova is opened again (a light daily job runs instead)
         if (!Prefs.shutOff(this)) UpdateWatcher.start(this)
+        try { KeyGuard.start(this) } catch (_: Throwable) {}
     }
 
     companion object {

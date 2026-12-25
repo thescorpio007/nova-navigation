@@ -54,7 +54,7 @@ object Trips {
     }
 
     fun add(c: Context, t: Trip) {
-        write(c, (list(c) + t).sortedByDescending { it.startedAt }.take(500))
+        write(c, (list(c) + t).sortedByDescending { it.startedAt }.take(100000))
         NovaLog.info("TRIPS", "Trip saved${if (t.sim) " (simulation)" else ""}: ${Units.distance(t.distanceM)}")
     }
 

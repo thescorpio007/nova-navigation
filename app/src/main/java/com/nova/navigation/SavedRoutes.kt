@@ -296,6 +296,18 @@ object SavedRoutes {
     } catch (_: Throwable) { false }
 
     /** Saves the route exactly as it is, under your name. Never replaced by the automatic saves. The map strip is added when on Wi-Fi. */
+    @Volatile var lastMineId = ""
+
+    /** Build 121: a trip shared by a room phone is added under its sender's name. */
+    fun importShared(c: Context, j: JSONObject, sender: String): Boolean = try {
+        val r = fromJson(j.getJSONObject("route"))
+        val dest = Point.fromLngLat(j.getDouble("dx"), j.getDouble("dy"))
+        val ok = saveMine(c, r, j.optString("label", j.optString("dn")).take(50) + " · " + sender, j.optString("dn"), dest, j.optString("fn"))
+        ok
+    } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "A shared trip could not be added: ${e.message}"); false }
+
+    fun rawRoute(c: Context, id: String): String? = try { routeFile(c, id).readText() } catch (_: Throwable) { null }
+
     fun saveMine(c: Context, r: Routing.RouteInfo, label: String, destName: String, dest: Point, fromName: String): Boolean {
         if (r.points.size < 2) return false
         val from = r.points.first()
@@ -304,6 +316,7 @@ object SavedRoutes {
         val item = Item(id, destName, dest.longitude(), dest.latitude(), fromName, from.longitude(), from.latitude(), System.currentTimeMillis(), "mine", "", r.distanceM, r.durationS, r.provider)
         item.label = label
         writeList(c, list(c) + item)
+        lastMineId = id
         NovaLog.info("SAVEDROUTE", "Saved by hand: $label (${"%.1f".format(Locale.US, r.distanceM / 1000.0)} km)")
         if (onWifi(c)) thread { try { ensureMap(c, id) } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Map strip failed: ${e.message}") } }
         return true

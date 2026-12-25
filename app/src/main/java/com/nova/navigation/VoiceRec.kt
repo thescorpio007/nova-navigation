@@ -80,12 +80,13 @@ object VoiceRec {
         val order = listOf("groq", "gemini")
         for (p in order) {
             val now = System.currentTimeMillis()
-            val keys = Prefs.aiKeys(c, p).filter { !it.refused && it.coolUntil < now }
+            val keys = KeyGuard.order(c, Prefs.aiKeys(c, p).filter { !it.refused && it.coolUntil < now }) { it.key }
             for (k in keys) {
                 try {
                     val r = if (p == "groq") viaGroq(k.key, f, lang) else viaGemini(c, k.key, f, lang)
-                    if (r.first != null) { NovaLog.info("VOICE", "${Ai.label(p)} understood the voice (${f.length() / 1024} KB)"); return Out(r.first, null) }
+                    if (r.first != null) { KeyGuard.setValid(c, k.key, true, "ok"); NovaLog.info("VOICE", "${Ai.label(p)} understood the voice (${f.length() / 1024} KB)"); return Out(r.first, null) }
                     lastErr = r.second
+                    if (r.second.contains("HTTP 401") || r.second.contains("HTTP 403")) KeyGuard.setValid(c, k.key, false, r.second)
                     NovaLog.warn("VOICE", "${Ai.label(p)}: ${r.second}")
                 } catch (e: Throwable) {
                     lastErr = "No connection or ${Ai.label(p)} is unreachable."

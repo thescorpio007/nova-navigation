@@ -390,6 +390,12 @@ object CarLink {
     @Volatile private var joinUntil = 0L
     @Volatile var nameChanged = false
 
+    /** Owner: the keys go to every room phone (encrypted room link). */
+    fun sendKeysToRoom(c: Context) {
+        val j = KeyGuard.keysLine(c) ?: return
+        for (p in peers) if (p.room && p.key != null) sendTo(p, j)
+    }
+
     /** Sends the new room name (with its time) to every room phone. */
     fun broadcastName(c: Context) {
         val r = Room.get(c) ?: return
@@ -467,6 +473,10 @@ object CarLink {
             "kick" -> if (p.room) {
                 val r = Room.get(c) ?: return
                 if (r.id == j.optString("id") && r.owner == p.addr) { NovaLog.warn("ROOM", "The owner removed this phone from the room"); Room.leave(c); handler.post { try { android.widget.Toast.makeText(c, T.t("You were removed from the room"), android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} } }
+            }
+            "keys" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.id == j.optString("id") && r.owner == p.addr && !r.mine) KeyGuard.applyShared(c, j)
             }
             "rekey" -> if (p.room || true) {
                 if (Room.applyRekey(c, j, p.addr)) { wake() }
@@ -702,7 +712,7 @@ object CarLink {
         thread {
             try {
                 broadcast(buildLine(null, false))
-                if (p.room) sendMembers(p)
+                if (p.room) { sendMembers(p); ctx?.let { cx9 -> KeyGuard.keysLine(cx9)?.let { sendTo(p, it) } } }
                 val rd = reader ?: BufferedReader(InputStreamReader(s.inputStream))
                 while (g == gen) {
                     var line = rd.readLine() ?: break

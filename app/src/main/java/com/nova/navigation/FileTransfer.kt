@@ -268,9 +268,15 @@ object FileTransfer {
                         val h = sha { inc.part.inputStream() }
                         if (h != inc.sha) { why = "checksum differs"; inc.part.delete() }
                         else {
-                            ok = DownloadStore.copyFile(c, FROM, uniqueName(c, inc.name), inc.part, "application/octet-stream")
-                            if (!ok) why = "could not save"
-                            else inc.part.delete()
+                            if (inc.name.endsWith(TripShare.EXT)) {
+                                ok = TripShare.received(c, inc.part.readBytes(), inc.from)
+                                if (!ok) why = "not a trip file"
+                                inc.part.delete()
+                            } else {
+                                ok = DownloadStore.copyFile(c, FROM, uniqueName(c, inc.name), inc.part, "application/octet-stream")
+                                if (!ok) why = "could not save"
+                                else inc.part.delete()
+                            }
                         }
                     }
                 } catch (e: Throwable) { why = e.message ?: "error" }

@@ -12,7 +12,7 @@ object MapItemsPanel {
         TBuilder(act).setTitle("Map items")
             .setMultiChoiceItems(names, checked) { _, i, on ->
                 Prefs.setPoiOn(act, cats[i].key, on)
-                PoiMap.changed()
+                PoiMap.selectionChanged()
             }
             .setNegativeButton("Close", null)
             .setPositiveButton("Settings 4 · Map items") { _, _ -> act.startActivity(Intent(act, SettingsActivity::class.java).putExtra("page", "mapitems")) }

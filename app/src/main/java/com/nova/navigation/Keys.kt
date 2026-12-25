@@ -48,7 +48,13 @@ object Keys {
     /** Keys that are not resting, in order. */
     fun usable(c: Context, prov: String): List<String> {
         val now = System.currentTimeMillis()
-        return list(c, prov).filter { it.coolUntil <= now }.map { it.key }
+        return KeyGuard.order(c, list(c, prov).filter { it.coolUntil <= now }) { it.key }.map { it.key }
+    }
+
+    /** A key passed its silent test again: it stops resting. */
+    fun clearRest(c: Context, prov: String, key: String) {
+        val l = list(c, prov)
+        if (l.any { it.key == key && it.coolUntil != 0L }) save(c, prov, l.map { if (it.key == key) Prefs.AiKey(it.name, it.key, 0L, false) else it })
     }
 
     /** The key in use now: the first one that is not resting, else key 1 (tried anyway), else empty. */
@@ -85,11 +91,10 @@ object Keys {
         if (l[idx].coolUntil > now) return           // already resting
         val rested = l.map { if (it.key == key) Prefs.AiKey(it.name, it.key, now + REST_MS, false) else it }
         save(c, prov, rested)
-        val next = rested.firstOrNull { it.coolUntil <= now }
+        KeyGuard.setValid(c, key, false, why)
+        val next = KeyGuard.order(c, rested.filter { it.coolUntil <= now }) { it.key }.firstOrNull()
         NovaLog.warn("KEYS", "${title(prov)} ${l[idx].name} rests until tomorrow ($why)" + (if (next != null) "; using ${next.name}" else "; no other key is ready"))
-        val msg = if (next != null) "${title(prov)} ${l[idx].name} cannot be used now ($why). Nova switched to ${next.name}."
-            else "${title(prov)} ${l[idx].name} cannot be used now ($why). No other key is ready."
-        main.post { try { T.toast(c, msg, android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
+        KeyGuard.blocked(c, title(prov), l[idx].name, next?.name, why)
     }
 
     /**

@@ -1726,14 +1726,15 @@ class NavSession(
         val id = lastSavedTripId
         if (id == 0L) return
         val t = Trips.list(act).firstOrNull { it.id == id } ?: return
-        val text = Trips.km(t.distanceM) + " · " + Units.hm(t.durationS) + "\n" +
+        val autoSaved = !sim && try { TripShare.autoSave(act, route0, fromName, destName, dest) } catch (_: Throwable) { false }
+        val text = (if (autoSaved) "✓ " + T.t("Route saved automatically in Saved routes") + "\n" else "") + Trips.km(t.distanceM) + " · " + Units.hm(t.durationS) + "\n" +
             T.t("Average") + " " + String.format(Locale.US, "%.0f", t.avgKmh) + " km/h · " + T.t("top") + " " + String.format(Locale.US, "%.0f", t.maxKmh) + " km/h\n" +
             T.t("Supervisor corrections") + ": " + Supervisor.summary()
         try {
             TBuilder(act).setTitle(if (arrived) "Trip finished" else "Trip ended")
                 .setMessage(text)
                 .apply {
-                    if (!sim && SavedRoutes.hasMine(act, route0, dest).not()) {
+                    if (!sim && !autoSaved && SavedRoutes.hasMine(act, route0, dest).not()) {
                         val box = android.widget.LinearLayout(act).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(Ui.dp(act, 20), Ui.dp(act, 4), Ui.dp(act, 20), Ui.dp(act, 4)) }
                         box.addView(NTextView(act).apply {
                             this.text = "🔖 " + T.t("Save the route you started") + "?"

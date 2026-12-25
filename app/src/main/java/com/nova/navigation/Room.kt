@@ -167,6 +167,7 @@ object Room {
         val r = get(c) ?: return
         dropKnown(c, r, "")
         Prefs.setCarRoom(c, "")
+        if (!r.mine) KeyGuard.wipeShared(c)
         NovaLog.info("ROOM", "Left the room ${r.name}")
     }
 }
