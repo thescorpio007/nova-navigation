@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Nova map download fix)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Fixes the Nova offline map download: tiles were read from the wrong place in the map file, so maps saved by builds 126 and 127 could not be drawn. Those maps are removed at start and must be downloaded again in Settings 2.10."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (GPS interference guard)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: GPS interference guard (Settings 10.9): impossible GPS jumps and positions far from the network location are refused, the network location or the other phone is used instead, and the satellite badge shows a GPS warning. Each disturbance is logged."

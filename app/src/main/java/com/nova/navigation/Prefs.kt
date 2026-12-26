@@ -200,6 +200,8 @@ object Prefs {
     fun setAutoBoot(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_boot", v).apply()
     fun autoBootOpen(c: Context) = sp(c).getBoolean("auto_boot_open", true)
     fun setAutoBootOpen(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_boot_open", v).apply()
+    fun gpsGuard(c: Context) = sp(c).getBoolean("gps_guard", true)
+    fun setGpsGuard(c: Context, v: Boolean) = sp(c).edit().putBoolean("gps_guard", v).apply()
     fun fuseLight(c: Context) = sp(c).getBoolean("fuse_light", false)
     fun setFuseLight(c: Context, v: Boolean) = sp(c).edit().putBoolean("fuse_light", v).apply()
     fun fuseGyro(c: Context) = sp(c).getBoolean("fuse_gyro", true)

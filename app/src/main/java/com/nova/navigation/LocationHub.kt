@@ -60,6 +60,19 @@ object LocationHub {
     /** build 66: the basic jump limit in metres; set from the Brain rule "gps_jump" (0 = the rule is off). */
     @Volatile var jumpBaseM = 80.0
 
+    // ---- build 130: protection against GPS interference (jamming and spoofing)
+    @Volatile var guardOn = true
+    /** True while the satellite positions look false (repeated impossible jumps, or far from the network position). */
+    @Volatile var disturbed = false
+        private set
+    private var disturbedAt = 0L
+    private var dRefused = 0
+    private var dStreak = 0
+    private var jumpLogN = 0
+    private var lastNet: Location? = null
+    private var lastNetAt = 0L
+    private val jumpTimes = ArrayDeque<Long>()
+
     // ---- speed (build 65): GPS speed first, then movement between fixes, then the other phone. The chip shows how old it is.
     /** The best speed in metres per second, and where it came from ("GPS", "Fused", "Move", "Phone 2", "Sim"). */
     @Volatile var speedMs = 0.0
@@ -186,6 +199,7 @@ object LocationHub {
         val age = ageS()
         val used = status?.used ?: 0
         if (age > 10) return 0
+        if (guardOn && disturbed) return 1
         if (used >= 4 && l.hasAccuracy() && l.accuracy <= 20f && age < 5) return 2
         if (used < 4 && lastSource == "GPS" && age < 5 && used > 0) return 1
         if (age < 10 && (!l.hasAccuracy() || l.accuracy > 20f || used < 4)) return 1
@@ -196,6 +210,8 @@ object LocationHub {
     fun start(c: Context) {
         refs++
         phoneFirst = Prefs.phonePosFirst(c)
+        guardOn = Prefs.gpsGuard(c)
+        if (!guardOn) disturbed = false
         register(c)
     }
 
@@ -307,6 +323,7 @@ object LocationHub {
     /** Simulation: forget the last position (so a rewind is not taken for a jump) and use only simulated fixes. */
     fun simBegin() {
         simActive = true
+        disturbed = false; dRefused = 0; dStreak = 0; jumpTimes.clear()
         lastLoc = null; lastOwn = null; lastAcceptedAt = 0L; lastOwnAt = 0L
         rejects = 0; lossStart = 0L; lossFrom = null
         spPrev = null; speedAt = 0L; speedSrc = ""; speedMs = 0.0
@@ -324,17 +341,57 @@ object LocationHub {
         commit(l, "Sim", if (l.hasAccuracy()) l.accuracy else 5f)
     }
 
+    /** Build 130: is this satellite position believable? False when it is far from the network position or from where we were. */
+    private fun guardCheck(l: Location, src: String, now: Long, acc: Float): Boolean {
+        val prev = lastLoc
+        val net = lastNet
+        var why: String? = null
+        var immediate = false
+        if (net != null && now - lastNetAt < 20000) {
+            val dn = dist(l, net)
+            val lim = max(2000.0, (if (net.hasAccuracy()) net.accuracy.toDouble() else 100.0) * 3.0 + acc)
+            if (dn > lim) {
+                val sameAsBefore = prev != null && ageS() < 5 && dist(prev, l) <= max(150.0, (if (prev.hasSpeed()) prev.speed.toDouble() else 0.0) * 4.0 + 60.0)
+                if (!sameAsBefore) { why = "${dn.toInt()} m from the network position"; immediate = true }
+            }
+        }
+        if (why == null && prev != null && disturbed) {
+            val dt = max((now - lastAcceptedAt) / 1000.0, 1.0)
+            val d = dist(prev, l)
+            if (d > 1500.0 + 40.0 * min(dt, 900.0)) why = "${d.toInt()} m from the last good position in ${dt.toInt()} s"
+        }
+        if (why == null) return true
+        noteJump(now, why, immediate, src, acc)
+        return false
+    }
+
+    private fun noteJump(now: Long, why: String, immediate: Boolean, src: String, acc: Float) {
+        if (!guardOn) return
+        dRefused++; dStreak = 0
+        jumpTimes.addLast(now)
+        while (jumpTimes.isNotEmpty() && now - jumpTimes.first() > 60000L) jumpTimes.removeFirst()
+        if (!disturbed && (immediate || jumpTimes.size >= 3)) {
+            disturbed = true; disturbedAt = now; dRefused = 1
+            NovaLog.warn("GPS", "GPS looks disturbed ($why, source $src, claimed accuracy ${acc.toInt()} m). Nova ignores these positions and uses the network location or the other phone.")
+        } else if (disturbed && dRefused % 25 == 0) {
+            NovaLog.warn("GPS", "GPS still disturbed: $dRefused positions refused so far ($why)")
+        }
+    }
+
     private fun onLoc(l: Location, src: String) {
         if (simActive) return
         val now = SystemClock.elapsedRealtime()
         val acc = if (l.hasAccuracy()) l.accuracy else 50f
-        if (src == "GPS") lastGpsAt = now
-        if (acc > 60f) return
+        if (src == "Network" && acc <= 300f) { lastNet = l; lastNetAt = now }
+        if (src == "GPS" && !(guardOn && disturbed)) lastGpsAt = now
+        val loose = guardOn && disturbed && src == "Network"
+        if (acc > (if (loose) 150f else 60f)) return
         if (phoneFirst && now - lastRemoteAt < 3000) return      // the phone's position comes first while it arrives
         if (src != "GPS") {
             if (now - lastGpsAt < 3000) return      // the GPS chip is fresh: it wins
-            if (acc > 40f) return
+            if (acc > (if (loose) 150f else 40f)) return
         }
+        if (guardOn && (src == "GPS" || src == "Fused") && !guardCheck(l, src, now, acc)) return
         commit(l, src, acc)
     }
 
@@ -350,7 +407,8 @@ object LocationHub {
             if (dt < 10.0 && d > limit && rejects < 3) {
                 rejects++
                 jumpsIgnored++
-                NovaLog.warn("GPS", "Jump ignored: ${d.toInt()} m in ${"%.1f".format(dt)} s, accuracy ${acc.toInt()} m, source $src")
+                if (jumpLogN++ < 5 || jumpLogN % 20 == 0) NovaLog.warn("GPS", "Jump ignored: ${d.toInt()} m in ${"%.1f".format(dt)} s, accuracy ${acc.toInt()} m, source $src")
+                if (src == "GPS" || src == "Fused") noteJump(now, "jump of ${d.toInt()} m in ${"%.1f".format(dt)} s", false, src, acc)
                 return
             }
         }
@@ -367,6 +425,15 @@ object LocationHub {
         lastLoc = l
         lastSource = src
         lastAcceptedAt = now
+        if (src == "GPS") lastGpsAt = now
+        if (disturbed && (src == "GPS" || src == "Fused")) {
+            dStreak++
+            if (dStreak >= 20) {
+                disturbed = false
+                NovaLog.info("GPS", "GPS is normal again after ${(now - disturbedAt) / 1000} s ($dRefused positions were refused)")
+                dRefused = 0; dStreak = 0; jumpTimes.clear()
+            }
+        }
         try { SensorFusion.learn(l) } catch (_: Throwable) {}
         try { updateSpeed(l, src, now) } catch (e: Throwable) { NovaLog.warn("SPEED", "Speed update failed: ${e.message}") }
         if (src != "Car link" && src != "Sim") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
