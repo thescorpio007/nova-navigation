@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Settings in number order, duplicate areas)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Settings pages and rows are shown in number order (numbers unchanged); duplicate offline areas are removed (checked at start, after each download and when the list opens), date and time added on every area line, readable names for saved-route strips."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Nova map tile fix)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: The Nova offline map unpacks every tile inside the app before the map engine sees it (fixes the blank Nova map with content decoding errors). The log records a self-test tile per saved map and any bad tile. A message tells you when no saved Nova map covers your place."

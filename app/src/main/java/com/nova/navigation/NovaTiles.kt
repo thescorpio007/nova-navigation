@@ -556,6 +556,7 @@ object NovaTiles {
                     cur.close()
                 } catch (_: Throwable) { }
                 out.add(Src(d, gz))
+                selfTest(m.name, d)
             } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Could not open ${m.name}: ${ex.message}") }
         }
         srcs = out
@@ -578,6 +579,33 @@ object NovaTiles {
         }
         NovaLog.info("NOVAMAP", "Tile server on 127.0.0.1:$port")
         return port
+    }
+
+    private val badCount = AtomicInteger(0)
+    private val okLogged = AtomicInteger(0)
+    private fun badTile(z: Int?, x: Int?, y: Int?, raw: ByteArray, why: String?) {
+        if (badCount.getAndIncrement() >= 12) return
+        val head = raw.take(8).joinToString(" ") { String.format("%02x", it.toInt() and 0xff) }
+        NovaLog.warn("NOVAMAP", "Bad tile $z/$x/$y: ${raw.size} bytes, starts $head, $why")
+    }
+
+    /** One test tile per saved map, logged once, so a problem can be seen from the log. */
+    private fun selfTest(name: String, d: SQLiteDatabase) {
+        try {
+            val cur = d.rawQuery("select z, x, y, d from tiles where z >= 10 limit 1", null)
+            if (cur.moveToFirst()) {
+                val raw = cur.getBlob(3)
+                val head = raw.take(4).joinToString(" ") { String.format("%02x", it.toInt() and 0xff) }
+                var res: String
+                try {
+                    val plain = if (raw.size >= 2 && (raw[0].toInt() and 0xff) == 0x1f && (raw[1].toInt() and 0xff) == 0x8b)
+                        GZIPInputStream(ByteArrayInputStream(raw)).readBytes() else raw
+                    res = "unpacks to ${plain.size} bytes"
+                } catch (ex: Throwable) { res = "does NOT unpack (${ex.message})" }
+                NovaLog.info("NOVAMAP", "Self-test $name: tile ${cur.getInt(0)}/${cur.getInt(1)}/${cur.getInt(2)}, ${raw.size} bytes, starts $head, $res")
+            } else NovaLog.warn("NOVAMAP", "Self-test $name: no tile found at zoom 10 or more")
+            cur.close()
+        } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Self-test $name failed: ${ex.message}") }
     }
 
     private fun send(s: Socket, code: Int, msg: String, type: String, body: ByteArray, gzip: Boolean) {
@@ -607,8 +635,25 @@ object NovaTiles {
                         if (data != null) break
                     }
                 }
-                if (data != null) send(s, 200, "OK", "application/x-protobuf", data, gz)
-                else send(s, 404, "Not Found", "text/plain", ByteArray(0), false)
+                val raw = data
+                if (raw != null && raw.isNotEmpty()) {
+                    // The phone unpacks the tile itself, so the map engine always gets plain data (no content decoding on its side).
+                    var body: ByteArray = raw
+                    var good = true
+                    if (raw.size >= 2 && (raw[0].toInt() and 0xff) == 0x1f && (raw[1].toInt() and 0xff) == 0x8b) {
+                        try { body = GZIPInputStream(ByteArrayInputStream(raw)).readBytes() }
+                        catch (ex: Throwable) { good = false; badTile(z, x, y, raw, ex.message) }
+                    } else if (gz) {
+                        good = false; badTile(z, x, y, raw, "marked packed but no gzip header")
+                    }
+                    if (good) {
+                        if (okLogged.getAndIncrement() < 3) NovaLog.info("NOVAMAP", "Tile $z/$x/$y sent: ${raw.size} bytes stored, ${body.size} bytes plain")
+                        send(s, 200, "OK", "application/x-protobuf", body, false)
+                    } else send(s, 404, "Not Found", "text/plain", ByteArray(0), false)
+                } else {
+                    if (raw != null) badTile(z, x, y, raw, "empty tile")
+                    send(s, 404, "Not Found", "text/plain", ByteArray(0), false)
+                }
             } else if (path.startsWith("/f/")) {
                 val parts = path.removePrefix("/f/").substringBefore('?').split("/")
                 val stack = java.net.URLDecoder.decode(parts.getOrNull(0) ?: "", "UTF-8").substringBefore(',').trim()

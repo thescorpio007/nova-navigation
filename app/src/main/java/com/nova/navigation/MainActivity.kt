@@ -548,6 +548,7 @@ class MainActivity : NovaActivity() {
             mv.mapboxMap.loadStyle(BaseMaps.styleUri(this, pal.night)) { st ->
                 NovaLog.info("MAP", "Style loaded (${if (pal.night) "night" else "day"}, ${BaseMaps.title(this)})")
                 styleReady = true
+                try { if (Prefs.baseMap(this) == "nova_test" && NovaTiles.hasAny(this) && !NovaTiles.coversHere(this)) T.toast(this, "No saved Nova map covers this place. Download one in Settings 2.10.", Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
                 BaseMaps.apply(this, st, pal.night)
                 BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
                 if (routes.isNotEmpty()) drawRoutes()
