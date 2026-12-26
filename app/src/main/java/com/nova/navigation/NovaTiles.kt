@@ -102,6 +102,27 @@ object NovaTiles {
         } finally { db.close() }
     } catch (_: Throwable) { null }
 
+    /** True for a finished map written by builds 126 and 127: its tiles were read from the wrong place and cannot be drawn. */
+    private fun oldFormat(f: File): Boolean = try {
+        val db = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            var v: String? = null
+            val cur = db.rawQuery("select v from meta where k='v'", null)
+            if (cur.moveToFirst()) v = cur.getString(0)
+            cur.close()
+            v != "2"
+        } finally { db.close() }
+    } catch (_: Throwable) { false }
+
+    @Volatile private var removedOld = 0
+    /** A one-time note when damaged maps of builds 126 and 127 were removed. */
+    fun takeRemovedNote(): String? {
+        val n = removedOld
+        if (n <= 0) return null
+        removedOld = 0
+        return "Nova maps saved by builds 126 and 127 were damaged and were removed. Download them again in Settings 2.10."
+    }
+
     @Synchronized fun list(c: Context): List<MapInfo> {
         cache?.let { return it }
         val d = dir(c)
@@ -110,6 +131,10 @@ object NovaTiles {
         for (f in d.listFiles() ?: emptyArray()) {
             if (f.name.endsWith(".novamap.part")) { if (System.currentTimeMillis() - f.lastModified() > 3L * 24 * 3600 * 1000) f.delete(); continue }
             if (!f.name.endsWith(".novamap")) continue
+            if (oldFormat(f)) {
+                try { f.delete(); removedOld++; NovaLog.warn("NOVAMAP", "Removed ${f.name}: saved by build 126 or 127, its tiles are damaged") } catch (_: Throwable) {}
+                continue
+            }
             readInfo(f)?.let { out.add(it) }
         }
         out.sortByDescending { it.updated }
@@ -340,7 +365,7 @@ object NovaTiles {
                             val local = ArrayList<Item>()
                             for (y in cl[2]..cl[3]) {
                                 val en = rem.find(tileId(cl[0], cl[1], y))
-                                if (en != null) local.add(Item(cl[0], cl[1], y, en.offset, en.length))
+                                if (en != null) local.add(Item(cl[0], cl[1], y, rem.dataOff + en.offset, en.length))
                             }
                             list.addAll(local)
                         } catch (ex: Throwable) { failed.incrementAndGet(); lastErr[0] = ex.message }
@@ -378,7 +403,7 @@ object NovaTiles {
             val cur = db.rawQuery("select k, v from meta", null)
             while (cur.moveToNext()) m[cur.getString(0)] = cur.getString(1)
             cur.close()
-            m["url"] == p.url && m["w"] == p.w.toString() && m["s"] == p.s.toString() && m["e"] == p.e.toString() && m["n"] == p.n.toString() && m["maxz"] == p.maxz.toString()
+            m["v"] == "2" && m["url"] == p.url && m["w"] == p.w.toString() && m["s"] == p.s.toString() && m["e"] == p.e.toString() && m["n"] == p.n.toString() && m["maxz"] == p.maxz.toString()
         } finally { db.close() }
     } catch (_: Throwable) { false }
 
@@ -400,7 +425,7 @@ object NovaTiles {
                 d.execSQL("create table if not exists tiles (z integer, x integer, y integer, d blob, primary key (z, x, y))")
                 d.execSQL("create table if not exists meta (k text primary key, v text)")
                 val setMeta = { k: String, v: String -> d.execSQL("insert or replace into meta (k, v) values (?, ?)", arrayOf(k, v)) }
-                setMeta("url", p.url); setMeta("w", p.w.toString()); setMeta("s", p.s.toString()); setMeta("e", p.e.toString()); setMeta("n", p.n.toString()); setMeta("maxz", p.maxz.toString())
+                setMeta("v", "2"); setMeta("url", p.url); setMeta("w", p.w.toString()); setMeta("s", p.s.toString()); setMeta("e", p.e.toString()); setMeta("n", p.n.toString()); setMeta("maxz", p.maxz.toString())
 
                 val chunks = ArrayList<Chunk>()
                 var cur: Chunk? = null
