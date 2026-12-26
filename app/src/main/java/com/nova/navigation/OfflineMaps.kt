@@ -33,7 +33,7 @@ import kotlin.math.tan
 
 /** Offline map areas (Mapbox tile store). Map pictures only: routes and search still need internet. */
 object OfflineMaps {
-    class Area(val id: String, val label: String, val bytes: Long)
+    class Area(val id: String, val label: String, val bytes: Long, val stamp: String = "")
 
     private val styles = listOf(Style.MAPBOX_STREETS, Style.DARK)
 
@@ -60,6 +60,7 @@ object OfflineMaps {
                 val ring = g.coordinates()[0]
                 addMeta(c, Meta(id, label, "area", 14, ts, ts, ring.minOf { it.longitude() }, ring.minOf { it.latitude() }, ring.maxOf { it.longitude() }, ring.maxOf { it.latitude() }, packsFor((2 * km) * (2 * km))))
                 saveGeo(c, ts, g.toJson())
+                dedupe(c)
             }
             onDone(err)
         }
@@ -181,14 +182,14 @@ object OfflineMaps {
 
     /** A downloaded region we know about. created is also the name of its saved shape file. */
     class Meta(val id: String, val name: String, val kind: String, val maxZoom: Int, val created: Long, var updated: Long,
-               val w: Double, val s: Double, val e: Double, val n: Double, val packs: Int = 0, var released: Long = 0L)
+               val w: Double, val s: Double, val e: Double, val n: Double, val packs: Int = 0, var released: Long = 0L, var added: Long = 0L)
 
     fun metas(c: Context): List<Meta> = try {
         val a = JSONArray(Prefs.offlineMeta(c))
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
             Meta(o.getString("id"), o.getString("name"), o.getString("kind"), o.getInt("z"), o.getLong("c"), o.getLong("u"),
-                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("p", 0), o.optLong("r", 0L))
+                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("p", 0), o.optLong("r", 0L), o.optLong("a", 0L))
         }
     } catch (e: Throwable) { emptyList() }
 
@@ -196,7 +197,7 @@ object OfflineMaps {
         val a = JSONArray()
         list.forEach {
             a.put(JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("z", it.maxZoom)
-                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n).put("p", it.packs).put("r", it.released))
+                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n).put("p", it.packs).put("r", it.released).put("a", it.added))
         }
         Prefs.setOfflineMeta(c, a.toString())
     }
@@ -314,7 +315,7 @@ object OfflineMaps {
         if (!makeRoom(c, packsFor(country.areaKm2))) { onDone(overQuotaMessage(c, packsFor(country.areaKm2))); return id }
         saveGeo(c, ts, country.geoJson)
         load(c, id, geo, maxZoom, false, onProgress, onHandle) { err ->
-            if (err == null) addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2)))
+            if (err == null) { addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2))); dedupe(c) }
             else { try { geoFile(c, ts).delete() } catch (_: Throwable) {} }
             onDone(err)
         }
@@ -384,6 +385,7 @@ object OfflineMaps {
             if (err == null) {
                 val all = points
                 addMeta(c, Meta(id, name, "route", 14, ts, ts, all.minOf { it.longitude() } - 0.05, all.minOf { it.latitude() } - 0.05, all.maxOf { it.longitude() } + 0.05, all.maxOf { it.latitude() } + 0.05, packsFor(routeKm * 2.0 * halfKm)))
+                dedupe(c)
             }
             onDone(err)
         }
@@ -434,20 +436,109 @@ object OfflineMaps {
         return Pair(x.coerceIn(0, n.toInt() - 1), y.coerceIn(0, n.toInt() - 1))
     }
 
+    private fun stampText(a: Long, u: Long): String {
+        val f = SimpleDateFormat("d MMM yyyy HH:mm", Locale.US)
+        if (a <= 0L && u <= 0L) return ""
+        val first = if (a > 0L) a else u
+        return T.t("Added") + " " + f.format(java.util.Date(first)) + (if (u > 0L && Math.abs(u - first) > 60_000L) " · " + T.t("updated") + " " + f.format(java.util.Date(u)) else "")
+    }
+
+    /** Readable name: the saved-route strips are called "Saved <number>"; show the destination instead. */
+    private fun readable(c: Context, name: String): String {
+        if (!name.startsWith("Saved ")) return name
+        return try {
+            val sv = SavedRoutes.list(c).firstOrNull { x -> x.id == name.removePrefix("Saved ") }
+            if (sv != null) T.t("Saved route") + ": " + sv.destName else name
+        } catch (_: Throwable) { name }
+    }
+
     fun list(c: Context, cb: (List<Area>) -> Unit) {
         try {
             TileStore.create().getAllTileRegions { res ->
+                val ms = metas(c)
                 val out = res.value?.map {
                     val parts = it.id.split("|")
                     val second = parts.getOrNull(1) ?: "?"
                     val detail = if (second.startsWith("z")) (if (second == "z12") "roads" else "streets") else "$second km"
-                    Area(it.id, "${parts.getOrNull(0) ?: it.id} · $detail", it.completedResourceSize)
-                } ?: emptyList()
+                    val ts = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+                    val m = ms.firstOrNull { x -> x.id == it.id }
+                    val added = if (m != null && m.added > 0L) m.added else (m?.created ?: ts)
+                    val upd = m?.updated ?: ts
+                    Area(it.id, "${readable(c, parts.getOrNull(0) ?: it.id)} · $detail", it.completedResourceSize, stampText(added, upd))
+                }?.sortedBy { a -> a.label.lowercase() } ?: emptyList()
                 cb(out)
             }
         } catch (e: Throwable) {
             NovaLog.error("OFFLINE", "Could not list the areas", e)
             cb(emptyList())
+        }
+    }
+
+    @Volatile private var dedupeBusy = false
+
+    /**
+     * Build 127: the list is checked. Areas with the same name and the same detail (for example "Route to X | 10 km") are duplicates:
+     * only the newest is kept, with the date it was first added. Records whose map pictures are gone are dropped.
+     * cb gets the number of duplicates removed. Safe to call often.
+     */
+    fun dedupe(c: Context, cb: (Int) -> Unit = {}) {
+        if (dedupeBusy) { cb(0); return }
+        dedupeBusy = true
+        try {
+            TileStore.create().getAllTileRegions { res ->
+                var removed = 0
+                try {
+                    val regs = res.value
+                    if (regs != null) {
+                        val store = TileStore.create()
+                        val groups = HashMap<String, MutableList<String>>()
+                        for (r in regs) {
+                            val parts = r.id.split("|")
+                            groups.getOrPut((parts.getOrNull(0) ?: r.id) + "|" + (parts.getOrNull(1) ?: "")) { ArrayList() }.add(r.id)
+                        }
+                        val alive = HashSet<String>(regs.map { it.id })
+                        synchronized(this@OfflineMaps) {
+                            var ms = metas(c)
+                            for ((_, ids) in groups) {
+                                if (ids.size < 2) continue
+                                val sorted = ids.sortedBy { it.split("|").getOrNull(2)?.toLongOrNull() ?: 0L }
+                                val keep = sorted.last()
+                                var firstAdded = Long.MAX_VALUE
+                                for (id in sorted) {
+                                    val m = ms.firstOrNull { it.id == id }
+                                    val a = if (m != null && m.added > 0L) m.added else (m?.created ?: (id.split("|").getOrNull(2)?.toLongOrNull() ?: Long.MAX_VALUE))
+                                    if (a < firstAdded) firstAdded = a
+                                }
+                                for (id in sorted) {
+                                    if (id == keep) continue
+                                    try { store.removeTileRegion(id) } catch (e: Throwable) { NovaLog.warn("OFFLINE", "Duplicate not removed: ${e.message}") }
+                                    try { ms.firstOrNull { it.id == id }?.let { geoFile(c, it.created).delete() } } catch (_: Throwable) {}
+                                    try { SavedRoutes.remapMapId(c, id, keep) } catch (_: Throwable) {}
+                                    alive.remove(id)
+                                    removed++
+                                }
+                                ms = ms.filter { m -> m.id == keep || !sorted.contains(m.id) }
+                                if (firstAdded != Long.MAX_VALUE) ms.firstOrNull { it.id == keep }?.added = firstAdded
+                                NovaLog.info("OFFLINE", "Duplicates of ${keep.substringBefore('|')} (${keep.split("|").getOrNull(1)}) removed: ${sorted.size - 1}")
+                            }
+                            // records whose map pictures are gone (a released record stays on purpose)
+                            val gone = ms.filter { it.released == 0L && !alive.contains(it.id) }
+                            if (gone.isNotEmpty()) {
+                                NovaLog.info("OFFLINE", "Records without map pictures dropped: ${gone.size}")
+                                ms = ms.filter { m -> m.released > 0L || alive.contains(m.id) }
+                            }
+                            saveMetas(c, ms)
+                        }
+                    }
+                } catch (e: Throwable) {
+                    NovaLog.warn("OFFLINE", "Duplicate check failed: ${e.javaClass.simpleName} ${e.message}")
+                } finally { dedupeBusy = false }
+                cb(removed)
+            }
+        } catch (e: Throwable) {
+            dedupeBusy = false
+            NovaLog.warn("OFFLINE", "Duplicate check could not start: ${e.message}")
+            cb(0)
         }
     }
 

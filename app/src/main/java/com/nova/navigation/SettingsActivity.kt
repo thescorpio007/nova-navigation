@@ -103,7 +103,7 @@ open class SettingsActivity : NovaActivity() {
         setContentView(rootCol)
 
         try {
-            if (aiSub) buildAiProvider(aiId) else if (g == null) buildRoot() else buildPage(g.id)
+            if (aiSub) buildAiProvider(aiId) else if (g == null) buildRoot() else { buildPage(g.id); sortPage() }
         } catch (e: Throwable) {
             NovaLog.error("SETTINGS", "Could not build page $page", e)
             content.addView(Ui.note(this, p, "This page could not open. The problem was recorded in Issues & history."))
@@ -151,6 +151,76 @@ open class SettingsActivity : NovaActivity() {
 
     // ------------------------------------------------------------------ root list
 
+    // ------------------------------------------------------------------ build 127: rows and sections in number order
+
+    private fun numKey(v: View): List<Int>? {
+        if (v !is LinearLayout || v.childCount < 2) return null
+        val t = v.getChildAt(1) as? TextView ?: return null
+        val s = t.text.toString().trim()
+        if (!Regex("^\\d+(\\.\\d+)*$").matches(s)) return null
+        return s.split(".").map { it.toInt() }
+    }
+
+    private fun cmpKey(a: List<Int>, b: List<Int>): Int {
+        for (i in 0 until minOf(a.size, b.size)) if (a[i] != b[i]) return a[i].compareTo(b[i])
+        return a.size.compareTo(b.size)
+    }
+
+    private fun cardRows(card: LinearLayout): List<View>? {
+        val kids = (0 until card.childCount).map { card.getChildAt(it) }
+        val rows = kids.filter { numKey(it) != null }
+        val others = kids.filter { numKey(it) == null }
+        if (rows.isEmpty() || others.any { it is android.view.ViewGroup }) return null
+        return rows
+    }
+
+    /** Rows inside every card, and the sections of a page, are shown in number order (the numbers themselves never change). */
+    private fun sortPage() {
+        try {
+            for (i in 0 until content.childCount) {
+                val card = content.getChildAt(i) as? LinearLayout ?: continue
+                val rows = cardRows(card) ?: continue
+                if (rows.size < 2) continue
+                val sorted = rows.sortedWith { a, b -> cmpKey(numKey(a)!!, numKey(b)!!) }
+                if (sorted == rows) continue
+                card.removeAllViews()
+                Ui.fill(this, p, card, sorted)
+            }
+            // sections: [headers] + card + [notes]; only when the page holds nothing else between its cards
+            val kids = (0 until content.childCount).map { content.getChildAt(it) }
+            val firstCard = kids.indexOfFirst { it is LinearLayout && cardRows(it) != null }
+            if (firstCard < 0) return
+            val top = kids.subList(0, firstCard).toMutableList()
+            val rest = kids.subList(firstCard, kids.size)
+            if (rest.any { !(it is TextView || (it is LinearLayout && cardRows(it) != null)) }) return
+            class Unit2(val views: MutableList<View>, val key: List<Int>)
+            val units = ArrayList<Unit2>()
+            var pendingHdr = ArrayList<View>()
+            var cur: Unit2? = null
+            for (v in rest) {
+                if (v is LinearLayout) {
+                    val keys = cardRows(v)!!.map { numKey(it)!! }
+                    val mk = keys.minWithOrNull { a, b -> cmpKey(a, b) }!!
+                    val u = Unit2(ArrayList(pendingHdr), mk); u.views.add(v); units.add(u); cur = u; pendingHdr = ArrayList()
+                } else if (v.tag == "hdr") {
+                    pendingHdr.add(v)
+                } else {
+                    // a note: belongs to the card before it; headers collected so far then belong to the next card
+                    if (pendingHdr.isNotEmpty()) { cur?.views?.addAll(pendingHdr); pendingHdr = ArrayList() }
+                    cur?.views?.add(v)
+                }
+            }
+            if (pendingHdr.isNotEmpty()) cur?.views?.addAll(pendingHdr)
+            val sortedUnits = units.sortedWith { a, b -> cmpKey(a.key, b.key) }
+            if (sortedUnits.map { it.key } == units.map { it.key }) return
+            content.removeAllViews()
+            top.forEach { content.addView(it) }
+            sortedUnits.forEach { u -> u.views.forEach { content.addView(it) } }
+        } catch (e: Throwable) {
+            NovaLog.warn("SETTINGS", "Rows could not be sorted on page $page: ${e.message}")
+        }
+    }
+
     private fun buildRoot() {
         val search = NEditText(this).apply {
             hint = "🔍 Search settings"
@@ -179,9 +249,10 @@ open class SettingsActivity : NovaActivity() {
         }
         block("Maps", listOf("providers", "mapbase", "map", "mapitems", "offline"))
         block("Driving", listOf("navigation", "vehicle", "alerts", "voice"))
-        block("Location and connections", listOf("gps", "carlink", "sharing", "permissions"))
+        block("Location and connections", listOf("gps", "carlink", "permissions"))
         block("Your data", listOf("trips", "ai", "backup"))
-        block("App", listOf("general", "simulation", "recorder", "brain", "connector", "issues", "about"))
+        block("App", listOf("general", "simulation", "connector", "issues", "about", "recorder", "brain"))
+        block("Nova Share", listOf("sharing"))
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -1145,17 +1216,20 @@ open class SettingsActivity : NovaActivity() {
                 }
                 val mine = Ui.row(ctx, p, "🗂", "#1EA7E8", "5.3", "Downloaded areas", "Tap to see, tap an area to delete")
                 mine.setOnClickListener {
-                    OfflineMaps.list(ctx) { areas ->
-                        runOnUiThread {
-                            if (areas.isEmpty()) { T.toast(ctx, "No offline areas yet.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                            TBuilder(ctx).setTitle("Downloaded areas")
-                                .setItems(areas.map { "${it.label}  ·  ${it.bytes / 1_000_000} MB" }.toTypedArray()) { _, i ->
-                                    TBuilder(ctx).setTitle("Delete ${areas[i].label}?")
-                                        .setNegativeButton("Cancel", null)
-                                        .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(ctx, areas[i].id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
-                                        .show()
-                                }
-                                .setNegativeButton("Close", null).show()
+                    OfflineMaps.dedupe(ctx) { removed ->
+                        OfflineMaps.list(ctx) { areas ->
+                            runOnUiThread {
+                                if (areas.isEmpty()) { T.toast(ctx, "No offline areas yet.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                                if (removed > 0) T.toast(ctx, removed.toString() + " " + T.t(if (removed == 1) "duplicate removed" else "duplicates removed"), Toast.LENGTH_LONG).show()
+                                TBuilder(ctx).setTitle("Downloaded areas")
+                                    .setItems(areas.map { "${it.label}  ·  ${it.bytes / 1_000_000} MB" + (if (it.stamp.isNotEmpty()) "\n" + it.stamp else "") }.toTypedArray()) { _, i ->
+                                        TBuilder(ctx).setTitle("Delete ${areas[i].label}?")
+                                            .setNegativeButton("Cancel", null)
+                                            .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(ctx, areas[i].id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
+                                            .show()
+                                    }
+                                    .setNegativeButton("Close", null).show()
+                            }
                         }
                     }
                 }
@@ -1198,7 +1272,8 @@ open class SettingsActivity : NovaActivity() {
                         Prefs.setRouteAreaMode(ctx, areaKeys[i]); Ui.setSub(areaRow, areaLabels[i])
                     }
                 }
-                addCard(listOf(here, home, mine, country, managed, widthRow, space, autoFree, areaRow))
+                addCard(listOf(here, home, mine, country, managed, widthRow, space))
+                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 5.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 5.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (5.6).")
                 content.addView(Ui.header(ctx, p, "Saved routes"))
                 val savedRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "5.13", "Saved routes", "${SavedRoutes.list(ctx).size}")
                 savedRow.setOnClickListener { startActivity(Intent(ctx, SavedRoutesActivity::class.java)) }
@@ -1220,11 +1295,12 @@ open class SettingsActivity : NovaActivity() {
                 content.addView(Ui.header(ctx, p, "Automatic map around me"))
                 addCard(listOf(
                     Ui.switchRow(ctx, p, "🗺", "#1EA7E8", "5.8", "Keep the map around me up to date", Prefs.autoMapOn(ctx)) { Prefs.setAutoMapOn(ctx, it) },
-                    netRow, autoRow
+                    netRow, autoRow, areaRow
                 ))
                 addNote("While Nova is open it keeps one area, 25 km each side of you (Around me (auto)), downloaded without asking: at the first start, when you are more than 5 km from its centre, and when it is older than 7 days. A new area replaces the old automatic one; areas you download yourself are not touched. A small notice shows the progress for 3 seconds at a time. It never starts during a trip or a simulation. With Any network it also uses mobile data (about tens of MB each time); choose Wi-Fi only in 5.9 to save data. If it fails it tries again later; see Issues & history (AUTOMAP lines).")
                 addNote("5.11: when the offline map along your route is out of date, Automatic (the default) updates a strip around the route in the background with no question and no message (it follows the connection in 5.9, so Wi-Fi only is respected); Ask me shows the question (Later is the default); Off never updates it. If an update cannot run, Nova tries again 30 minutes later. See Issues & history (OFFLINE lines).")
-                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 5.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 5.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (5.6).")
+                content.addView(Ui.header(ctx, p, "Free space"))
+                addCard(listOf(autoFree))
             }
             "permissions" -> buildPermissions()
             "mapitems" -> buildMapItems()

@@ -43,6 +43,7 @@ object Ui {
     }
 
     fun header(c: Context, p: Theme.Pal, t: String) = NTextView(c).apply {
+        tag = "hdr"
         text = t
         textSize = 14f
         setTextColor(p.sub)

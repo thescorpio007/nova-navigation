@@ -78,13 +78,13 @@ class NovaMapsActivity : NovaActivity() {
         content.addView(Ui.header(this, p, T.t("Saved maps")))
         val maps = NovaTiles.list(this)
         if (maps.isEmpty()) content.addView(NTextView(this).apply { text = "No map downloaded yet."; textSize = 16f; setTextColor(p.text); setPadding(dp(8), dp(10), dp(8), dp(10)) })
-        val df = SimpleDateFormat("d MMM yyyy", Locale.US)
+        val dft = SimpleDateFormat("d MMM yyyy HH:mm", Locale.US)
         for (m in maps) {
             val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(10), dp(10)) }
             card.addView(NTextView(this).apply { text = m.name; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
             val age = (System.currentTimeMillis() - m.updated) / (24L * 3600 * 1000)
             card.addView(NTextView(this).apply {
-                text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + df.format(Date(m.updated)) + " · " + age + " " + T.t("days old")
+                text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + dft.format(Date(m.updated)) + " · " + age + " " + T.t("days old")
                 textSize = 12f; setTextColor(p.sub)
             })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }

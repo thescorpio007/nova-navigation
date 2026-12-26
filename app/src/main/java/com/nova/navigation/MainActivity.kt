@@ -331,6 +331,7 @@ class MainActivity : NovaActivity() {
         UpdateFlow.driving = { nav != null }
         try { MapUpdateJob.schedule(applicationContext) } catch (_: Throwable) {}
         try { watchNet() } catch (e: Throwable) { NovaLog.warn("MAP", "Network watch not started: ${e.message}") }
+        try { OfflineMaps.dedupe(applicationContext) } catch (_: Throwable) {}
         super.onCreate(savedInstanceState)
         Theme.apply(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)

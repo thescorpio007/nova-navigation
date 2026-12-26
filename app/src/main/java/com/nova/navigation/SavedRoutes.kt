@@ -88,6 +88,13 @@ object SavedRoutes {
         NovaLog.warn("SAVEDROUTE", "Could not open saved route: ${e.message}"); null
     }
 
+    /** Build 127: a duplicate map strip was removed; routes that pointed to it point to the one that was kept. */
+    fun remapMapId(c: Context, from: String, to: String) {
+        val l = list(c)
+        if (l.none { it.mapId == from }) return
+        writeList(c, l.map { x -> if (x.mapId == from) x.also { y -> y.mapId = to } else x })
+    }
+
     fun mapReady(c: Context, it: Item): Boolean = it.mapId.isNotEmpty() && OfflineMaps.metas(c).any { m -> m.id == it.mapId }
 
     /** Deletes the route, its file and its map strip. */
