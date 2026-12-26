@@ -141,6 +141,9 @@ object Prefs {
     /** Build 84, Settings 5.12: save the routes you start (and usual routes) on Wi-Fi for use with no data. On by default. */
     fun saveRoutes(c: Context) = sp(c).getBoolean("save_routes", true)
     fun setSaveRoutes(c: Context, v: Boolean) = sp(c).edit().putBoolean("save_routes", v).apply()
+    /** Build 123, Settings 5.17: when the 750 tiles are full, the oldest area is released (record kept) to make room. On by default. */
+    fun autoFreeMaps(c: Context) = sp(c).getBoolean("auto_free_maps", true)
+    fun setAutoFreeMaps(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_free_maps", v).apply()
     /** The 750-tile Mapbox limit stopped a saved route's map: ask before removing the oldest one. */
     fun savedFull(c: Context) = sp(c).getBoolean("saved_full", false)
     fun setSavedFull(c: Context, v: Boolean) = sp(c).edit().putBoolean("saved_full", v).apply()

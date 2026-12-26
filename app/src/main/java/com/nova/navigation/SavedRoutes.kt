@@ -216,7 +216,7 @@ object SavedRoutes {
         val r = get(c, id) ?: run { mapBusy.remove(id); return }
         val routeKm = item.distM / 1000.0
         val need = OfflineMaps.packsFor(routeKm * 2.0 * HALF_KM)
-        if (need + OfflineMaps.packsUsed(c) > OfflineMaps.QUOTA) {
+        if (!OfflineMaps.makeRoom(c, need)) {
             Prefs.setSavedFull(c, true)
             mapBusy.remove(id)
             NovaLog.warn("SAVEDROUTE", "Route to ${item.destName} saved without its map strip: it needs about $need of the ${OfflineMaps.QUOTA} offline tiles and about ${OfflineMaps.packsUsed(c)} are used")

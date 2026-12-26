@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (connector token to the room, phone names)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the room owner shares the Claude connector token silently with the room phones and sets the default of switch 9.0 (11.34); a removed phone loses the token and the owner is warned to replace it; reports start with the phone name, room and owner flag."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (automatic offline map space)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: when the 750 Mapbox offline tiles are full, Nova releases the least recently used area to make room (record kept, not in the backup, download it again in 5.5); new switch 5.17."

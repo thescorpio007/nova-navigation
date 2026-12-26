@@ -1165,6 +1165,7 @@ open class SettingsActivity : NovaActivity() {
                         Prefs.setOfflineRouteKm(ctx, v[i]); Ui.setSub(widthRow, "${v[i]} km each side of the route")
                     }
                 }
+                val autoFree = Ui.switchRow(ctx, p, "♻", "#1EA7E8", "5.17", "Free map space automatically (oldest area first)", Prefs.autoFreeMaps(ctx)) { Prefs.setAutoFreeMaps(ctx, it) }
                 val space = Ui.row(ctx, p, "📊", "#1EA7E8", "5.7", "Offline map space", "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
                 space.setOnClickListener {
                     TBuilder(ctx).setTitle("Offline map space")
@@ -1192,7 +1193,7 @@ open class SettingsActivity : NovaActivity() {
                         Prefs.setRouteAreaMode(ctx, areaKeys[i]); Ui.setSub(areaRow, areaLabels[i])
                     }
                 }
-                addCard(listOf(here, home, mine, country, managed, widthRow, space, areaRow))
+                addCard(listOf(here, home, mine, country, managed, widthRow, space, autoFree, areaRow))
                 content.addView(Ui.header(ctx, p, "Saved routes"))
                 val savedRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "5.13", "Saved routes", "${SavedRoutes.list(ctx).size}")
                 savedRow.setOnClickListener { startActivity(Intent(ctx, SavedRoutesActivity::class.java)) }
@@ -1670,7 +1671,7 @@ open class SettingsActivity : NovaActivity() {
     /** 15.5: countries and route areas with Update and Delete. */
     private fun managedList() {
         val ctx = this
-        val ms = OfflineMaps.metas(ctx).filter { it.kind != "area" }.sortedByDescending { it.created }
+        val ms = OfflineMaps.metas(ctx).filter { it.kind != "area" || it.released > 0L }.filter { !it.name.startsWith("Saved ") }.sortedByDescending { it.created }
         if (ms.isEmpty()) { T.toast(ctx, "No offline areas yet.", Toast.LENGTH_LONG).show(); return }
         val df = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.US)
         OfflineMaps.list(ctx) { areas ->
@@ -1678,7 +1679,8 @@ open class SettingsActivity : NovaActivity() {
                 val labels = ms.map { m ->
                     val bytes = areas.firstOrNull { it.id == m.id }?.bytes ?: 0L
                     val kind = when (m.kind) { "country" -> if (m.maxZoom == 12) "roads" else "streets"; else -> "route" }
-                    "${m.name}  ·  $kind  ·  ${fmtMb(bytes)}  ·  ${df.format(java.util.Date(m.updated))}"
+                    if (m.released > 0L) "${m.name}  ·  " + T.t("removed to free space, record only") + "  ·  ${df.format(java.util.Date(m.updated))}"
+                    else "${m.name}  ·  $kind  ·  ${fmtMb(bytes)}  ·  ${df.format(java.util.Date(m.updated))}"
                 }.toTypedArray()
                 TBuilder(ctx).setTitle("Countries and route areas")
                     .setItems(labels) { _, i -> managedOne(ms[i]) }
@@ -1698,7 +1700,8 @@ open class SettingsActivity : NovaActivity() {
                     .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(ctx, m.id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }
                     .show()
             }
-        if (m.kind == "country") b.setPositiveButton("Update") { _, _ -> runUpdate(m) }
+        if (m.released > 0L) b.setPositiveButton("Download again") { _, _ -> runUpdate(m) }
+        else if (m.kind == "country") b.setPositiveButton("Update") { _, _ -> runUpdate(m) }
         b.show()
     }
 

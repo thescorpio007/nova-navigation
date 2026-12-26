@@ -53,7 +53,7 @@ object OfflineMaps {
         val id = "${label.replace('|', ' ')}|${km.toInt()}|$ts"
         val g = box(centre, km)
         val need = packsFor((2 * km) * (2 * km))
-        if (need + packsUsed(c) > QUOTA) { onDone(overQuotaMessage(c, need)); return }
+        if (!makeRoom(c, need)) { onDone(overQuotaMessage(c, need)); return }
         load(c, id, g, 14, false, onProgress, { h -> h }, netMode) { err ->
             if (err == null) {
                 lastId = id
@@ -140,7 +140,32 @@ object OfflineMaps {
     fun packsFor(areaKm2: Double): Int = Math.ceil(areaKm2 / KM2_PER_PACK).toInt().coerceAtLeast(1)
 
     /** Packs used by the downloads Nova knows about (an estimate; downloads made before build 22 are not counted). */
-    fun packsUsed(c: Context): Int = metas(c).sumOf { it.packs }
+    fun packsUsed(c: Context): Int = metas(c).filter { it.released == 0L }.sumOf { it.packs }
+
+    /**
+     * Build 123: makes room for [need] tiles. When the limit would be passed, the least recently used area is released:
+     * its map pictures are removed from Mapbox's store, the record (name, place, size) stays so it can be downloaded again.
+     * Saved-route strips and the "around me" area are left to their own rules. Returns true when the download now fits.
+     */
+    @Synchronized fun makeRoom(c: Context, need: Int, keepId: String = ""): Boolean {
+        if (need + packsUsed(c) <= QUOTA) return true
+        if (!Prefs.autoFreeMaps(c)) return false
+        while (need + packsUsed(c) > QUOTA) {
+            val old = metas(c).filter { it.released == 0L && it.id != keepId && !it.name.startsWith("Saved ") && !it.name.contains("(auto)") }
+                .minByOrNull { it.updated } ?: return false
+            release(c, old)
+        }
+        return true
+    }
+
+    private fun release(c: Context, m: Meta) {
+        try { TileStore.create().removeTileRegion(m.id) } catch (e: Throwable) { NovaLog.warn("OFFLINE", "Could not release ${m.name}: ${e.message}") }
+        val l = metas(c); l.firstOrNull { it.id == m.id }?.released = System.currentTimeMillis(); saveMetas(c, l)
+        NovaLog.info("OFFLINE", "Offline map space was full: released ${m.name} (${m.packs} tiles); the record is kept")
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { T.toast(c, T.t("Offline map space was full. Removed the oldest area to make room") + ": " + m.name + ". " + T.t("It stays in the list; download it again in 5.5."), android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
+        }
+    }
 
     fun overQuotaMessage(c: Context, need: Int): String =
         "This needs about $need of the $QUOTA offline map tiles Mapbox allows, and about ${packsUsed(c)} are already used. " +
@@ -156,14 +181,14 @@ object OfflineMaps {
 
     /** A downloaded region we know about. created is also the name of its saved shape file. */
     class Meta(val id: String, val name: String, val kind: String, val maxZoom: Int, val created: Long, var updated: Long,
-               val w: Double, val s: Double, val e: Double, val n: Double, val packs: Int = 0)
+               val w: Double, val s: Double, val e: Double, val n: Double, val packs: Int = 0, var released: Long = 0L)
 
     fun metas(c: Context): List<Meta> = try {
         val a = JSONArray(Prefs.offlineMeta(c))
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
             Meta(o.getString("id"), o.getString("name"), o.getString("kind"), o.getInt("z"), o.getLong("c"), o.getLong("u"),
-                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("p", 0))
+                o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("p", 0), o.optLong("r", 0L))
         }
     } catch (e: Throwable) { emptyList() }
 
@@ -171,7 +196,7 @@ object OfflineMaps {
         val a = JSONArray()
         list.forEach {
             a.put(JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("z", it.maxZoom)
-                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n).put("p", it.packs))
+                .put("c", it.created).put("u", it.updated).put("w", it.w).put("s", it.s).put("e", it.e).put("n", it.n).put("p", it.packs).put("r", it.released))
         }
         Prefs.setOfflineMeta(c, a.toString())
     }
@@ -286,6 +311,7 @@ object OfflineMaps {
         val geo = try {
             if (JSONObject(country.geoJson).getString("type") == "MultiPolygon") MultiPolygon.fromJson(country.geoJson) else Polygon.fromJson(country.geoJson)
         } catch (e: Throwable) { onDone("The border could not be read."); return id }
+        if (!makeRoom(c, packsFor(country.areaKm2))) { onDone(overQuotaMessage(c, packsFor(country.areaKm2))); return id }
         saveGeo(c, ts, country.geoJson)
         load(c, id, geo, maxZoom, false, onProgress, onHandle) { err ->
             if (err == null) addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2)))
@@ -299,8 +325,9 @@ object OfflineMaps {
     fun update(c: Context, m: Meta, onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit) {
         val g = readGeometry(c, m.created)
         if (g == null) { onDone("The border could not be read."); return }
+        if (m.released > 0L && !makeRoom(c, m.packs, m.id)) { onDone(overQuotaMessage(c, m.packs)); return }
         load(c, m.id, g, m.maxZoom, false, onProgress, onHandle) { err ->
-            if (err == null) touchMeta(c, m.id)
+            if (err == null) { touchMeta(c, m.id); val l = metas(c); l.firstOrNull { it.id == m.id }?.released = 0L; saveMetas(c, l) }
             onDone(err)
         }
     }
@@ -308,7 +335,7 @@ object OfflineMaps {
     /** First country older than 30 days, or null. */
     fun dueForUpdate(c: Context): Meta? {
         val limit = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
-        return metas(c).firstOrNull { it.kind == "country" && it.updated < limit }
+        return metas(c).firstOrNull { it.kind == "country" && it.released == 0L && it.updated < limit }
     }
 
     fun forgetMeta(c: Context, id: String) {
@@ -352,7 +379,7 @@ object OfflineMaps {
         val g = corridor(points, halfKm.toDouble())
         val routeKm = points.zipWithNext { a, b -> distM(a, b) }.sum() / 1000.0
         val need = packsFor(routeKm * 2.0 * halfKm)
-        if (need + packsUsed(c) > QUOTA) { onDone(overQuotaMessage(c, need)); return }
+        if (!makeRoom(c, need)) { onDone(overQuotaMessage(c, need)); return }
         load(c, id, g, 14, false, onProgress, { h -> h }, netMode) { err ->
             if (err == null) {
                 val all = points

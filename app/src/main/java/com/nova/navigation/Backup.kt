@@ -197,7 +197,7 @@ object Backup {
             val a = org.json.JSONArray(prefVal(j, "offline_meta") ?: "[]")
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                if (o.optString("kind") != "area" || o.optString("name").contains("(auto)")) continue
+                if (o.optString("kind") != "area" || o.optString("name").contains("(auto)") || o.optLong("r", 0L) > 0L) continue
                 val w = o.getDouble("w"); val e = o.getDouble("e"); val s = o.getDouble("s"); val n = o.getDouble("n")
                 out.add(Area(o.optString("name"), (s + n) / 2, (w + e) / 2, ((n - s) / 2 * 111.0).coerceIn(2.0, 60.0)))
             }
