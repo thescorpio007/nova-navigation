@@ -25,6 +25,9 @@ object BaseMaps {
         Base("mb_dark", "Mapbox Dark"),
         Base("tomtom", "TomTom base map (day and night)", true),
         Base("osm", "OpenStreetMap standard (light use only)"),
+        Base("sat_s2y", "Sentinel-2 yearly mosaic (free)"),
+        Base("sat_nasa", "NASA daily image (free, coarse)"),
+        Base("sat_s2l", "Sentinel-2 latest (needs your key, 2.15)"),
         Base("nova_test", "Nova offline map (needs a map from 2.10)")
     )
 
@@ -46,6 +49,51 @@ object BaseMaps {
     @Volatile private var ttCut = false
     @Volatile var note: String? = null      // message to show once (a fallback happened)
 
+    fun isSat(id: String) = id == "mb_satellite" || id == "mb_satstreets" || id == "sat_s2y" || id == "sat_nasa" || id == "sat_s2l"
+    fun satTitle(c: Context): String = bases.firstOrNull { it.id == Prefs.satSource(c) }?.title ?: "Mapbox Satellite with streets"
+
+    private val probeHttp: okhttp3.OkHttpClient by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    /** Once a day: which year of the free Sentinel-2 mosaic is the newest one on the EOX server (2024 at least). */
+    fun probeS2Async(c: Context) {
+        val app = c.applicationContext
+        if (System.currentTimeMillis() - Prefs.s2ProbeAt(app) < 24L * 3600 * 1000) return
+        Thread {
+            try {
+                val now = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                var best = 2024
+                for (y in now downTo 2025) {
+                    val u = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${y}_3857/default/g/0/0/0.jpg"
+                    val ok = try { probeHttp.newCall(okhttp3.Request.Builder().url(u).head().build()).execute().use { it.isSuccessful } } catch (_: Throwable) { false }
+                    if (ok) { best = y; break }
+                }
+                Prefs.setS2Year(app, best)
+                NovaLog.info("MAP", "Sentinel-2 yearly mosaic: newest year on the server is $best")
+            } catch (_: Throwable) {}
+        }.start()
+    }
+
+    private fun utcDay(daysAgo: Int): String {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        return f.format(java.util.Date(System.currentTimeMillis() - daysAgo * 86_400_000L))
+    }
+
+    /** Raster tiles of a free satellite source, or null when it cannot be used (then a note says why). Returns url, max zoom. */
+    private fun satTiles(c: Context, id: String): Pair<String, Long>? = when (id) {
+        "sat_s2y" -> Pair("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${Prefs.s2Year(c)}_3857/default/g/{z}/{y}/{x}.jpg", 14L)
+        "sat_nasa" -> Pair("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${utcDay(1)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg", 9L)
+        "sat_s2l" -> {
+            val raw = Prefs.s2LatestKey(c)
+            if (raw.isEmpty()) null else {
+                val inst = raw.substringBefore('|').trim()
+                val layer = raw.substringAfter('|', "TRUE-COLOR").trim().ifEmpty { "TRUE-COLOR" }
+                Pair("https://sh.dataspace.copernicus.eu/ogc/wmts/$inst?layer=$layer&style=default&tilematrixset=PopularWebMercator256&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}&TIME=${utcDay(20)}/${utcDay(0)}&maxcc=40", 17L)
+            }
+        }
+        else -> null
+    }
+
     fun title(c: Context): String = bases.firstOrNull { it.id == Prefs.baseMap(c) }?.title ?: bases[0].title
 
     /** Style the map loads first. */
@@ -55,7 +103,7 @@ object BaseMaps {
         novaAuto = false
         val id = Prefs.baseMap(c)
         if (id == "nova_test") return NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS)
-        if (id != "mb_satellite" && id != "mb_satstreets" && NovaTiles.offlineSwitch(c)) {
+        if (!isSat(id) && NovaTiles.offlineSwitch(c)) {
             val st = NovaTiles.styleJson(c, night)
             if (st != null) { novaAuto = true; NovaLog.info("MAP", "No internet: showing the Nova offline map"); return st }
         }
@@ -94,7 +142,20 @@ object BaseMaps {
         val key = Prefs.tomtomKey(c)
         val op = Prefs.layerOpacity(c) / 100.0
         try {
-            if (base == "tomtom" || base == "osm") {
+            if (base == "sat_s2y" || base == "sat_nasa" || base == "sat_s2l") {
+                val t = satTiles(c, base)
+                if (t == null) {
+                    note = "Sentinel-2 latest needs your Sentinel Hub instance ID (Settings 2.15). Showing the normal map."
+                    NovaLog.warn("MAP", "Satellite source $base chosen without its key: normal map shown")
+                } else {
+                    hidden = style.styleLayers.map { it.id }
+                    hidden.forEach { style.setStyleLayerProperty(it, "visibility", Value.valueOf("none")) }
+                    style.addSource(rasterSource(SRC_BASE) { tiles(listOf(t.first)); tileSize(256L); maxzoom(t.second) })
+                    style.addLayerAt(rasterLayer(LYR_BASE, SRC_BASE) {}, 0)
+                    rasterActive = true
+                    NovaLog.info("MAP", "Satellite source: $base")
+                }
+            } else if (base == "tomtom" || base == "osm") {
                 if (base == "tomtom" && key.isEmpty()) {
                     note = "TomTom base map needs the TomTom key (Settings 1.3). Showing Mapbox."
                     NovaLog.warn("MAP", "TomTom base map chosen without a key: using Mapbox")

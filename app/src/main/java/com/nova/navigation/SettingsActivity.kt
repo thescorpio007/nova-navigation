@@ -721,7 +721,32 @@ open class SettingsActivity : NovaActivity() {
             startActivity(Intent(ctx, NovaMapsActivity::class.java))
         }
         val r11 = Ui.switchRow(ctx, p, "🔄", "#5C6BC0", "2.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(ctx)) { Prefs.setNovaMapAuto(ctx, it) }
-        addCard(listOf(r1, r2, r3, r4, r5, r6, r7, r10, r11))
+        val satIds = listOf("mb_satellite", "mb_satstreets", "sat_s2y", "sat_nasa", "sat_s2l")
+        val satTitles = satIds.map { id -> BaseMaps.bases.first { it.id == id }.title }
+        val r12 = Ui.row(ctx, p, "🛰", "#5C6BC0", "2.12", "Satellite source", BaseMaps.satTitle(ctx)) {
+            choose("Satellite source", satTitles, satIds.indexOf(Prefs.satSource(ctx)).coerceAtLeast(0)) { i -> Prefs.setSatSource(ctx, satIds[i]); recreate() }
+        }
+        val normalBases = BaseMaps.bases.filter { !BaseMaps.isSat(it.id) }
+        val nIds = listOf("") + normalBases.map { it.id }
+        val nTitles = listOf("Same as 2.1 (the one used before)") + normalBases.map { it.title }
+        val r13 = Ui.row(ctx, p, "🔁", "#5C6BC0", "2.13", "Normal view for the button", nTitles[nIds.indexOf(Prefs.btnNormal(ctx)).coerceAtLeast(0)]) {
+            choose("Normal view for the button", nTitles, nIds.indexOf(Prefs.btnNormal(ctx)).coerceAtLeast(0)) { i -> Prefs.setBtnNormal(ctx, nIds[i]); recreate() }
+        }
+        val r14 = Ui.switchRow(ctx, p, "🛰", "#5C6BC0", "2.14", "Map / Satellite button", Prefs.satButton(ctx)) { Prefs.setSatButton(ctx, it) }
+        val r15 = Ui.row(ctx, p, "🔑", "#5C6BC0", "2.15", "Sentinel-2 latest: instance ID", if (Prefs.s2LatestKey(ctx).isEmpty()) "Not set" else "✓ Saved (hidden)") {
+            val et = NEditText(ctx).apply { setSingleLine(true); hint = "Instance ID, or instance ID|LAYER-NAME" }
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
+            box.addView(et)
+            TBuilder(ctx).setTitle("Sentinel Hub instance ID")
+                .setMessage("Free account at dataspace.copernicus.eu. Create a configuration with a layer named TRUE-COLOR, then type its instance ID here. It is kept encrypted on this phone.")
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Clear") { _, _ -> Prefs.setS2LatestKey(ctx, ""); recreate() }
+                .setPositiveButton("Save") { _, _ -> Prefs.setS2LatestKey(ctx, et.text.toString()); recreate() }
+                .show()
+        }
+        addCard(listOf(r1, r2, r3, r4, r5, r6, r7, r10, r11, r12, r13, r14, r15))
+        addNote("2.12 to 2.15 (build 131): the Map / Satellite button on the map switches between your normal map (2.13, or the one you used before) and the satellite source chosen in 2.12. Mapbox satellite is sharp but 1 to 3 years old. Sentinel-2 yearly (EOX, free, 10 m) is the latest full-year picture. NASA daily (free) is new every day but only about 250 m detail. Sentinel-2 latest (free account, 2.15) shows pictures from the last 20 days, with some clouds. Satellite maps need internet and are not replaced by the Nova offline map.")
         addNote("2.10 and 2.11 (build 126): Nova draws its own offline maps from free OpenStreetMap data (Protomaps). Download a map around you, around a saved place, or for a city or a whole country; the page shows the real size first. The maps are stored on this phone and have no tile limit (the 750 limit of 5.5 is only for the Mapbox maps). Mapbox stays the online map: with no internet, Nova shows its own map wherever a saved map covers you (2.1 can also choose it all the time). With 2.11 on, a map older than 30 days is refreshed on Wi-Fi, never on mobile data. Nova routing and search still need internet. Numbers 2.8 and 2.9 were only used by a test build and are not used any more.")
         addNote("2.7 (build 102): Mapbox's own live traffic drawn over the map, using your Mapbox token and not the TomTom allowance. It follows 2.4 opacity and 2.5 flow style (slow roads only, or all roads). Off until you switch it on. Whether Mapbox has traffic data for your area is not confirmed for the UAE: switch it on and look at the map. Changes show the next time the map opens.")
         addNote("2.5 and 2.6 (build 100): the TomTom flow tiles are only about 256 pixels wide, so they look blurry when zoomed in. Slow roads only draws thin lines just on slow or jammed roads; All roads colours every road, free-flowing ones green. With 2.6 on, the flow layer is hidden when you zoom in closer than level 17. Changes show the next time the map opens.")
@@ -931,11 +956,24 @@ open class SettingsActivity : NovaActivity() {
                     }, 1200)
                 }
                 addCard(listOf(
-                    Ui.switchRow(ctx, p, "🗣", "#1E9BFF", "9.1", "Speak the directions", Prefs.voiceOn(ctx)) { Prefs.setVoiceOn(ctx, it) },
+                    Ui.switchRow(ctx, p, "🗣", "#1E9BFF", "9.1", "Speak the directions", Prefs.voiceOn(ctx)) { Prefs.setSoundMode(ctx, if (it) "voice" else "mute") },
                     test,
                     vRow,
                     Ui.switchRow(ctx, p, "🧭", "#34A853", "9.4", "Say the compass direction", Prefs.compassVoice(ctx)) { Prefs.setCompassVoice(ctx, it) }
                 ))
+                content.addView(Ui.header(ctx, p, "Sound alerts"))
+                val smNames = listOf("Voice", "Beeps (1, 2 or 3)", "Mute")
+                val smIds = listOf("voice", "beep", "mute")
+                val smRow = Ui.row(ctx, p, "🔔", "#1E9BFF", "9.10", "Sound mode", smNames[smIds.indexOf(Prefs.soundMode(ctx)).coerceAtLeast(0)])
+                smRow.setOnClickListener {
+                    choose("Sound mode", smNames, smIds.indexOf(Prefs.soundMode(ctx)).coerceAtLeast(0)) { i -> Prefs.setSoundMode(ctx, smIds[i]); recreate() }
+                }
+                val beepRow = Ui.row(ctx, p, "🔔", "#1E9BFF", "9.14", "Hear the beeps", "1 beep, 2 beeps, 3 beeps") {
+                    choose("Hear the beeps", listOf("1 beep (information)", "2 beeps (warning)", "3 beeps (urgent)"), 0) { i -> Beeper.play(ctx, i + 1) }
+                }
+                addCard(listOf(smRow, beepRow))
+                addNote("9.10 (build 131): Voice speaks the directions. Beeps plays no voice: 1 beep for information, 2 for a warning, 3 for urgent. Mute is silent. The voice button on the driving screen opens the same three choices.")
+                addNote("9.15 Levels: 1 beep = turns, lane advice, arriving, traffic lights, a faster route. 2 beeps = over speed, speed camera, jam ahead, rerouting. 3 beeps = accident or road closed ahead, GPS signal disturbed.")
                 content.addView(Ui.header(ctx, p, "Voice sound"))
                 val vl = Prefs.voiceLang(ctx)
                 fun sample() {

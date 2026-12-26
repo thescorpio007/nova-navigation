@@ -210,6 +210,7 @@ class NavSession(
     private var robotBtn: View? = null
     private var searchBtn: View? = null
     private var itemsBtn: View? = null
+    private var satMapBtn: View? = null
 
     private fun badgeDefaultLp() {
         val b = satBadge ?: return
@@ -339,6 +340,12 @@ class NavSession(
         }
         if (size < dp(34)) {
             itemsBtn?.visibility = View.GONE
+            count -= 1
+            size = (avail - gap * (count - 1)) / count
+        }
+        satMapBtn?.visibility = View.VISIBLE
+        if (size < dp(34) && satMapBtn != null) {
+            satMapBtn?.visibility = View.GONE
             count -= 1
             size = (avail - gap * (count - 1)) / count
         }
@@ -554,12 +561,42 @@ class NavSession(
         updateMarker()
     }
 
-    private fun say(t: String) {
+    /** level: 1 information, 2 warning, 3 urgent. In Beeps mode it plays 1, 2 or 3 beeps and no voice; in Voice mode only the voice. */
+    private fun say(t: String, level: Int = 1) {
         if (sim && simSkipVoice) return      // the person chose to skip the voice in this simulation
         simCount("voice")
         Recorder.voice(t)
-        voice.speak(t)
+        when (Prefs.soundMode(act)) {
+            "beep" -> Beeper.play(act, level)
+            "mute" -> {}
+            else -> voice.speak(t)
+        }
     }
+
+    private fun warnLevel(type: String): Int {
+        val x = type.lowercase()
+        return if (x.contains("accident") || x.contains("crash") || x.contains("clos")) 3 else 2
+    }
+
+    private fun soundIcon() = when (Prefs.soundMode(act)) { "beep" -> "🔔"; "mute" -> "🔇"; else -> "🔊" }
+
+    private fun applySound(m: String) {
+        Prefs.setSoundMode(act, m)
+        voice.enabled = m == "voice"
+        if (!voice.enabled) voice.silence()
+        if (m == "beep") Beeper.play(act, 1)
+        if (::muteBtn.isInitialized) muteBtn.text = soundIcon()
+    }
+
+    private fun chooseSound() {
+        val items = T.arr(arrayOf("🔊  " + T.t("Voice"), "🔔  " + T.t("Beeps (1, 2 or 3)"), "🔇  " + T.t("Mute")))
+        val cur = when (Prefs.soundMode(act)) { "beep" -> 1; "mute" -> 2; else -> 0 }
+        TBuilder(act).setTitle("Sound").setSingleChoiceItems(items, cur) { d, i ->
+            applySound(listOf("voice", "beep", "mute")[i]); d.dismiss()
+        }.setNegativeButton("Close", null).show()
+    }
+
+    private var wasGpsDist = false
 
     // ------------------------------------------------------------------ start / end
 
@@ -821,7 +858,12 @@ class NavSession(
         if (voice.enabled != Prefs.voiceOn(act)) {
             voice.enabled = Prefs.voiceOn(act)
             if (!voice.enabled) voice.silence()
-            if (::muteBtn.isInitialized) muteBtn.text = if (voice.enabled) "🔊" else "🔇"
+            if (::muteBtn.isInitialized) muteBtn.text = soundIcon()
+        }
+        run {
+            val gd = LocationHub.guardOn && LocationHub.disturbed
+            if (gd && !wasGpsDist && !sim) say(VoiceGuide.phrase(lang, "gpsdist"), 3)
+            wasGpsDist = gd
         }
         val age = SystemClock.elapsedRealtime() - lastFixAt
         try { OsmLimits.tick(engine) } catch (e: Throwable) { NovaLog.warn("SPEEDLIMIT", "Check failed: ${e.message}") }
@@ -889,7 +931,7 @@ class NavSession(
         }
         rerouting = true
         lastReroute = now
-        say(VoiceGuide.phrase(lang, "reroute"))
+        say(VoiceGuide.phrase(lang, "reroute"), 2)
         NovaLog.info("NAV", "Off route: recalculating")
         thread {
             val (list, fail) = Providers.routes(act, from, dest, lang)
@@ -909,7 +951,7 @@ class NavSession(
                 offM = 0.0
                 drawRoute()
                 loadCams()
-                say(VoiceGuide.phrase(lang, "rerouted"))
+                say(VoiceGuide.phrase(lang, "rerouted"), 2)
                 refresh()
             }
         }
@@ -1417,20 +1459,24 @@ class NavSession(
             setOnClickListener { toggleNorth() }
         }
         rightCol.addView(compassView, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
-        muteBtn = circleText(if (voice.enabled) "🔊" else "🔇", pal.card).apply {
-            setOnClickListener {
-                voice.enabled = !voice.enabled
-                text = if (voice.enabled) "🔊" else "🔇"
-                Prefs.setVoiceOn(act, voice.enabled)
-                if (!voice.enabled) voice.silence()
-            }
-        }
+        muteBtn = circleText(soundIcon(), pal.card).apply { setOnClickListener { chooseSound() } }
         rightCol.addView(muteBtn, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         rightCol.addView(circleText("✕", Color.parseColor("#C62828"), Color.WHITE).apply {
             setOnClickListener { confirmEnd() }
         }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         itemsBtn = circleText("🗂", pal.card).apply { setOnClickListener { MapItemsPanel.show(act) } }
         rightCol.addView(itemsBtn!!, 4, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
+        if (Prefs.satButton(act)) {
+            satMapBtn = circleText(if (BaseMaps.isSat(Prefs.baseMap(act))) "🗺" else "🛰", pal.card).apply {
+                setOnClickListener {
+                    val m = act as? MainActivity
+                    if (m == null) return@setOnClickListener
+                    val nowSat = m.toggleSatellite()
+                    text = if (nowSat) "🗺" else "🛰"
+                }
+            }
+            rightCol.addView(satMapBtn!!, 5, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
+        }
         rightCol.addView(circleText("☰", pal.card).apply {
             textSize = 24f
             setOnClickListener { act.startActivity(android.content.Intent(act, SettingsSheetActivity::class.java)) }
@@ -2275,7 +2321,7 @@ class NavSession(
                 drawRoute()
                 loadCams()
                 recenter()
-                say(VoiceGuide.phrase(lang, "rerouted"))
+                say(VoiceGuide.phrase(lang, "rerouted"), 2)
                 refresh()
             }
         }
@@ -3123,7 +3169,7 @@ class NavSession(
         if (Prefs.overspeed(act) && limit > 0 && kmh > limit + Prefs.tolerance(act) && now - lastOverspeed > 30000) {
             lastOverspeed = now
             overspeedEvents++
-            say(VoiceGuide.phrase(lang, "overspeed"))
+            say(VoiceGuide.phrase(lang, "overspeed"), 2)
         }
 
         // The alert strip above the bottom bar: speed camera, then hazard ahead, then traffic light, then over-speed text (one at a time)
@@ -3137,7 +3183,7 @@ class NavSession(
                 val d = c - along
                 if (d in 0.0..800.0) {
                     if (d < nearest) nearest = d
-                    if (d <= 500.0 && camAlerted.add(i)) say(VoiceGuide.phrase(lang, "camera"))
+                    if (d <= 500.0 && camAlerted.add(i)) say(VoiceGuide.phrase(lang, "camera"), 2)
                 }
             }
             if (nearest < Double.MAX_VALUE) stripText = "📷 Speed camera · ${Units.distanceShort(nearest)}"
@@ -3430,13 +3476,13 @@ class NavSession(
                             val mins = Math.round(saved / 60.0).toInt()
                             offerRoute = b
                             showJamOffer("Faster route", mins, pb, 30000)
-                            say(VoiceGuide.warning(lang, pb.type, mins))
+                            say(VoiceGuide.warning(lang, pb.type, mins), warnLevel(pb.type))
                             simCount("early")
                             NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); alternative saves $mins min")
                         }
                     } else if (prev == null) {
                         earlyMap[sig] = -1.0
-                        say(VoiceGuide.warning(lang, pb.type, 0))
+                        say(VoiceGuide.warning(lang, pb.type, 0), warnLevel(pb.type))
                         simCount("early")
                         T.toast(act, "$name ahead in $kmText km. No faster road found.", Toast.LENGTH_LONG).show()
                         NovaLog.info("EARLY", "${pb.type} in $kmText km (${pb.source}); no faster road")
@@ -3642,7 +3688,7 @@ class NavSession(
         offCount = 0
         drawRoute()
         loadCams()
-        say(VoiceGuide.phrase(lang, "rerouted"))
+        say(VoiceGuide.phrase(lang, "rerouted"), 2)
         NovaLog.info("NAV", "Switched to the faster route")
         refresh()
     }

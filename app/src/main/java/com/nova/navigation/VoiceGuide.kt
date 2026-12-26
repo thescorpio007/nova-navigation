@@ -123,6 +123,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             "nogps" -> when (lang) { "ar" -> "لا يوجد GPS - يتم عرض موقعك التقريبي"; "fr" -> "Pas de GPS - position approximative affichée"; else -> "No GPS - showing your approximate location" }
             "light" -> when (lang) { "ar" -> "إشارة مرور أمامك، خفف السرعة"; "fr" -> "Feu de signalisation devant, ralentissez"; else -> "Traffic light ahead, slow down" }
             "proceed" -> when (lang) { "ar" -> "توجه إلى المسار المحدد"; "fr" -> "Rejoignez l'itinéraire en surbrillance"; else -> "Proceed to highlighted route" }
+            "gpsdist" -> when (lang) { "ar" -> "إشارة GPS مضطربة"; "fr" -> "Signal GPS perturbé"; else -> "GPS signal disturbed" }
             else -> ""
         }
 

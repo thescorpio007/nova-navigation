@@ -612,6 +612,24 @@ object Prefs {
     }
 
     // ---- base map and layers (Settings 2)
+    // build 131: satellite sources, the Map / Satellite button and the sound mode
+    fun satSource(c: Context): String = sp(c).getString("sat_source", "mb_satstreets") ?: "mb_satstreets"
+    fun setSatSource(c: Context, v: String) = sp(c).edit().putString("sat_source", v).apply()
+    fun satButton(c: Context): Boolean = sp(c).getBoolean("sat_button", true)
+    fun setSatButton(c: Context, v: Boolean) = sp(c).edit().putBoolean("sat_button", v).apply()
+    fun btnNormal(c: Context): String = sp(c).getString("btn_normal", "") ?: ""
+    fun setBtnNormal(c: Context, v: String) = sp(c).edit().putString("btn_normal", v).apply()
+    fun lastNormal(c: Context): String = sp(c).getString("last_normal", "") ?: ""
+    fun setLastNormal(c: Context, v: String) = sp(c).edit().putString("last_normal", v).apply()
+    fun s2Year(c: Context): Int = sp(c).getInt("s2_year", 2024)
+    fun setS2Year(c: Context, v: Int) = sp(c).edit().putInt("s2_year", v).putLong("s2_probe", System.currentTimeMillis()).apply()
+    fun s2ProbeAt(c: Context): Long = sp(c).getLong("s2_probe", 0L)
+    fun s2LatestKey(c: Context): String = rawSecret(c, "sat_s2l").trim()
+    fun setS2LatestKey(c: Context, v: String) = putSecret(c, "sat_s2l", v.trim())
+    /** "voice", "beep" or "mute". It also drives the old voice switch, so older code keeps working. */
+    fun soundMode(c: Context): String = sp(c).getString("sound_mode", null) ?: (if (voiceOn(c)) "voice" else "mute")
+    fun setSoundMode(c: Context, m: String) { sp(c).edit().putString("sound_mode", m).apply(); setVoiceOn(c, m == "voice") }
+
     fun baseMap(c: Context): String = sp(c).getString("base_map", "auto") ?: "auto"
     fun setBaseMap(c: Context, v: String) = sp(c).edit().putString("base_map", v).apply()
     fun mbTraffic(c: Context): Boolean = sp(c).getBoolean("mb_traffic", false)

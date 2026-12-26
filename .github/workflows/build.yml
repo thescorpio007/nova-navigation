@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (GPS interference guard)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: GPS interference guard (Settings 10.9): impossible GPS jumps and positions far from the network location are refused, the network location or the other phone is used instead, and the satellite badge shows a GPS warning. Each disturbance is logged."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (satellite sources, map button, beeps)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Satellite sources (Settings 2.12 to 2.15: Mapbox, Sentinel-2 yearly, NASA daily, Sentinel-2 latest with your key), a Map / Satellite button on the map and the driving screen (fitted right column), and sound modes Voice, Beeps (1, 2 or 3 by urgency) and Mute from the voice button (Settings 9.10, 9.14, 9.15)."

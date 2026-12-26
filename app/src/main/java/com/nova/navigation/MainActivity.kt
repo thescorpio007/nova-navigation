@@ -332,6 +332,7 @@ class MainActivity : NovaActivity() {
         try { MapUpdateJob.schedule(applicationContext) } catch (_: Throwable) {}
         try { watchNet() } catch (e: Throwable) { NovaLog.warn("MAP", "Network watch not started: ${e.message}") }
         try { OfflineMaps.dedupe(applicationContext) } catch (_: Throwable) {}
+        try { BaseMaps.probeS2Async(applicationContext) } catch (_: Throwable) {}
         super.onCreate(savedInstanceState)
         Theme.apply(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -652,6 +653,13 @@ class MainActivity : NovaActivity() {
             col.addView(roundBtn("＋", 26f) { zoomMap(1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
             col.addView(roundBtn("－", 26f) { zoomMap(-1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(roundBtn("🗂") { MapItemsPanel.show(this) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
+            satMainBtn = null
+            if (Prefs.satButton(this)) {
+                val sbt = roundBtn(if (BaseMaps.isSat(Prefs.baseMap(this))) "🗺" else "🛰") {}
+                sbt.setOnClickListener { val nowSat = toggleSatellite(); sbt.text = if (nowSat) "🗺" else "🛰" }
+                satMainBtn = sbt
+                col.addView(sbt, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(14) })
+            }
             col.addView(roundBtn("🤖") { openAi() }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(sb.view, LinearLayout.LayoutParams(dp(50), dp(50)))
             root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(40), dp(12), 0) })
@@ -659,7 +667,47 @@ class MainActivity : NovaActivity() {
             mapCol = col
             satBadge = sb
             sb.attach()
+            fitMapColumn(col)
+            root.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) fitMapColumn(col) }
         } catch (e: Throwable) { NovaLog.warn("MAP", "Button column failed: ${e.message}") }
+    }
+
+    private var satMainBtn: TextView? = null
+
+    /** Build 131: the buttons share the free height between the top and the bottom bar: 34 to 50 dp each. */
+    private fun fitMapColumn(col: LinearLayout) {
+        try {
+            val h = root.height
+            if (h <= 0 || col.childCount == 0) return
+            val avail = h - dp(40) - dp(160)
+            val gap = dp(8)
+            val n = col.childCount
+            val size = ((avail - gap * (n - 1)) / n).coerceIn(dp(34), dp(50))
+            for (i in 0 until n) {
+                val v = col.getChildAt(i)
+                val lp = v.layoutParams as LinearLayout.LayoutParams
+                val g = if (i == 1) dp(4) else if (i == 2 || i == 4) gap + dp(4) else gap
+                if (lp.width != size || lp.height != size || lp.bottomMargin != g) { lp.width = size; lp.height = size; lp.bottomMargin = g; v.layoutParams = lp }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** Build 131: switches between the normal map and the satellite map. Returns true when the satellite map is now chosen. */
+    fun toggleSatellite(): Boolean {
+        val cur = Prefs.baseMap(this)
+        val nowSat: Boolean
+        if (BaseMaps.isSat(cur)) {
+            val back = Prefs.btnNormal(this).ifEmpty { Prefs.lastNormal(this) }.ifEmpty { "auto" }
+            Prefs.setBaseMap(this, back)
+            nowSat = false
+        } else {
+            Prefs.setLastNormal(this, cur)
+            Prefs.setBaseMap(this, Prefs.satSource(this))
+            nowSat = true
+        }
+        if (nowSat && !NovaTiles.online(this)) T.toast(this, "The satellite map needs internet.", Toast.LENGTH_LONG).show()
+        reloadMapIfChanged()
+        return nowSat
     }
 
     /** Ask AI from the main screen: the four ready questions, and a spoken trip is handed back here as a plan. */
