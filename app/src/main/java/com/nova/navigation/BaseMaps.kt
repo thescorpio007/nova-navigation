@@ -24,7 +24,8 @@ object BaseMaps {
         Base("mb_satstreets", "Mapbox Satellite with streets"),
         Base("mb_dark", "Mapbox Dark"),
         Base("tomtom", "TomTom base map (day and night)", true),
-        Base("osm", "OpenStreetMap standard (light use only)")
+        Base("osm", "OpenStreetMap standard (light use only)"),
+        Base("nova_test", "Nova offline map (test, needs the area in 2.9)")
     )
 
     private const val SRC_BASE = "nova-base-src"
@@ -52,6 +53,7 @@ object BaseMaps {
         "mb_satellite" -> Style.SATELLITE
         "mb_satstreets" -> Style.SATELLITE_STREETS
         "mb_dark" -> Style.DARK
+        "nova_test" -> NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS)
         else -> if (night) Style.DARK else Style.MAPBOX_STREETS
     }
 
@@ -77,7 +79,7 @@ object BaseMaps {
         ttCut = false
         lastNight = night
         hidden = emptyList()
-        localize(c, style)
+        if (Prefs.baseMap(c) != "nova_test") localize(c, style)
         val base = Prefs.baseMap(c)
         val key = Prefs.tomtomKey(c)
         val op = Prefs.layerOpacity(c) / 100.0

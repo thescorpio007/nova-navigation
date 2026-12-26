@@ -646,7 +646,32 @@ open class SettingsActivity : NovaActivity() {
         }
         val r6 = Ui.switchRow(ctx, p, "🔎", "#5C6BC0", "2.6", "Hide flow when zoomed in", Prefs.flowHideZoom(ctx)) { Prefs.setFlowHideZoom(ctx, it) }
         val r7 = Ui.switchRow(ctx, p, "🛣", "#5C6BC0", "2.7", "Mapbox traffic layer", Prefs.mbTraffic(ctx)) { Prefs.setMbTraffic(ctx, it) }
-        addCard(listOf(r1, r2, r3, r4, r5, r6, r7))
+        val r8 = Ui.row(ctx, p, "📥", "#5C6BC0", "2.8", "Nova offline map: download a test area", NovaTiles.info(ctx)) {
+            val loc = LocationHub.lastLoc
+            if (loc == null) { T.toast(ctx, "No position yet. Wait for the GPS fix first.", Toast.LENGTH_LONG).show(); return@row }
+            TBuilder(ctx).setTitle("Download a test area?")
+                .setMessage("A square about 16 km wide around you, street detail, from the free Protomaps map (OpenStreetMap data). Roughly 20 to 50 MB. Use Wi-Fi. Then choose \"Nova offline map\" in 2.1.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Download") { _, _ ->
+                    val dlg = TBuilder(ctx).setTitle("Downloading the test area").setMessage("0 %").setCancelable(false).show()
+                    NovaTiles.download(ctx, loc.latitude, loc.longitude, 8.0, { pc -> runOnUiThread { dlg.setMessage("$pc %") } }) { err ->
+                        runOnUiThread { dlg.dismiss(); T.toast(ctx, err ?: "Test area saved ✔", Toast.LENGTH_LONG).show(); recreate() }
+                    }
+                }.show()
+        }
+        val r9 = Ui.row(ctx, p, "🗑", "#5C6BC0", "2.9", "Nova offline map: delete the test area", if (NovaTiles.hasMap(ctx)) NovaTiles.sizeText(ctx) else "Nothing to delete") {
+            if (!NovaTiles.hasMap(ctx)) { T.toast(ctx, "Nothing to delete.", Toast.LENGTH_SHORT).show(); return@row }
+            val d = TBuilder(ctx).setTitle("Delete the test area?")
+                .setMessage("The map file is removed from this phone. This cannot be undone.")
+                .setNegativeButton("No", null)
+                .setPositiveButton("Yes, delete") { _, _ ->
+                    if (Prefs.baseMap(ctx) == "nova_test") Prefs.setBaseMap(ctx, "auto")
+                    NovaTiles.delete(ctx); recreate()
+                }.create()
+            d.show()
+            d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        }
+        addCard(listOf(r1, r2, r3, r4, r5, r6, r7, r8, r9))
         addNote("2.7 (build 102): Mapbox's own live traffic drawn over the map, using your Mapbox token and not the TomTom allowance. It follows 2.4 opacity and 2.5 flow style (slow roads only, or all roads). Off until you switch it on. Whether Mapbox has traffic data for your area is not confirmed for the UAE: switch it on and look at the map. Changes show the next time the map opens.")
         addNote("2.5 and 2.6 (build 100): the TomTom flow tiles are only about 256 pixels wide, so they look blurry when zoomed in. Slow roads only draws thin lines just on slow or jammed roads; All roads colours every road, free-flowing ones green. With 2.6 on, the flow layer is hidden when you zoom in closer than level 17. Changes show the next time the map opens.")
         addNote("The map changes the next time you open the map screen, and also from the Layers button on the map. Mapbox styles are the default. The TomTom base map and the two traffic layers need the TomTom key (Settings 1.3), internet, and count against your TomTom free allowance (tiles are limited per day). OpenStreetMap standard tiles are free but only for light use. Offline maps stay Mapbox only, and only the Mapbox and TomTom base maps have a dark version. If a base map fails to load Nova goes back to Mapbox and tells you. Traffic layers are drawn under your route, also on the driving screen.")

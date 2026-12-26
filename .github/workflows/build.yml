@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (update percentage and automatic install)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: the Update button shows a small percentage pill above the bottom bar while it downloads; after the checksum matches the Android install screen opens by itself (it waits while a trip is running)."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Nova offline map test B1)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: test of Nova's own offline map (no Mapbox tile limit): Settings 2.8 downloads a small area around you from the free Protomaps map, 2.1 can show it with a tile server that only runs on this phone; 2.9 deletes it. Test only."
