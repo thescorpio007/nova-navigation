@@ -143,6 +143,8 @@ object Prefs {
     fun setSaveRoutes(c: Context, v: Boolean) = sp(c).edit().putBoolean("save_routes", v).apply()
     /** Build 123, Settings 5.17: when the 750 tiles are full, the oldest area is released (record kept) to make room. On by default. */
     fun autoFreeMaps(c: Context) = sp(c).getBoolean("auto_free_maps", true)
+    fun novaMapAuto(c: Context) = sp(c).getBoolean("nova_map_auto", true)
+    fun setNovaMapAuto(c: Context, v: Boolean) { sp(c).edit().putBoolean("nova_map_auto", v).apply() }
     fun setAutoFreeMaps(c: Context, v: Boolean) = sp(c).edit().putBoolean("auto_free_maps", v).apply()
     /** The 750-tile Mapbox limit stopped a saved route's map: ask before removing the oldest one. */
     fun savedFull(c: Context) = sp(c).getBoolean("saved_full", false)

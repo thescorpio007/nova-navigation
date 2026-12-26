@@ -1,7 +1,12 @@
 package com.nova.navigation
 
-import android.content.ContentValues
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.database.sqlite.SQLiteDatabase
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,6 +28,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.CountDownLatch
 import java.util.zip.GZIPInputStream
 import kotlin.concurrent.thread
 import kotlin.math.PI
@@ -32,53 +39,137 @@ import kotlin.math.ln
 import kotlin.math.tan
 
 /**
- * Build 125 (B1, test): Nova's own offline map. The vector map tiles come from the free Protomaps basemap (OpenStreetMap data),
- * are read from its PMTiles file with range requests for one small area, and are kept in a database on the phone.
- * A tiny server that only listens on this phone (127.0.0.1) gives them to the Mapbox map, so the 750 Mapbox tile limit does not apply.
+ * Nova's own offline maps (build 126). The vector map tiles come from the free Protomaps basemap (OpenStreetMap data),
+ * are read from its PMTiles file with range requests for one chosen box (an area around a point, a city or a country),
+ * and are kept as one database file per map on the phone. A tiny server that only listens on this phone (127.0.0.1)
+ * gives them to the Mapbox map, so the 750 Mapbox tile limit does not apply.
  */
 object NovaTiles {
-    const val ID = "nova_test"
+    const val ID = "nova_test"          // base map id (kept from the test build so a saved choice still works)
     private const val MAXZ = 15
+    private const val TILE_CAP = 800_000L
+    private const val CHUNK_GAP = 32_768L
+    private const val CHUNK_MAX = 4_000_000L
+    const val MAX_AGE = 30L * 24 * 3600 * 1000
+    private const val WIFI_ONLY_ABOVE = 20_000_000L
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
-    fun dbFile(c: Context): File = File(c.getExternalFilesDir("maps") ?: c.filesDir, "nova-test-map.db")
-    fun hasMap(c: Context): Boolean = dbFile(c).exists() && dbFile(c).length() > 20_000
+    @Volatile var cancelled = false
+    @Volatile var busy = false
+    fun cancel() { cancelled = true }
 
-    fun sizeText(c: Context): String {
-        val b = dbFile(c).length()
-        return if (!dbFile(c).exists()) "" else if (b > 1_000_000) "${b / 1_000_000} MB" else "${b / 1000} KB"
+    // ------------------------------------------------------------------ the saved maps
+
+    class MapInfo(
+        val file: File, val name: String, val kind: String, val w: Double, val s: Double, val e: Double, val n: Double,
+        val maxz: Int, val updated: Long, val bytes: Long
+    ) {
+        fun covers(lat: Double, lon: Double) = lat in s..n && lon in w..e
     }
 
-    fun info(c: Context): String {
-        if (!hasMap(c)) return "No test area downloaded"
-        return try {
-            val db = SQLiteDatabase.openDatabase(dbFile(c).path, null, SQLiteDatabase.OPEN_READONLY)
-            try {
-                val cur = db.rawQuery("select v from meta where k='info'", null)
-                val t = if (cur.moveToFirst()) cur.getString(0) else ""
-                cur.close()
-                "$t · ${sizeText(c)}"
-            } finally { db.close() }
-        } catch (e: Throwable) { sizeText(c) }
+    @Volatile private var cache: List<MapInfo>? = null
+    fun invalidate() { cache = null }
+
+    fun dir(c: Context): File {
+        val d = c.getExternalFilesDir("maps") ?: File(c.filesDir, "maps")
+        d.mkdirs()
+        return d
+    }
+
+    fun slug(name: String): String {
+        val s = name.lowercase(Locale.US).map { if (it.isLetterOrDigit()) it else '-' }.joinToString("").replace(Regex("-+"), "-").trim('-')
+        return s.ifEmpty { "map" }.take(60)
+    }
+
+    fun mb(b: Long): String = when {
+        b >= 1_000_000_000L -> String.format(Locale.US, "%.1f GB", b / 1e9)
+        b >= 1_000_000L -> "${b / 1_000_000} MB"
+        else -> "${b / 1000} KB"
+    }
+
+    private fun readInfo(f: File): MapInfo? = try {
+        val db = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            val m = HashMap<String, String>()
+            val cur = db.rawQuery("select k, v from meta", null)
+            while (cur.moveToNext()) m[cur.getString(0)] = cur.getString(1)
+            cur.close()
+            val w = m["w"]?.toDoubleOrNull(); val s = m["s"]?.toDoubleOrNull(); val e = m["e"]?.toDoubleOrNull(); val n = m["n"]?.toDoubleOrNull()
+            if (w == null || s == null || e == null || n == null || m["done"] != "1") null
+            else MapInfo(f, m["name"] ?: f.nameWithoutExtension, m["kind"] ?: "place", w, s, e, n, m["maxz"]?.toIntOrNull() ?: MAXZ, m["updated"]?.toLongOrNull() ?: f.lastModified(), f.length())
+        } finally { db.close() }
+    } catch (_: Throwable) { null }
+
+    @Synchronized fun list(c: Context): List<MapInfo> {
+        cache?.let { return it }
+        val d = dir(c)
+        try { File(d, "nova-test-map.db").delete(); File(d, "nova-test-map.db.part").delete() } catch (_: Throwable) {}
+        val out = ArrayList<MapInfo>()
+        for (f in d.listFiles() ?: emptyArray()) {
+            if (f.name.endsWith(".novamap.part")) { if (System.currentTimeMillis() - f.lastModified() > 3L * 24 * 3600 * 1000) f.delete(); continue }
+            if (!f.name.endsWith(".novamap")) continue
+            readInfo(f)?.let { out.add(it) }
+        }
+        out.sortByDescending { it.updated }
+        cache = out
+        return out
+    }
+
+    fun hasAny(c: Context): Boolean = list(c).isNotEmpty()
+    fun totalBytes(c: Context): Long = list(c).sumOf { it.bytes }
+    fun info(c: Context): String { val l = list(c); return if (l.isEmpty()) "No map downloaded" else "${l.size} · ${mb(totalBytes(c))}" }
+
+    fun coversHere(c: Context): Boolean {
+        val l = LocationHub.lastLoc ?: return hasAny(c)
+        return list(c).any { it.covers(l.latitude, l.longitude) }
+    }
+
+    fun online(c: Context): Boolean = try {
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (_: Throwable) { true }
+
+    /** True when there is no working internet and a saved Nova map covers the place: the Nova map is used by itself. */
+    fun offlineSwitch(c: Context): Boolean = try { hasAny(c) && !online(c) && coversHere(c) } catch (_: Throwable) { false }
+
+    fun delete(c: Context, m: MapInfo) {
+        resetDbs()
+        m.file.delete()
+        File(m.file.path + ".part").delete()
+        invalidate()
+        NovaLog.info("NOVAMAP", "Map deleted: ${m.name}")
     }
 
     // ------------------------------------------------------------------ PMTiles (read over HTTP)
 
-    private class Entry(val tileId: Long, val offset: Long, val length: Int, val run: Int)
+    class Entry(val tileId: Long, val offset: Long, val length: Int, val run: Int)
 
-    private class Remote(val url: String) {
+    class Remote(val url: String) {
         var rootOff = 0L; var rootLen = 0L; var leafOff = 0L; var dataOff = 0L
         var internalGz = false; var tileGz = false; var maxZoom = 0
         val dirs = ConcurrentHashMap<Long, List<Entry>>()
 
         fun range(off: Long, len: Long): ByteArray {
-            val rq = Request.Builder().url(url).header("Range", "bytes=$off-${off + len - 1}").build()
-            http.newCall(rq).execute().use { r ->
-                if (r.code != 206) throw IOException("the map server answered HTTP ${r.code} to a range request")
-                return r.body!!.bytes()
+            var last: Throwable? = null
+            for (attempt in 0 until 3) {
+                try {
+                    val rq = Request.Builder().url(url).header("Range", "bytes=$off-${off + len - 1}").build()
+                    http.newCall(rq).execute().use { r ->
+                        if (r.code != 206) throw IOException("the map server answered HTTP ${r.code} to a range request")
+                        val b = r.body!!.bytes()
+                        if (b.size.toLong() != len) throw IOException("short read from the map server")
+                        return b
+                    }
+                } catch (ex: Throwable) {
+                    last = ex
+                    if (cancelled) break
+                    try { Thread.sleep(800L * (attempt + 1)) } catch (_: Throwable) {}
+                }
             }
+            throw IOException(last?.message ?: "the map server did not answer")
         }
 
         fun open() {
@@ -148,6 +239,9 @@ object NovaTiles {
         fun tile(e: Entry): ByteArray = range(dataOff + e.offset, e.length.toLong())
     }
 
+
+    // ------------------------------------------------------------------ Hilbert ids, tile numbers, newest map build
+
     /** Hilbert curve tile id used by PMTiles (port of the reference code). */
     private fun tileId(z: Int, x: Int, y: Int): Long {
         var acc = 0L
@@ -178,8 +272,13 @@ object NovaTiles {
         return floor((1.0 - ln(tan(r) + 1.0 / cos(r)) / PI) / 2.0 * n).toInt().coerceIn(0, n - 1)
     }
 
-    /** The newest daily build of the Protomaps basemap (looked up by date, newest first). */
+    @Volatile private var buildUrl: String? = null
+    @Volatile private var buildAt = 0L
+
+    /** The newest daily build of the Protomaps basemap (looked up by date, newest first; remembered for 6 hours). */
     private fun latestBuild(): String? {
+        val have = buildUrl
+        if (have != null && System.currentTimeMillis() - buildAt < 6L * 3600 * 1000) return have
         val fmt = SimpleDateFormat("yyyyMMdd", Locale.US)
         fmt.timeZone = TimeZone.getTimeZone("UTC")
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
@@ -187,104 +286,280 @@ object NovaTiles {
             val u = "https://build.protomaps.com/${fmt.format(cal.time)}.pmtiles"
             try {
                 val ok = http.newCall(Request.Builder().url(u).head().build()).execute().use { it.isSuccessful }
-                if (ok) return u
+                if (ok) { buildUrl = u; buildAt = System.currentTimeMillis(); return u }
             } catch (_: Throwable) { }
             cal.add(Calendar.DAY_OF_YEAR, -1)
         }
         return null
     }
 
-    @Volatile var downloading = false
+    // ------------------------------------------------------------------ plan (find the tiles and the real size), then download
 
-    /** Downloads one square area (km each way) around a point. Runs on its own thread; progress 0..100; onDone gets an error text or null. */
-    fun download(c: Context, lat: Double, lon: Double, km: Double, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
-        if (downloading) { onDone("A download is already running."); return }
-        downloading = true
-        thread(name = "NovaTilesDownload") {
+    class Item(val z: Int, val x: Int, val y: Int, val off: Long, val len: Int)
+
+    class Plan(
+        val name: String, val kind: String, val w: Double, val s: Double, val e: Double, val n: Double,
+        val wantZ: Int, val maxz: Int, val url: String, val rem: Remote, val items: Array<Item>, val tiles: Int, val bytes: Long
+    ) {
+        val reduced: Boolean get() = maxz < minOf(wantZ, MAXZ)
+        val bigDownload: Boolean get() = bytes > WIFI_ONLY_ABOVE
+    }
+
+    /** Step 1: finds every tile of the box in the newest map and adds up the exact size. Small traffic (only the map's index). onDone gets (plan, error). */
+    fun plan(c: Context, name: String, kind: String, w0: Double, s0: Double, e0: Double, n0: Double, wantZ: Int,
+             onProgress: (Int) -> Unit, onDone: (Plan?, String?) -> Unit) {
+        if (busy) { onDone(null, "A map job is already running."); return }
+        busy = true; cancelled = false
+        thread(name = "NovaTilesPlan") {
+            var plan: Plan? = null
             var err: String? = null
-            val part = File(dbFile(c).path + ".part")
             try {
-                val url = latestBuild() ?: throw IOException("no map build found on the Protomaps server")
-                NovaLog.info("NOVAMAP", "Using $url")
+                val url = latestBuild() ?: throw IOException("no map build found on the Protomaps server (check the internet)")
                 val rem = Remote(url)
                 rem.open()
-                val dLat = km / 111.0
-                val dLon = km / (111.0 * cos(Math.toRadians(lat)).coerceAtLeast(0.2))
-                val w = lon - dLon; val e = lon + dLon; val s = lat - dLat; val n = lat + dLat
-                val maxz = minOf(MAXZ, rem.maxZoom)
-                val list = ArrayList<IntArray>()
+                val w = w0.coerceIn(-180.0, 180.0); val e = e0.coerceIn(-180.0, 180.0)
+                val s = s0.coerceIn(-85.0, 85.0); val n = n0.coerceIn(-85.0, 85.0)
+                var maxz = minOf(wantZ, MAXZ, rem.maxZoom)
+                fun count(z: Int): Long = (lonToX(e, z) - lonToX(w, z) + 1).toLong() * (latToY(s, z) - latToY(n, z) + 1).toLong()
+                fun total(mz: Int): Long { var t = 0L; for (z in 0..mz) t += count(z); return t }
+                while (maxz > 8 && total(maxz) > TILE_CAP) maxz--
+                val cols = ArrayList<IntArray>()
                 for (z in 0..maxz) {
                     val x0 = lonToX(w, z); val x1 = lonToX(e, z); val y0 = latToY(n, z); val y1 = latToY(s, z)
-                    for (x in x0..x1) for (y in y0..y1) list.add(intArrayOf(z, x, y))
+                    for (x in x0..x1) cols.add(intArrayOf(z, x, y0, y1))
                 }
-                part.delete()
-                val db = SQLiteDatabase.openOrCreateDatabase(part, null)
-                db.execSQL("create table tiles (z integer, x integer, y integer, d blob, primary key (z, x, y))")
-                db.execSQL("create table meta (k text primary key, v text)")
-                val total = list.size
-                val done = AtomicInteger(0)
+                val list = java.util.Collections.synchronizedList(ArrayList<Item>())
+                val pool = Executors.newFixedThreadPool(4)
+                val doneCols = AtomicInteger(0)
                 val failed = AtomicInteger(0)
                 val lastErr = arrayOfNulls<String>(1)
-                val pool = Executors.newFixedThreadPool(4)
-                for (t in list) {
+                for (cl in cols) {
                     pool.execute {
-                        if (failed.get() > 25) return@execute
+                        if (cancelled || failed.get() > 5) return@execute
                         try {
-                            val en = rem.find(tileId(t[0], t[1], t[2]))
-                            if (en != null) {
-                                val data = rem.tile(en)
-                                val cv = ContentValues()
-                                cv.put("z", t[0]); cv.put("x", t[1]); cv.put("y", t[2]); cv.put("d", data)
-                                synchronized(db) { db.insertWithOnConflict("tiles", null, cv, SQLiteDatabase.CONFLICT_REPLACE) }
+                            val local = ArrayList<Item>()
+                            for (y in cl[2]..cl[3]) {
+                                val en = rem.find(tileId(cl[0], cl[1], y))
+                                if (en != null) local.add(Item(cl[0], cl[1], y, en.offset, en.length))
                             }
+                            list.addAll(local)
                         } catch (ex: Throwable) { failed.incrementAndGet(); lastErr[0] = ex.message }
-                        val d = done.incrementAndGet()
-                        if (d % 5 == 0 || d == total) onProgress(d * 100 / total)
+                        val d = doneCols.incrementAndGet()
+                        if (d % 20 == 0 || d == cols.size) onProgress(d * 100 / cols.size)
                     }
                 }
                 pool.shutdown()
-                pool.awaitTermination(20, TimeUnit.MINUTES)
-                if (failed.get() > 25) { db.close(); part.delete(); throw IOException("too many tiles failed: ${lastErr[0]}") }
-                val stamp = SimpleDateFormat("d MMM yyyy", Locale.US).format(java.util.Date())
-                val ins = { k: String, v: String -> db.execSQL("insert or replace into meta (k, v) values (?, ?)", arrayOf(k, v)) }
-                ins("gz", if (rem.tileGz) "1" else "0")
-                ins("info", "${"%.0f".format(Locale.US, km * 2)} km area, $stamp, $total tiles")
-                db.close()
-                dbFile(c).delete()
-                if (!part.renameTo(dbFile(c))) throw IOException("could not finish the file")
-                resetDb()
-                NovaLog.info("NOVAMAP", "Test area saved: ${info(c)}, ${failed.get()} tiles failed")
+                pool.awaitTermination(30, TimeUnit.MINUTES)
+                if (cancelled) throw IOException("Cancelled.")
+                if (failed.get() > 5) throw IOException("the map server did not answer: ${lastErr[0]}")
+                val arr = list.toTypedArray()
+                arr.sortBy { it.off }
+                var bytes = 0L; var lastOff = -1L; var lastLen = -1
+                for (a in arr) {
+                    if (a.off != lastOff || a.len != lastLen) { bytes += a.len; lastOff = a.off; lastLen = a.len }
+                }
+                if (arr.isEmpty()) throw IOException("the map has no tiles for this place")
+                plan = Plan(name, kind, w, s, e, n, wantZ, maxz, url, rem, arr, arr.size, bytes)
+                NovaLog.info("NOVAMAP", "Plan for $name: ${arr.size} tiles, ${mb(bytes)}, zoom up to $maxz")
+            } catch (ex: Throwable) {
+                NovaLog.warn("NOVAMAP", "Plan failed: ${ex.javaClass.simpleName} ${ex.message}")
+                err = if (cancelled) "Cancelled." else "The map check failed: " + (ex.message ?: ex.javaClass.simpleName).take(120)
+            } finally { busy = false }
+            onDone(plan, err)
+        }
+    }
+
+    private class Chunk(val start: Long, var end: Long, val from: Int, var to: Int)
+
+    private fun partMatches(part: File, p: Plan): Boolean = try {
+        val db = SQLiteDatabase.openDatabase(part.path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            val m = HashMap<String, String>()
+            val cur = db.rawQuery("select k, v from meta", null)
+            while (cur.moveToNext()) m[cur.getString(0)] = cur.getString(1)
+            cur.close()
+            m["url"] == p.url && m["w"] == p.w.toString() && m["s"] == p.s.toString() && m["e"] == p.e.toString() && m["n"] == p.n.toString() && m["maxz"] == p.maxz.toString()
+        } finally { db.close() }
+    } catch (_: Throwable) { false }
+
+    /** Step 2: downloads the tiles of a plan in big pieces into <name>.novamap (a half-finished file is continued next time). onDone gets an error text or null. */
+    fun execute(c: Context, p: Plan, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+        if (busy) { onDone("A map job is already running."); return }
+        busy = true; cancelled = false
+        thread(name = "NovaTilesDownload") {
+            var err: String? = null
+            var db: SQLiteDatabase? = null
+            val fin = File(dir(c), slug(p.name) + ".novamap")
+            val part = File(fin.path + ".part")
+            try {
+                val free = dir(c).usableSpace
+                if (p.bytes + p.bytes / 5 + 30_000_000L > free) throw IOException("not enough free space on the phone (needs about ${mb(p.bytes)}, free ${mb(free)})")
+                if (part.exists() && !partMatches(part, p)) part.delete()
+                val d = SQLiteDatabase.openOrCreateDatabase(part, null)
+                db = d
+                d.execSQL("create table if not exists tiles (z integer, x integer, y integer, d blob, primary key (z, x, y))")
+                d.execSQL("create table if not exists meta (k text primary key, v text)")
+                val setMeta = { k: String, v: String -> d.execSQL("insert or replace into meta (k, v) values (?, ?)", arrayOf(k, v)) }
+                setMeta("url", p.url); setMeta("w", p.w.toString()); setMeta("s", p.s.toString()); setMeta("e", p.e.toString()); setMeta("n", p.n.toString()); setMeta("maxz", p.maxz.toString())
+
+                val chunks = ArrayList<Chunk>()
+                var cur: Chunk? = null
+                for (i in p.items.indices) {
+                    val a = p.items[i]
+                    val aEnd = a.off + a.len
+                    val cc = cur
+                    if (cc != null && a.off <= cc.end + CHUNK_GAP && aEnd - cc.start <= CHUNK_MAX) {
+                        if (aEnd > cc.end) cc.end = aEnd
+                        cc.to = i
+                    } else {
+                        val nc = Chunk(a.off, aEnd, i, i)
+                        chunks.add(nc); cur = nc
+                    }
+                }
+                var totalB = 0L
+                for (ch in chunks) totalB += ch.end - ch.start
+                if (totalB < 1) totalB = 1
+                val doneB = AtomicLong(0)
+                val failed = AtomicInteger(0)
+                val lastErr = arrayOfNulls<String>(1)
+                val ins = d.compileStatement("insert or replace into tiles (z, x, y, d) values (?, ?, ?, ?)")
+                val pool = Executors.newFixedThreadPool(4)
+                for (ch in chunks) {
+                    pool.execute {
+                        if (cancelled || failed.get() > 0) return@execute
+                        try {
+                            val f0 = p.items[ch.from]
+                            var have = false
+                            synchronized(d) {
+                                val q = d.rawQuery("select 1 from tiles where z=? and x=? and y=?", arrayOf(f0.z.toString(), f0.x.toString(), f0.y.toString()))
+                                have = q.moveToFirst(); q.close()
+                            }
+                            if (!have) {
+                                val data = p.rem.range(ch.start, ch.end - ch.start)
+                                synchronized(d) {
+                                    d.beginTransaction()
+                                    try {
+                                        for (i in ch.from..ch.to) {
+                                            val a = p.items[i]
+                                            val o = (a.off - ch.start).toInt()
+                                            ins.clearBindings()
+                                            ins.bindLong(1, a.z.toLong()); ins.bindLong(2, a.x.toLong()); ins.bindLong(3, a.y.toLong())
+                                            ins.bindBlob(4, data.copyOfRange(o, o + a.len))
+                                            ins.executeInsert()
+                                        }
+                                        d.setTransactionSuccessful()
+                                    } finally { d.endTransaction() }
+                                }
+                            }
+                        } catch (ex: Throwable) { failed.incrementAndGet(); lastErr[0] = ex.message }
+                        val dn = doneB.addAndGet(ch.end - ch.start)
+                        onProgress((dn * 100 / totalB).toInt().coerceIn(0, 100))
+                    }
+                }
+                pool.shutdown()
+                pool.awaitTermination(90, TimeUnit.MINUTES)
+                if (cancelled) throw IOException("Cancelled. Start it again to continue.")
+                if (failed.get() > 0) throw IOException("the download was interrupted (${lastErr[0]}). Start it again to continue.")
+                ins.close()
+                setMeta("name", p.name); setMeta("kind", p.kind); setMeta("updated", System.currentTimeMillis().toString())
+                setMeta("gz", if (p.rem.tileGz) "1" else "0"); setMeta("tiles", p.tiles.toString()); setMeta("done", "1")
+                d.close(); db = null
+                resetDbs()
+                fin.delete()
+                if (!part.renameTo(fin)) throw IOException("could not finish the file")
+                invalidate()
+                NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(fin.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}")
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
-                part.delete()
-                err = "The map download failed: " + (ex.message ?: ex.javaClass.simpleName).take(120)
-            } finally { downloading = false }
+                try { db?.close() } catch (_: Throwable) {}
+                err = (if (ex.message?.startsWith("Cancelled") == true) "" else "The map download failed: ") + (ex.message ?: ex.javaClass.simpleName).take(160)
+            } finally { busy = false }
             onDone(err)
         }
     }
 
-    fun delete(c: Context) { resetDb(); dbFile(c).delete(); NovaLog.info("NOVAMAP", "Test area deleted") }
+    /** Plan and download again with the saved box (the same name, so the old file is replaced only when the new one is complete). */
+    fun updateMap(c: Context, m: MapInfo, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+        plan(c, m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz, { }) { p, e1 ->
+            if (p == null) onDone(e1) else execute(c, p, onProgress, onDone)
+        }
+    }
+
+    // ------------------------------------------------------------------ automatic update on Wi-Fi
+
+    @Volatile private var autoRunning = false
+
+    private fun notifyDone(c: Context, text: String) {
+        try {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("novamap", "Nova offline maps", NotificationManager.IMPORTANCE_LOW))
+            val n = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
+                .setContentTitle(T.t("Nova offline maps")).setContentText(text)
+                .setOnlyAlertOnce(true).setTimeoutAfter(6000).build()
+            nm.notify(80, n)
+        } catch (_: Throwable) {}
+    }
+
+    /** Blocking: refreshes the maps older than 30 days, one after the other, only while the phone is on unmetered Wi-Fi. Call from a thread. */
+    fun autoUpdateRun(c: Context) {
+        try {
+            if (!Prefs.novaMapAuto(c) || autoRunning || busy) return
+            if (!UpdateFlow.onWifi(c)) return
+            val due = list(c).filter { System.currentTimeMillis() - it.updated > MAX_AGE }
+            if (due.isEmpty()) return
+            autoRunning = true
+            for (m in due) {
+                if (!UpdateFlow.onWifi(c) || !Prefs.novaMapAuto(c)) break
+                NovaLog.info("NOVAMAP", "Automatic update of ${m.name} (older than 30 days, on Wi-Fi)")
+                val latch = CountDownLatch(1)
+                var res: String? = "x"
+                updateMap(c, m, { }) { err -> res = err; latch.countDown() }
+                latch.await(3, TimeUnit.HOURS)
+                if (res == null) notifyDone(c, T.t("Map updated") + ": " + m.name)
+                else { NovaLog.warn("NOVAMAP", "Automatic update of ${m.name} stopped: $res"); break }
+            }
+        } catch (ex: Throwable) {
+            NovaLog.warn("NOVAMAP", "Automatic update failed: ${ex.message}")
+        } finally { autoRunning = false }
+    }
+
+    fun autoUpdateAsync(c: Context) {
+        if (autoRunning || busy || !Prefs.novaMapAuto(c)) return
+        if (list(c).none { System.currentTimeMillis() - it.updated > MAX_AGE }) return
+        val app = c.applicationContext
+        thread(name = "NovaTilesAuto") { autoUpdateRun(app) }
+    }
 
     // ------------------------------------------------------------------ the tile server (this phone only)
 
     @Volatile private var server: ServerSocket? = null
     @Volatile var port = 0
-    @Volatile private var rdb: SQLiteDatabase? = null
-    @Volatile private var gz = true
 
-    @Synchronized private fun resetDb() { try { rdb?.close() } catch (_: Throwable) {}; rdb = null }
+    private class Src(val db: SQLiteDatabase, val gz: Boolean)
+    @Volatile private var srcs: List<Src>? = null
 
-    @Synchronized private fun readDb(c: Context): SQLiteDatabase? {
-        rdb?.let { if (it.isOpen) return it }
-        if (!hasMap(c)) return null
-        val d = SQLiteDatabase.openDatabase(dbFile(c).path, null, SQLiteDatabase.OPEN_READONLY)
-        try {
-            val cur = d.rawQuery("select v from meta where k='gz'", null)
-            gz = !cur.moveToFirst() || cur.getString(0) == "1"
-            cur.close()
-        } catch (_: Throwable) { }
-        rdb = d
-        return d
+    @Synchronized fun resetDbs() {
+        try { srcs?.forEach { try { it.db.close() } catch (_: Throwable) {} } } catch (_: Throwable) {}
+        srcs = null
+    }
+
+    @Synchronized private fun sources(c: Context): List<Src> {
+        srcs?.let { return it }
+        val out = ArrayList<Src>()
+        for (m in list(c)) {
+            try {
+                val d = SQLiteDatabase.openDatabase(m.file.path, null, SQLiteDatabase.OPEN_READONLY)
+                var gz = true
+                try {
+                    val cur = d.rawQuery("select v from meta where k='gz'", null)
+                    if (cur.moveToFirst()) gz = cur.getString(0) == "1"
+                    cur.close()
+                } catch (_: Throwable) { }
+                out.add(Src(d, gz))
+            } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Could not open ${m.name}: ${ex.message}") }
+        }
+        srcs = out
+        return out
     }
 
     @Synchronized fun ensureServer(c: Context): Int {
@@ -323,12 +598,13 @@ object NovaTiles {
                 val p = path.removePrefix("/t/").substringBefore('?').removeSuffix(".mvt").split("/")
                 val z = p.getOrNull(0)?.toIntOrNull(); val x = p.getOrNull(1)?.toIntOrNull(); val y = p.getOrNull(2)?.toIntOrNull()
                 var data: ByteArray? = null
+                var gz = true
                 if (z != null && x != null && y != null) {
-                    val db = readDb(c)
-                    if (db != null) {
-                        val cur = db.rawQuery("select d from tiles where z=? and x=? and y=?", arrayOf(z.toString(), x.toString(), y.toString()))
-                        if (cur.moveToFirst()) data = cur.getBlob(0)
+                    for (src in sources(c)) {
+                        val cur = src.db.rawQuery("select d from tiles where z=? and x=? and y=?", arrayOf(z.toString(), x.toString(), y.toString()))
+                        if (cur.moveToFirst()) { data = cur.getBlob(0); gz = src.gz }
                         cur.close()
+                        if (data != null) break
                     }
                 }
                 if (data != null) send(s, 200, "OK", "application/x-protobuf", data, gz)
@@ -345,13 +621,15 @@ object NovaTiles {
         } finally { try { s.close() } catch (_: Throwable) {} }
     }
 
-    /** The map style (Protomaps layers over the phone's own tiles), or null when no area is downloaded. */
+    /** The map style (Protomaps layers over the phone's own tiles), or null when no map is saved. */
     fun styleJson(c: Context, night: Boolean): String? {
-        if (!hasMap(c)) return null
+        val maps = list(c)
+        if (maps.isEmpty()) return null
         return try {
             val p = ensureServer(c)
+            val maxz = maps.maxOf { it.maxz }.coerceIn(5, 15)
             val layers = c.assets.open("novamap/layers_" + (if (night) "dark" else "light") + ".json").bufferedReader().use { it.readText() }
-            "{\"version\":8,\"name\":\"Nova offline map\",\"sources\":{\"protomaps\":{\"type\":\"vector\",\"tiles\":[\"http://127.0.0.1:$p/t/{z}/{x}/{y}.mvt\"],\"minzoom\":0,\"maxzoom\":15,\"attribution\":\"OpenStreetMap contributors\"}}," +
+            "{\"version\":8,\"name\":\"Nova offline map\",\"sources\":{\"protomaps\":{\"type\":\"vector\",\"tiles\":[\"http://127.0.0.1:$p/t/{z}/{x}/{y}.mvt\"],\"minzoom\":0,\"maxzoom\":$maxz,\"attribution\":\"OpenStreetMap contributors\"}}," +
                 "\"glyphs\":\"http://127.0.0.1:$p/f/{fontstack}/{range}.pbf\",\"layers\":" + layers + "}"
         } catch (e: Throwable) {
             NovaLog.warn("NOVAMAP", "Style not made: ${e.message}")

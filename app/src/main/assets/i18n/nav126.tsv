@@ -1,0 +1,51 @@
+Nova offline maps	خرائط Nova دون إنترنت	Cartes hors ligne Nova
+Maps drawn by Nova itself from the free OpenStreetMap data (Protomaps). They are stored on this phone and have no tile limit. Mapbox stays the online map: with no internet, Nova shows its own map wherever a saved map covers you. Routing and search still need internet.	خرائط ترسمها Nova بنفسها من بيانات OpenStreetMap المجانية (Protomaps). تُحفظ على هذا الهاتف وليس لها حد للبلاطات. تبقى Mapbox الخريطة عند توفر الإنترنت: وعند انقطاعه تعرض Nova خريطتها أينما غطّتك خريطة محفوظة. التوجيه والبحث يحتاجان إلى الإنترنت.	Cartes dessinées par Nova elle-même à partir des données libres OpenStreetMap (Protomaps). Elles sont stockées sur ce téléphone, sans limite de tuiles. Mapbox reste la carte en ligne : sans internet, Nova affiche sa propre carte là où une carte enregistrée vous couvre. Le guidage et la recherche demandent toujours internet.
+Around me	حولي	Autour de moi
+A map around your position (10, 25 or 50 km each side)	خريطة حول موقعك (10 أو 25 أو 50 كم من كل جهة)	Une carte autour de votre position (10, 25 ou 50 km de chaque côté)
+Search a place or a country	ابحث عن مكان أو دولة	Chercher un lieu ou un pays
+A city, a region or a whole country	مدينة أو منطقة أو دولة كاملة	Une ville, une région ou un pays entier
+Around a saved or recent place	حول مكان محفوظ أو حديث	Autour d'un lieu enregistré ou récent
+Home, Work, favourites and recent destinations	المنزل والعمل والمفضلة والوجهات الأخيرة	Domicile, Travail, favoris et destinations récentes
+Update the maps by themselves on Wi-Fi	تحديث الخرائط تلقائياً عبر Wi-Fi	Mettre à jour les cartes automatiquement en Wi-Fi
+A map older than 30 days is refreshed when the phone is on Wi-Fi (never on mobile data). The old file stays in use until the new one is complete.	تُحدَّث الخريطة الأقدم من 30 يوماً عندما يكون الهاتف على Wi-Fi (وليس على بيانات الجوال أبداً). يبقى الملف القديم قيد الاستخدام حتى يكتمل الجديد.	Une carte de plus de 30 jours est mise à jour quand le téléphone est en Wi-Fi (jamais en données mobiles). L'ancien fichier reste utilisé jusqu'à ce que le nouveau soit complet.
+Saved maps	الخرائط المحفوظة	Cartes enregistrées
+No map downloaded yet.	لم يتم تنزيل أي خريطة بعد.	Aucune carte téléchargée pour l'instant.
+No map downloaded	لا توجد خريطة منزّلة	Aucune carte téléchargée
+saved	محفوظة	enregistrée
+days old	يوماً	jours
+Update	تحديث	Mettre à jour
+Copy	نسخ	Copier
+Delete	حذف	Supprimer
+How far around?	إلى أي مسافة حولك؟	Jusqu'où autour ?
+Choose a place	اختر مكاناً	Choisir un lieu
+No saved or recent places yet.	لا توجد أماكن محفوظة أو حديثة بعد.	Aucun lieu enregistré ou récent pour l'instant.
+City, region or country	مدينة أو منطقة أو دولة	Ville, région ou pays
+Search	بحث	Chercher
+Searching	جارٍ البحث	Recherche en cours
+Nothing found. Check the name and the internet connection.	لم يتم العثور على شيء. تحقق من الاسم ومن اتصال الإنترنت.	Rien trouvé. Vérifiez le nom et la connexion internet.
+Choose the place	اختر المكان	Choisir le lieu
+Checking the size	جارٍ فحص الحجم	Vérification de la taille
+A map job is already running.	هناك مهمة خريطة قيد التنفيذ بالفعل.	Une tâche de carte est déjà en cours.
+The map check failed.	فشل فحص الخريطة.	La vérification de la carte a échoué.
+Size	الحجم	Taille
+about	حوالي	environ
+Tiles	البلاطات	Tuiles
+Detail level	مستوى التفاصيل	Niveau de détail
+This area is very large, so the finest detail levels are left out.	هذه المنطقة كبيرة جداً، لذلك تُترك أدق مستويات التفاصيل.	Cette zone est très grande : les niveaux de détail les plus fins sont omis.
+Connect to Wi-Fi first: bigger maps are not downloaded on mobile data.	اتصل بشبكة Wi-Fi أولاً: لا تُنزَّل الخرائط الكبيرة عبر بيانات الجوال.	Connectez-vous d'abord au Wi-Fi : les grandes cartes ne se téléchargent pas en données mobiles.
+Download this map?	تنزيل هذه الخريطة؟	Télécharger cette carte ?
+Downloading the map	جارٍ تنزيل الخريطة	Téléchargement de la carte
+Map saved ✔	تم حفظ الخريطة ✔	Carte enregistrée ✔
+Cancelled.	تم الإلغاء.	Annulé.
+Copy to the Downloads folder?	نسخ إلى مجلد التنزيلات؟	Copier dans le dossier Téléchargements ?
+a copy of the map file (about	نسخة من ملف الخريطة (حوالي	une copie du fichier de la carte (environ
+is saved in Download/NovaNavigation/maps and uses the same space again.	تُحفظ في Download/NovaNavigation/maps وتستخدم المساحة نفسها مرة أخرى.	est enregistrée dans Download/NovaNavigation/maps et utilise à nouveau le même espace.
+Copying…	جارٍ النسخ…	Copie en cours…
+Copy saved in Download/NovaNavigation/maps ✔	تم حفظ النسخة في Download/NovaNavigation/maps ✔	Copie enregistrée dans Download/NovaNavigation/maps ✔
+The copy could not be saved.	تعذّر حفظ النسخة.	La copie n'a pas pu être enregistrée.
+Delete this map?	حذف هذه الخريطة؟	Supprimer cette carte ?
+the map file is removed from this phone. This cannot be undone.	يُحذف ملف الخريطة من هذا الهاتف. لا يمكن التراجع.	le fichier de la carte est supprimé de ce téléphone. Action irréversible.
+Yes, delete	نعم، احذف	Oui, supprimer
+Map updated	تم تحديث الخريطة	Carte mise à jour
+Nova offline map (needs a map from 2.10)	خريطة Nova دون إنترنت (تحتاج خريطة من 2.10)	Carte hors ligne Nova (demande une carte de 2.10)
+2.10 and 2.11 (build 126): Nova draws its own offline maps from free OpenStreetMap data (Protomaps). Download a map around you, around a saved place, or for a city or a whole country; the page shows the real size first. The maps are stored on this phone and have no tile limit (the 750 limit of 5.5 is only for the Mapbox maps). Mapbox stays the online map: with no internet, Nova shows its own map wherever a saved map covers you (2.1 can also choose it all the time). With 2.11 on, a map older than 30 days is refreshed on Wi-Fi, never on mobile data. Nova routing and search still need internet. Numbers 2.8 and 2.9 were only used by a test build and are not used any more.	2.10 و2.11 (النسخة 126): ترسم Nova خرائطها الخاصة دون إنترنت من بيانات OpenStreetMap المجانية (Protomaps). نزّل خريطة حولك أو حول مكان محفوظ أو لمدينة أو دولة كاملة؛ وتعرض الصفحة الحجم الحقيقي أولاً. تُحفظ الخرائط على هذا الهاتف وليس لها حد للبلاطات (حد 750 في 5.5 خاص بخرائط Mapbox فقط). تبقى Mapbox الخريطة عند توفر الإنترنت: وعند انقطاعه تعرض Nova خريطتها أينما غطّتك خريطة محفوظة (ويمكن اختيارها دائماً من 2.1). عند تشغيل 2.11 تُحدَّث الخريطة الأقدم من 30 يوماً عبر Wi-Fi وليس عبر بيانات الجوال أبداً. التوجيه والبحث في Nova يحتاجان إلى الإنترنت. الرقمان 2.8 و2.9 استُخدما في نسخة تجريبية فقط ولم يعودا مستخدمَين.	2.10 et 2.11 (build 126) : Nova dessine ses propres cartes hors ligne à partir des données libres OpenStreetMap (Protomaps). Téléchargez une carte autour de vous, autour d'un lieu enregistré, ou pour une ville ou un pays entier ; la page affiche d'abord la taille réelle. Les cartes sont stockées sur ce téléphone, sans limite de tuiles (la limite de 750 de 5.5 ne concerne que les cartes Mapbox). Mapbox reste la carte en ligne : sans internet, Nova affiche sa propre carte là où une carte enregistrée vous couvre (2.1 peut aussi la choisir en permanence). Avec 2.11 activé, une carte de plus de 30 jours est mise à jour en Wi-Fi, jamais en données mobiles. Le guidage et la recherche Nova demandent toujours internet. Les numéros 2.8 et 2.9 n'ont servi qu'à une version de test et ne sont plus utilisés.

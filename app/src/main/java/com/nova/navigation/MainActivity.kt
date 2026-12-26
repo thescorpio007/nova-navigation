@@ -329,6 +329,8 @@ class MainActivity : NovaActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         UpdateFlow.driving = { nav != null }
+        try { MapUpdateJob.schedule(applicationContext) } catch (_: Throwable) {}
+        try { watchNet() } catch (e: Throwable) { NovaLog.warn("MAP", "Network watch not started: ${e.message}") }
         super.onCreate(savedInstanceState)
         Theme.apply(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -1837,13 +1839,32 @@ class MainActivity : NovaActivity() {
                 val l = LocationHub.lastLoc
                 val fresh = l != null && System.currentTimeMillis() - l.time < 10 * 60_000L
                 AutoMap.check(applicationContext, if (fresh) Point.fromLngLat(l!!.longitude, l.latitude) else null, nav != null || simMode)
+                if (nav == null && !simMode) NovaTiles.autoUpdateAsync(applicationContext)
             } catch (_: Throwable) {}
             handler.postDelayed(this, 5 * 60_000L)
         }
     }
 
+    private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+    private val netTask = Runnable { try { if (NovaTiles.hasAny(this)) reloadMapIfChanged() } catch (_: Throwable) {} }
+
+    /** Build 126: when the internet comes or goes, the map is looked at again so the Nova offline map can take over (and hand back). */
+    private fun watchNet() {
+        val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            private fun poke() { runOnUiThread { handler.removeCallbacks(netTask); handler.postDelayed(netTask, 2500L) } }
+            override fun onAvailable(network: android.net.Network) { poke() }
+            override fun onLost(network: android.net.Network) { poke() }
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) { poke() }
+        }
+        cm.registerDefaultNetworkCallback(cb)
+        netCb = cb
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        try { netCb?.let { (getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (_: Throwable) {}
+        handler.removeCallbacks(netTask)
         handler.removeCallbacks(autoMapTask)
         handler.removeCallbacks(hubStopTask)
         if (hubOn) { hubOn = false; LocationHub.stop() }

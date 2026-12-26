@@ -1,0 +1,238 @@
+package com.nova.navigation
+
+import android.app.AlertDialog
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+import kotlin.math.cos
+
+/** Nova offline maps (build 126, Settings 2.10): download a map around you, around a place, or for a city or country; list, update, copy and delete them. */
+class NovaMapsActivity : NovaActivity() {
+    private lateinit var p: Theme.Pal
+    private lateinit var content: LinearLayout
+
+    private fun dp(v: Int) = Ui.dp(this, v)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Theme.apply(this)
+        p = Theme.pal(this)
+        val rootCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(p.bg) }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(p.card); setPadding(dp(8), dp(14), dp(8), dp(14))
+        }
+        bar.addView(NTextView(this).apply {
+            text = "←"; textSize = 24f; setTextColor(p.text); gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), 0); setOnClickListener { finish() }
+        })
+        bar.addView(NTextView(this).apply { text = "Nova offline maps"; textSize = 22f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        rootCol.addView(bar)
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(16)) }
+        val sv = ScrollView(this)
+        sv.addView(content)
+        rootCol.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
+        rootCol.addView(NTextView(this).apply {
+            text = BuildInfo.footer(context); textSize = 12f; gravity = Gravity.CENTER; setTextColor(p.sub)
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        setContentView(rootCol)
+    }
+
+    override fun onStart() { super.onStart(); render() }
+
+    private fun toast(t: String) = T.toast(this, t, Toast.LENGTH_LONG).show()
+
+    private fun action(icon: String, title: String, sub: String, onClick: () -> Unit) {
+        val r = Ui.row(this, p, icon, "#5C6BC0", "", title, sub, onClick)
+        val card = Ui.card(this, p)
+        card.addView(r)
+        content.addView(card)
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        content.addView(NTextView(this).apply {
+            text = "Maps drawn by Nova itself from the free OpenStreetMap data (Protomaps). They are stored on this phone and have no tile limit. Mapbox stays the online map: with no internet, Nova shows its own map wherever a saved map covers you. Routing and search still need internet."
+            textSize = 13f; setTextColor(p.sub); setPadding(dp(4), dp(2), dp(4), dp(6))
+        })
+        action("📍", T.t("Around me"), T.t("A map around your position (10, 25 or 50 km each side)")) { aroundMe() }
+        action("🔎", T.t("Search a place or a country"), T.t("A city, a region or a whole country")) { searchDialog() }
+        action("⭐", T.t("Around a saved or recent place"), T.t("Home, Work, favourites and recent destinations")) { aroundSaved() }
+        val sw = Ui.switchRow(this, p, "🔄", "#5C6BC0", "2.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(this)) { Prefs.setNovaMapAuto(this, it) }
+        val swCard = Ui.card(this, p); swCard.addView(sw); content.addView(swCard)
+        content.addView(NTextView(this).apply {
+            text = "A map older than 30 days is refreshed when the phone is on Wi-Fi (never on mobile data). The old file stays in use until the new one is complete."
+            textSize = 12f; setTextColor(p.sub); setPadding(dp(8), dp(0), dp(8), dp(6))
+        })
+        content.addView(Ui.header(this, p, T.t("Saved maps")))
+        val maps = NovaTiles.list(this)
+        if (maps.isEmpty()) content.addView(NTextView(this).apply { text = "No map downloaded yet."; textSize = 16f; setTextColor(p.text); setPadding(dp(8), dp(10), dp(8), dp(10)) })
+        val df = SimpleDateFormat("d MMM yyyy", Locale.US)
+        for (m in maps) {
+            val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(10), dp(10)) }
+            card.addView(NTextView(this).apply { text = m.name; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+            val age = (System.currentTimeMillis() - m.updated) / (24L * 3600 * 1000)
+            card.addView(NTextView(this).apply {
+                text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + df.format(Date(m.updated)) + " · " + age + " " + T.t("days old")
+                textSize = 12f; setTextColor(p.sub)
+            })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+            fun tv(t: String, color: Int, f: () -> Unit) = NTextView(this).apply {
+                text = t; textSize = 14f; setTextColor(color); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener { f() }
+            }
+            row.addView(tv("⟳ " + T.t("Update"), 0xFF1E88E5.toInt()) { start(m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz) })
+            row.addView(tv("💾 " + T.t("Copy"), 0xFF1E88E5.toInt()) { askCopy(m) })
+            row.addView(tv("✕ " + T.t("Delete"), 0xFFE53935.toInt()) { askDelete(m) })
+            card.addView(row)
+            content.addView(card)
+        }
+    }
+
+    // ------------------------------------------------------------------ choosing the box
+
+    private fun box(lat: Double, lon: Double, km: Double): DoubleArray {
+        val dLat = km / 111.0
+        val dLon = km / (111.0 * cos(Math.toRadians(lat)).coerceAtLeast(0.2))
+        return doubleArrayOf(lon - dLon, lat - dLat, lon + dLon, lat + dLat)
+    }
+
+    private fun askRadius(name: String, lat: Double, lon: Double) {
+        val kms = intArrayOf(10, 25, 50)
+        TBuilder(this).setTitle("How far around?")
+            .setItems(arrayOf<CharSequence>("10 km", "25 km", "50 km")) { _, i ->
+                val b = box(lat, lon, kms[i].toDouble())
+                start("$name (${kms[i]} km)", "around", b[0], b[1], b[2], b[3], 15)
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun aroundMe() {
+        val loc = LocationHub.lastLoc
+        if (loc == null) { toast("No position yet. Wait for the GPS fix first."); return }
+        askRadius("Around me", loc.latitude, loc.longitude)
+    }
+
+    private fun aroundSaved() {
+        val names = ArrayList<String>(); val pts = ArrayList<DoubleArray>()
+        for (s in Saved.list(this)) { if (names.size >= 30) break; names.add(s.name); pts.add(doubleArrayOf(s.lat, s.lon)) }
+        for (h in SearchHistory.list(this)) {
+            if (names.size >= 30) break
+            if (!h.isPlace || (h.lat == 0.0 && h.lon == 0.0) || names.contains(h.text)) continue
+            names.add(h.text); pts.add(doubleArrayOf(h.lat, h.lon))
+        }
+        if (names.isEmpty()) { toast("No saved or recent places yet."); return }
+        TBuilder(this).setTitle("Choose a place")
+            .setItems(names.map { it as CharSequence }.toTypedArray()) { _, i -> askRadius(names[i], pts[i][0], pts[i][1]) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun searchDialog() {
+        val et = EditText(this).apply {
+            hint = T.t("City, region or country"); inputType = InputType.TYPE_CLASS_TEXT; setSingleLine(true)
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+        }
+        TBuilder(this).setTitle("Search a place or a country").setView(et)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search") { _, _ ->
+                val q = et.text.toString().trim()
+                if (q.isEmpty()) return@setPositiveButton
+                val wait = TBuilder(this).setTitle("Searching").setMessage("…").setCancelable(false).show()
+                NovaMapSearch.find(this, q) { hits, err ->
+                    runOnUiThread {
+                        try { wait.dismiss() } catch (_: Throwable) {}
+                        if (isFinishing) return@runOnUiThread
+                        if (err != null) { toast(err); return@runOnUiThread }
+                        val labels = hits.map { (it.name + (if (it.detail.isNotBlank() && it.detail != it.name) "\n" + it.detail.take(70) else "")) as CharSequence }.toTypedArray()
+                        TBuilder(this).setTitle("Choose the place")
+                            .setItems(labels) { _, i -> val h = hits[i]; start(h.name, "place", h.w, h.s, h.e, h.n, 15) }
+                            .setNegativeButton("Cancel", null).show()
+                    }
+                }
+            }.show()
+    }
+
+    // ------------------------------------------------------------------ check the size, ask, download
+
+    private fun start(name: String, kind: String, w: Double, s: Double, e: Double, n: Double, wantZ: Int) {
+        if (NovaTiles.busy) { toast("A map job is already running."); return }
+        val dlg = TBuilder(this).setTitle("Checking the size").setMessage("0 %").setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> NovaTiles.cancel() }.show()
+        NovaTiles.plan(this, name, kind, w, s, e, n, wantZ, { pc -> runOnUiThread { try { dlg.setMessage("$pc %") } catch (_: Throwable) {} } }) { plan, err ->
+            runOnUiThread {
+                try { dlg.dismiss() } catch (_: Throwable) {}
+                if (isFinishing) return@runOnUiThread
+                if (plan == null) { if (err != "Cancelled.") toast(err ?: "The map check failed."); return@runOnUiThread }
+                confirm(plan)
+            }
+        }
+    }
+
+    private fun confirm(plan: NovaTiles.Plan) {
+        var msg = plan.name + "\n\n" + T.t("Size") + ": " + T.t("about") + " " + NovaTiles.mb(plan.bytes) + "\n" +
+            T.t("Tiles") + ": " + plan.tiles + "\n" + T.t("Detail level") + ": " + plan.maxz
+        if (plan.reduced) msg += "\n\n" + T.t("This area is very large, so the finest detail levels are left out.")
+        val wifi = UpdateFlow.onWifi(this)
+        if (plan.bigDownload && !wifi) msg += "\n\n" + T.t("Connect to Wi-Fi first: bigger maps are not downloaded on mobile data.")
+        val d = TBuilder(this).setTitle("Download this map?").setMessage(msg)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ ->
+                if (plan.bigDownload && !UpdateFlow.onWifi(this)) { toast("Connect to Wi-Fi first: bigger maps are not downloaded on mobile data."); return@setPositiveButton }
+                runDownload(plan)
+            }.create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
+    private fun runDownload(plan: NovaTiles.Plan) {
+        val dlg = TBuilder(this).setTitle("Downloading the map").setMessage("0 %").setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> NovaTiles.cancel() }.show()
+        NovaTiles.execute(this, plan, { pc -> runOnUiThread { try { dlg.setMessage(plan.name + "\n$pc %") } catch (_: Throwable) {} } }) { err ->
+            runOnUiThread {
+                try { dlg.dismiss() } catch (_: Throwable) {}
+                if (!isFinishing) { toast(if (err == null) "Map saved ✔" else if (err.isBlank()) "Cancelled." else err); render() }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ copy and delete
+
+    private fun askCopy(m: NovaTiles.MapInfo) {
+        val d = TBuilder(this).setTitle("Copy to the Downloads folder?")
+            .setMessage(m.name + ": " + T.t("a copy of the map file (about") + " " + NovaTiles.mb(m.bytes) + ") " + T.t("is saved in Download/NovaNavigation/maps and uses the same space again."))
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Copy") { _, _ ->
+                toast("Copying…")
+                thread {
+                    val ok = DownloadStore.copyFile(this, "maps", NovaTiles.slug(m.name) + ".novamap", m.file, "application/octet-stream")
+                    runOnUiThread { toast(if (ok) "Copy saved in Download/NovaNavigation/maps ✔" else "The copy could not be saved.") }
+                }
+            }.create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
+    private fun askDelete(m: NovaTiles.MapInfo) {
+        val d = TBuilder(this).setTitle("Delete this map?")
+            .setMessage(m.name + " (" + NovaTiles.mb(m.bytes) + "): " + T.t("the map file is removed from this phone. This cannot be undone."))
+            .setNegativeButton("No", null)
+            .setPositiveButton("Yes, delete") { _, _ ->
+                NovaTiles.delete(this, m)
+                if (!NovaTiles.hasAny(this) && Prefs.baseMap(this) == NovaTiles.ID) Prefs.setBaseMap(this, "auto")
+                render()
+            }.create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+}

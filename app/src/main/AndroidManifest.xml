@@ -146,6 +146,11 @@
         </receiver>
 
         <service
+            android:name=".MapUpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".UpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
@@ -210,6 +215,11 @@
             android:name=".LinkedPhonesActivity"
             android:exported="false"
             android:label="Linked phones" />
+
+        <activity
+            android:name=".NovaMapsActivity"
+            android:exported="false"
+            android:label="Nova offline maps" />
 
         <activity
             android:name=".SavedRoutesActivity"

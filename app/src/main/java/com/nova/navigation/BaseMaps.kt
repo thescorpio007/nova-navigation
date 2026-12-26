@@ -25,7 +25,7 @@ object BaseMaps {
         Base("mb_dark", "Mapbox Dark"),
         Base("tomtom", "TomTom base map (day and night)", true),
         Base("osm", "OpenStreetMap standard (light use only)"),
-        Base("nova_test", "Nova offline map (test, needs the area in 2.9)")
+        Base("nova_test", "Nova offline map (needs a map from 2.10)")
     )
 
     private const val SRC_BASE = "nova-base-src"
@@ -49,17 +49,27 @@ object BaseMaps {
     fun title(c: Context): String = bases.firstOrNull { it.id == Prefs.baseMap(c) }?.title ?: bases[0].title
 
     /** Style the map loads first. */
-    fun styleUri(c: Context, night: Boolean): String = when (Prefs.baseMap(c)) {
-        "mb_satellite" -> Style.SATELLITE
-        "mb_satstreets" -> Style.SATELLITE_STREETS
-        "mb_dark" -> Style.DARK
-        "nova_test" -> NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS)
-        else -> if (night) Style.DARK else Style.MAPBOX_STREETS
+    @Volatile private var novaAuto = false   // the Nova map is shown because there is no internet
+
+    fun styleUri(c: Context, night: Boolean): String {
+        novaAuto = false
+        val id = Prefs.baseMap(c)
+        if (id == "nova_test") return NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS)
+        if (id != "mb_satellite" && id != "mb_satstreets" && NovaTiles.offlineSwitch(c)) {
+            val st = NovaTiles.styleJson(c, night)
+            if (st != null) { novaAuto = true; NovaLog.info("MAP", "No internet: showing the Nova offline map"); return st }
+        }
+        return when (id) {
+            "mb_satellite" -> Style.SATELLITE
+            "mb_satstreets" -> Style.SATELLITE_STREETS
+            "mb_dark" -> Style.DARK
+            else -> if (night) Style.DARK else Style.MAPBOX_STREETS
+        }
     }
 
     /** A short text of the choices, used to see whether the map must be reloaded. */
     fun signature(c: Context, night: Boolean) =
-        "${Prefs.baseMap(c)}|$night|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
+        "${Prefs.baseMap(c)}|$night|${NovaTiles.offlineSwitch(c)}|${NovaTiles.list(c).size}|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
 
     private fun tomtomBaseUrl(key: String, night: Boolean) =
         "https://api.tomtom.com/map/1/tile/basic/${if (night) "night" else "main"}/{z}/{x}/{y}.png?key=$key"
@@ -79,7 +89,7 @@ object BaseMaps {
         ttCut = false
         lastNight = night
         hidden = emptyList()
-        if (Prefs.baseMap(c) != "nova_test") localize(c, style)
+        if (Prefs.baseMap(c) == "nova_test" || novaAuto) { if (novaAuto) return } else localize(c, style)
         val base = Prefs.baseMap(c)
         val key = Prefs.tomtomKey(c)
         val op = Prefs.layerOpacity(c) / 100.0
