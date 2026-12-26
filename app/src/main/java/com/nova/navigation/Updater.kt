@@ -62,12 +62,12 @@ object Updater {
     /** Downloads and verifies the APK. Returns the file or null (reason is logged). */
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun download(c: Context, info: Info): File? {
+    fun download(c: Context, info: Info, onProgress: ((Int) -> Unit)? = null): File? {
         if (!busy.compareAndSet(false, true)) { lastError = "A download is already running"; return null }
-        try { return downloadOnce(c, info) } finally { busy.set(false) }
+        try { return downloadOnce(c, info, onProgress) } finally { busy.set(false) }
     }
 
-    private fun downloadOnce(c: Context, info: Info): File? = try {
+    private fun downloadOnce(c: Context, info: Info, onProgress: ((Int) -> Unit)? = null): File? = try {
         lastError = ""
         val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
         val finalFile = File(dir, "NovaNavigation-build-${info.build}.apk")
@@ -75,7 +75,15 @@ object Updater {
         out.delete()
         http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
             if (!r.isSuccessful) throw RuntimeException("download HTTP ${r.code}")
-            r.body!!.byteStream().use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+            val total = r.body!!.contentLength()
+            r.body!!.byteStream().use { i -> out.outputStream().use { o ->
+                val buf = ByteArray(1 shl 16); var done = 0L; var last = -1
+                while (true) {
+                    val n = i.read(buf); if (n < 0) break
+                    o.write(buf, 0, n); done += n
+                    if (total > 0 && onProgress != null) { val p = (done * 100 / total).toInt(); if (p != last) { last = p; onProgress(p) } }
+                }
+            } }
         }
         if (info.shaUrl.isNotEmpty()) {
             val expected = http.newCall(Request.Builder().url(info.shaUrl).build()).execute().use {

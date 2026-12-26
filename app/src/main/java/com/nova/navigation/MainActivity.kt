@@ -328,6 +328,7 @@ class MainActivity : NovaActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        UpdateFlow.driving = { nav != null }
         super.onCreate(savedInstanceState)
         Theme.apply(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
