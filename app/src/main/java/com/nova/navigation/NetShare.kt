@@ -1,6 +1,7 @@
 package com.nova.navigation
 
 import android.content.Context
+import android.os.SystemClock
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Base64
@@ -30,7 +31,7 @@ object NetShare {
     private const val PART = 24 * 1024
 
     private class Wait(val latch: CountDownLatch = CountDownLatch(1)) {
-        @Volatile var ct = ""; @Volatile var code = -1; @Volatile var err: String? = null; @Volatile var retry = 0L
+        @Volatile var ct = ""; @Volatile var code = -1; @Volatile var err: String? = null; @Volatile var retry = 0L; @Volatile var z = false
         val parts = java.util.TreeMap<Int, ByteArray>(); @Volatile var total = -1
         fun body(): String = String(parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray(), Charsets.UTF_8)
     }
@@ -142,7 +143,7 @@ object NetShare {
         val l = ArrayList<Pair<Boolean, String>>()
         l.add(Prefs.netShareOn(c) to "Internet sharing switch (16.4) on this phone")
         l.add((p != null) to (if (p != null) "Connected: ${ph.name} (${CarLink.pathOf(p)})" else "Not connected now: Nova open on ${ph.name}, Car link on, Bluetooth on (tap Connect now)"))
-        if (p != null) l.add((p.bld.isNotEmpty() && (p.bld.toIntOrNull() ?: 0) >= 113) to (if (p.bld.isEmpty()) "Nova on ${ph.name} is an old build: update it (it must be build 113 or newer)" else "Nova on ${ph.name}: build ${p.bld}" + (if ((p.bld.toIntOrNull() ?: 0) < 113) " (update to 113 or newer)" else "")))
+        if (p != null) l.add((p.bld.isNotEmpty() && (p.bld.filter { it.isDigit() }.toIntOrNull() ?: 0) >= 113) to (if (p.bld.isEmpty()) "Nova on ${ph.name} is an old build: update it (it must be build 113 or newer)" else "Nova on ${ph.name}: build ${p.bld}" + (if ((p.bld.filter { it.isDigit() }.toIntOrNull() ?: 0) < 113) " (update to 113 or newer)" else "")))
         if (p != null) l.add((p.key != null) to "Encrypted code link (a plain paired link is refused)")
         l.add(ph.trusted to "Trusted here (Linked phones)")
         l.add(ph.netIn to "\"Use this phone's internet\" is on here (Linked phones)")
@@ -164,12 +165,13 @@ object NetShare {
         try {
             val j = JSONObject().put("ish", "req").put("id", id).put("m", method).put("u", url)
                 .put("h", JSONObject(headers))
-                .put("bb", if (body == null) "" else Base64.encodeToString(body, Base64.NO_WRAP)).put("ct", ct ?: "")
+                .put("bb", if (body == null) "" else Base64.encodeToString(body, Base64.NO_WRAP)).put("ct", ct ?: "").put("z", 1)
             account(p, j.toString().length.toLong(), 0, false)
             if (!CarLink.sendTo(p, j)) return Raw(-1, ByteArray(0), "", 0, "The link to ${p.name} could not send the request")
             if (!w.latch.await(45, TimeUnit.SECONDS)) return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Internet sharing 16.4 on?)")
             if (w.err != null) return Raw(-1, ByteArray(0), "", 0, w.err)
-            val bytes = w.parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray()
+            var bytes = w.parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray()
+            if (w.z) bytes = try { java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(bytes)).use { it.readBytes() } } catch (e: Throwable) { return Raw(-1, ByteArray(0), "", 0, "The compressed answer from ${p.name} was damaged") }
             account(p, 0, bytes.size.toLong(), false)
             return Raw(w.code, bytes, w.ct, w.retry, null, p.name + " (" + CarLink.pathOf(p) + ")")
         } finally { waits.remove(id) }
@@ -179,13 +181,66 @@ object NetShare {
     fun fetchRaw(method: String, url: String, headers: Map<String, String>, body: ByteArray?, ct: String?): Raw? {
         val c = CarLink.ctx ?: return null
         if (!Prefs.netShareOn(c)) return null
-        val p = provider(c) ?: return null
-        val r = fetchVia(p, method, url, headers, body, ct)
+        val urgent = isUrgent(url)
+        val onMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        var p = provider(c)
+        if (p == null && !onMain) {
+            // the link is being woken: wait a few seconds for it instead of failing at once
+            val until = SystemClock.elapsedRealtime() + (if (urgent) 9000L else 3000L)
+            while (p == null && SystemClock.elapsedRealtime() < until) { try { Thread.sleep(250) } catch (_: Throwable) {}; p = providerNow(c) }
+        }
+        if (p == null) return null
+        if (urgent) { urgentCount.incrementAndGet() }
+        else if (!onMain) {
+            // background work waits while a route or a search is being asked; the rest is limited to 3 at a time
+            var waited = 0
+            while ((urgentCount.get() > 0 || SystemClock.elapsedRealtime() - lastUrgentEnd < 2500L) && waited < 40_000 && isBackground(url)) { try { Thread.sleep(250) } catch (_: Throwable) {}; waited += 250 }
+            try { slow.acquire() } catch (_: Throwable) {}
+        }
+        val r = try { fetchVia(p, method, url, headers, body, ct) } finally {
+            if (urgent) { urgentCount.decrementAndGet(); lastUrgentEnd = SystemClock.elapsedRealtime() }
+            else if (!onMain) slow.release()
+        }
         if (r.err != null) { NovaLog.warn("NETSHARE", "${p.name}: ${r.err}"); lastNote = r.err; return null }
         usedCount++
         lastNote = "Used the internet of ${r.via}: ${hostOf(url)}"
         NovaLog.info("NETSHARE", "$method ${hostOf(url)} via ${r.via}: HTTP ${r.code}, ${r.bytes.size} bytes")
         return r
+    }
+
+    private val urgentCount = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var lastUrgentEnd = 0L
+    private val slow = java.util.concurrent.Semaphore(3)
+
+    /** Routes and searches: they go first on the link. */
+    private fun isUrgent(u: String): Boolean {
+        val x = u.lowercase()
+        return x.contains("/directions") || x.contains("/routing/") || x.contains("osrm") || x.contains("/geocod") || x.contains("/search/") ||
+            x.contains("photon.komoot") || x.contains("/autocomplete") || x.contains("routes.googleapis") || x.contains("maps.googleapis.com/maps/api/place") || x.contains("/api/v1/search")
+    }
+
+    /** Things that can wait while a route is being asked: map items, log upload, key tests, update checks. */
+    private fun isBackground(u: String): Boolean {
+        val x = u.lowercase()
+        return x.contains("overpass") || x.contains("maps.mail.ru") || x.contains("api.github.com") || x.contains("github.com") || x.contains("/traffic/") || x.contains("flow/") || x.contains("incidentdetails") || x.contains("/map/")
+    }
+
+    /** True while this device has no internet of its own and borrows another phone's. */
+    fun borrowing(c: Context): Boolean = Prefs.netShareOn(c) && !hasInternet(c)
+
+    private var keepStarted = false
+    /** Keeps the Bluetooth link to the sharing phone alive while this device borrows its internet. */
+    fun startKeepAlive(c: Context) {
+        if (keepStarted) return
+        keepStarted = true
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        val app = c.applicationContext
+        h.post(object : Runnable {
+            override fun run() {
+                try { if (borrowing(app) && CarLink.ctx != null && providerNow(app) == null) CarLink.shareWake() } catch (_: Throwable) {}
+                h.postDelayed(this, 20_000L)
+            }
+        })
     }
 
     fun fetch(method: String, url: String, headers: Map<String, String>, body: String?): Net.Result? {
@@ -245,7 +300,7 @@ object NetShare {
         val id = j.optString("id")
         when (j.optString("ish")) {
             "req" -> pool.execute { serve(c, j, p, id) }
-            "head" -> waits[id]?.let { it.code = j.optInt("c", -1); it.ct = j.optString("ct"); it.retry = j.optLong("ra", 0); it.total = j.optInt("n", 0); if (it.total == 0) it.latch.countDown() }
+            "head" -> waits[id]?.let { it.code = j.optInt("c", -1); it.ct = j.optString("ct"); it.retry = j.optLong("ra", 0); it.z = j.optInt("z", 0) == 1; it.total = j.optInt("n", 0); if (it.total == 0) it.latch.countDown() }
             "part" -> waits[id]?.let {
                 it.parts[j.optInt("i")] = Base64.decode(j.optString("b"), Base64.NO_WRAP)
                 if (it.total >= 0 && it.parts.size >= it.total) it.latch.countDown()
@@ -278,11 +333,13 @@ object NetShare {
                 val bytes = r.body?.bytes() ?: ByteArray(0)
                 if (bytes.size > MAX_BODY) { no("The answer is too big to share"); return }
                 account(p, bytes.size.toLong(), j.toString().length.toLong(), true)
-                val n = (bytes.size + PART - 1) / PART
-                CarLink.sendTo(p, JSONObject().put("ish", "head").put("id", id).put("c", r.code).put("n", n).put("ct", r.header("content-type") ?: "").put("ra", r.header("retry-after")?.toDoubleOrNull()?.toLong() ?: 0L))
+                val zip = j.optInt("z", 0) == 1 && bytes.size > 1200
+                val out = if (zip) { val bo = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(bo).use { it.write(bytes) }; bo.toByteArray() } else bytes
+                val n = (out.size + PART - 1) / PART
+                CarLink.sendTo(p, JSONObject().put("ish", "head").put("id", id).put("c", r.code).put("n", n).put("z", if (zip) 1 else 0).put("ct", r.header("content-type") ?: "").put("ra", r.header("retry-after")?.toDoubleOrNull()?.toLong() ?: 0L))
                 for (i in 0 until n) {
-                    val s = i * PART; val e = minOf(bytes.size, s + PART)
-                    CarLink.sendTo(p, JSONObject().put("ish", "part").put("id", id).put("i", i).put("b", Base64.encodeToString(bytes, s, e - s, Base64.NO_WRAP)))
+                    val s = i * PART; val e = minOf(out.size, s + PART)
+                    CarLink.sendTo(p, JSONObject().put("ish", "part").put("id", id).put("i", i).put("b", Base64.encodeToString(out, s, e - s, Base64.NO_WRAP)))
                 }
             }
             servedCount++; lastServed = "Served ${hostOf(j.optString("u"))} for ${p.name}"

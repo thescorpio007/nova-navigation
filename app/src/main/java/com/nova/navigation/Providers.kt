@@ -42,7 +42,9 @@ object Providers {
             else -> true
         }
         val all = listOf(Prefs.provider(c), Prefs.MAPBOX, Prefs.TOMTOM, Prefs.GOOGLE, Prefs.OSM).distinct()
-        return all.filter { has(it) }
+        val have = all.filter { has(it) }
+        // borrowing another phone's slow link: OpenStreetMap is the slowest and the least complete, keep it only as the last resort
+        return if (NetShare.borrowing(c) && have.size > 1) have.filter { it != Prefs.OSM } else have
     }
 
     private fun norm(t: String): String =
@@ -229,8 +231,9 @@ object Providers {
      * switched on, and routes forced through other roads. Settings 6.11 to 6.17 choose the number and the sources.
      */
     fun smartRoutes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via: List<Point> = emptyList()): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val slowLink = NetShare.borrowing(c)
         val max = Prefs.routeMax(c).coerceIn(1, 8)
-        val on = order(c).filter { Prefs.routeSrc(c, it) }.ifEmpty { order(c) }
+        val on = order(c).filter { Prefs.routeSrc(c, it) }.ifEmpty { order(c) }.let { if (slowLink && it.size > 1) it.take(1) else it }
         val base = routes(c, from, to, lang, departAt, via, on)
         if (via.isNotEmpty()) return base.first?.let { it.take(max) to null } ?: base
         val list = base.first
@@ -248,12 +251,12 @@ object Providers {
         var shortRes: List<Routing.RouteInfo>? = null
         val a = avoid(c)
         val ts = ArrayList<Thread>()
-        if (max > 1 && viaMapbox) {
+        if (max > 1 && viaMapbox && !slowLink) {
             if (!a.toll) ts.add(Thread { tollRes = try { Routing.routes(token, from, to, lang, Avoid(true, a.ferry, a.motorway, a.unpaved), departAt).first } catch (_: Throwable) { null } })
             if (!a.motorway) ts.add(Thread { hwRes = try { Routing.routes(token, from, to, lang, Avoid(a.toll, a.ferry, true, a.unpaved), departAt).first } catch (_: Throwable) { null } })
             ts.add(Thread { shortRes = try { Routing.routes(token, from, to, lang, a, null, "driving").first } catch (_: Throwable) { null } })
         }
-        if (max > 1 && departAt == null) {
+        if (max > 1 && departAt == null && !slowLink) {
             for (p in on.drop(1)) ts.add(Thread {
                 val r = routesBy(c, p, from, to, lang, emptyList())
                 r?.forEach { if (it.provider.isEmpty()) it.provider = p; pooled.add(p to it) }

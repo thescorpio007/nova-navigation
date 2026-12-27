@@ -22,6 +22,7 @@ class NovaApp : Application() {
         // after Shut off the hourly search stays off until Nova is opened again (a light daily job runs instead)
         if (!Prefs.shutOff(this)) UpdateWatcher.start(this)
         try { KeyGuard.start(this) } catch (_: Throwable) {}
+        try { NetShare.startKeepAlive(this) } catch (_: Throwable) {}
     }
 
     companion object {
