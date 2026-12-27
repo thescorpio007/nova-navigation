@@ -173,11 +173,44 @@ object LocationHub {
         handler.post { reregister(c, "provider $p switched on") }
     }
 
+    /** Build 136: only the Wi-Fi / mobile and fused listeners, so the satellite search is not restarted. */
+    private fun reregisterNet(c: Context, why: String) {
+        val now = SystemClock.elapsedRealtime()
+        lastRereg = now
+        reregN++
+        NovaLog.info("GPS", "Location watchdog: registering the Wi-Fi / mobile listeners again ($why, try $reregN)")
+        val m = lm ?: return
+        try { m.removeUpdates(netL) } catch (_: Throwable) {}
+        try { m.removeUpdates(fusedL) } catch (_: Throwable) {}
+        try { if (m.allProviders.contains(LocationManager.NETWORK_PROVIDER)) m.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000L, 0f, netL, Looper.getMainLooper()) } catch (_: Throwable) {}
+        try { if (Build.VERSION.SDK_INT >= 31 && m.allProviders.contains(LocationManager.FUSED_PROVIDER)) m.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 1000L, 0f, fusedL, Looper.getMainLooper()) } catch (_: Throwable) {}
+        lastKnownNow(m)
+    }
+
+    /** Build 136: the newest position Android already knows, under 10 minutes old, shown at once as an approximate dot. */
+    @SuppressLint("MissingPermission")
+    private fun lastKnownNow(m: LocationManager) {
+        try {
+            var best: Location? = null
+            for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, "fused", LocationManager.PASSIVE_PROVIDER)) {
+                val l = try { if (m.allProviders.contains(p)) m.getLastKnownLocation(p) else null } catch (_: Throwable) { null } ?: continue
+                val ageS = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1e9
+                if (ageS > 600 || ageS < 0) continue
+                if (!l.hasAccuracy() || l.accuracy > 1500f) continue
+                if (best == null || l.elapsedRealtimeNanos > best.elapsedRealtimeNanos) best = l
+            }
+            val b = best ?: return
+            if (lastLoc != null && ageS() < 30) return
+            NovaLog.info("GPS", "Last known position used at once: ±${b.accuracy.toInt()} m, ${((SystemClock.elapsedRealtimeNanos() - b.elapsedRealtimeNanos) / 1e9).toInt()} s old, provider ${b.provider}")
+            onLoc(b, "Last known")
+        } catch (_: Throwable) {}
+    }
+
     private fun reregister(c: Context, why: String) {
         val now = SystemClock.elapsedRealtime()
         lastRereg = now
         reregN++
-        NovaLog.info("GPS", "Location watchdog: registering the location listeners again ($why, try $reregN)")
+        NovaLog.info("GPS", "Location watchdog: registering all the location listeners again ($why, try $reregN)")
         val m = lm
         if (m != null) {
             try { m.removeUpdates(gpsL) } catch (_: Throwable) {}
@@ -200,7 +233,9 @@ object LocationHub {
         val wait = Prefs.watchWait(c) * 1000L
         val retry = Prefs.watchRetry(c) * 1000L
         if (now - lastAnyAt > wait && now - lastRereg > retry) {
-            handler.post { reregister(c, "no position from any source for ${(now - lastAnyAt) / 1000} s") }
+            val why = "no position from any source for ${(now - lastAnyAt) / 1000} s"
+            // first the Wi-Fi / mobile listeners only; every second try all of them
+            if (reregN % 2 == 0) handler.post { reregisterNet(c, why) } else handler.post { reregister(c, why) }
         }
     }
     private fun silentS(now: Long): Long = if (lastGpsAt == 0L) -1L else (now - lastGpsAt) / 1000
@@ -254,7 +289,7 @@ object LocationHub {
     fun ageS(): Double = if (lastAcceptedAt == 0L) 9999.0 else (SystemClock.elapsedRealtime() - lastAcceptedAt) / 1000.0
 
     /** Build 132: true while the position comes from Wi-Fi / mobile network (satellites missing or disturbed). */
-    fun approximate(): Boolean = lastLoc != null && ageS() < 15 && (lastSource == "Network" || lastSource == "Fused") && (lastGpsAt == 0L || SystemClock.elapsedRealtime() - lastGpsAt > 8000 || disturbed)
+    fun approximate(): Boolean = lastLoc != null && ageS() < 15 && (lastSource == "Network" || lastSource == "Fused" || lastSource == "Last known") && (lastGpsAt == 0L || SystemClock.elapsedRealtime() - lastGpsAt > 8000 || disturbed)
 
     /** 2 = good (green), 1 = weak (amber), 0 = none (red). */
     fun quality(): Int {
@@ -262,6 +297,7 @@ object LocationHub {
         val age = ageS()
         val used = status?.used ?: 0
         if (age > 10) return 0
+        if (lastSource == "Last known") return 1
         if (guardOn && disturbed) return 1
         if (used >= 4 && l.hasAccuracy() && l.accuracy <= 20f && age < 5) return 2
         if (used < 4 && lastSource == "GPS" && age < 5 && used > 0) return 1
@@ -302,6 +338,7 @@ object LocationHub {
         try { m.registerGnssStatusCallback(gnss, handler) }
         catch (e: Throwable) { NovaLog.warn("GPS", "Satellite status not started: ${e.message}") }
         handler.postDelayed(tick, 1000)
+        lastKnownNow(m)
     }
 
     /** Shut off: stops location whatever the number of screens that asked for it. */
@@ -516,8 +553,8 @@ object LocationHub {
             }
         }
         try { SensorFusion.learn(l) } catch (_: Throwable) {}
-        try { updateSpeed(l, src, now) } catch (e: Throwable) { NovaLog.warn("SPEED", "Speed update failed: ${e.message}") }
-        if (src != "Car link" && src != "Sim") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
+        if (src != "Last known") try { updateSpeed(l, src, now) } catch (e: Throwable) { NovaLog.warn("SPEED", "Speed update failed: ${e.message}") }
+        if (src != "Car link" && src != "Sim" && src != "Last known") { lastOwn = l; lastOwnAt = now; CarLink.send(l, status?.used ?: 0) }
         listeners.forEach { try { it(l, src) } catch (e: Throwable) { NovaLog.error("GPS", "Listener failed", e) } }
     }
 }

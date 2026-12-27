@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (location watchdog)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Location watchdog (Settings 10.10 to 10.12): Nova registers its location listeners again when Location or a provider switches on, and when no position arrives from any source for 5 s (retry every 10 s). Both times can be changed."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (last known position at start, gentler watchdog)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: When Nova starts it shows the last position Android knows (under 10 minutes old) at once as an approximate dot. The location watchdog now waits 15 s, retries every 30 s, and retries the Wi-Fi and mobile listeners first so the satellite search is not restarted."

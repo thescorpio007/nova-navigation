@@ -1410,7 +1410,7 @@ open class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "🛰", "#26A69A", "10.9", "Protect against GPS interference", Prefs.gpsGuard(ctx)) { Prefs.setGpsGuard(ctx, it); LocationHub.guardOn = it },
                     Ui.switchRow(ctx, p, "🐕", "#26A69A", "10.10", "Location watchdog", Prefs.watchdog(ctx)) { Prefs.setWatchdog(ctx, it) },
                     Ui.row(ctx, p, "⏱", "#26A69A", "10.11", "Wait before the first retry", "${Prefs.watchWait(ctx)} s with no position") {
-                        val v = listOf(3, 5, 10, 20, 30)
+                        val v = listOf(3, 5, 10, 15, 20, 30)
                         choose("Wait before the first retry", v.map { "$it s" }, v.indexOf(Prefs.watchWait(ctx)).coerceAtLeast(0)) { k -> Prefs.setWatchWait(ctx, v[k]); recreate() }
                     },
                     Ui.row(ctx, p, "🔁", "#26A69A", "10.12", "Time between retries", "${Prefs.watchRetry(ctx)} s") {
