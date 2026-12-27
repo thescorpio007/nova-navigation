@@ -58,14 +58,21 @@ class StylePropertyValue(val value: com.mapbox.bindgen.Value)
 
 enum class GlyphsRasterizationMode { NO_GLYPHS_RASTERIZED_LOCALLY, IDEOGRAPHS_RASTERIZED_LOCALLY, ALL_GLYPHS_RASTERIZED_LOCALLY }
 
-class TilesetDescriptorOptions private constructor() {
+class TilesetDescriptorOptions private constructor(internal val style: String, internal val minZ: Int, internal val maxZ: Int) {
     class Builder {
-        fun styleURI(s: String): Builder = this
-        fun minZoom(z: Byte): Builder = this
-        fun maxZoom(z: Byte): Builder = this
-        fun build(): TilesetDescriptorOptions = TilesetDescriptorOptions()
+        private var s = ""
+        private var lo = 0
+        private var hi = 0
+        fun styleURI(s: String): Builder { this.s = s; return this }
+        fun minZoom(z: Byte): Builder { lo = z.toInt(); return this }
+        fun maxZoom(z: Byte): Builder { hi = z.toInt(); return this }
+        fun build(): TilesetDescriptorOptions = TilesetDescriptorOptions(s, lo, hi)
     }
 }
+
+/** Nova Lite: what one saved style of an offline area is made of. */
+class LiteDescriptor(val style: String, val minZoom: Int, val maxZoom: Int)
+
 
 class StylePackLoadOptions private constructor() {
     class Builder {
@@ -78,11 +85,11 @@ class StylePackLoadOptions private constructor() {
 class StylePackError(val message: String)
 
 class OfflineManager {
-    fun createTilesetDescriptor(o: TilesetDescriptorOptions): Any = Any()
+    fun createTilesetDescriptor(o: TilesetDescriptorOptions): Any = LiteDescriptor(o.style, o.minZ, o.maxZ)
 
     fun loadStylePack(
         uri: String, o: StylePackLoadOptions, progress: (Any) -> Unit, callback: (Expected<StylePackError, Any>) -> Unit
     ) {
-        callback(Expected.createError(StylePackError("Offline map downloads are not available in Nova Lite yet.")))
+        callback(Expected.createValue<StylePackError, Any>(Any()))
     }
 }

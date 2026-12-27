@@ -640,7 +640,7 @@ open class SettingsActivity : NovaActivity() {
     private fun showNumbersDialog() {
         val ctx = this
         val num = NTextView(ctx).apply { text = "…"; textSize = 40f; setTextColor(p.text); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12)); typeface = android.graphics.Typeface.DEFAULT_BOLD }
-        val info = NTextView(ctx).apply { text = "Waiting for the other phone. On it open 14.21 Link with numbers: type them."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER }
+        val info = NTextView(ctx).apply { text = "Waiting for the other phone to find this one. On the other phone open 14.26 Join a room: type 6 numbers. The 6 numbers appear here after it finds this phone."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER }
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 8), Ui.dp(ctx, 16), 0) }
         box.addView(num); box.addView(info)
         val dlg = TBuilder(ctx).setTitle("Numbers for the other phone").setView(box).setNegativeButton("Close", null).create()
@@ -656,7 +656,20 @@ open class SettingsActivity : NovaActivity() {
     /** Build 101: this phone TYPES the 6 numbers that the other phone shows. */
     private fun typeNumbersNow() {
         val ctx = this
-        T.toast(ctx, "Looking for the other phone…", Toast.LENGTH_SHORT).show()
+        val sTxt = NTextView(ctx).apply { text = "Searching for the other phone…"; textSize = 15f; setTextColor(p.text); gravity = android.view.Gravity.CENTER; setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 16), Ui.dp(ctx, 20), Ui.dp(ctx, 8)) }
+        val sDlg = TBuilder(ctx).setTitle("Looking for the other phone").setView(sTxt).setNegativeButton("Cancel", null).create()
+        sDlg.show()
+        val sH = Handler(Looper.getMainLooper())
+        val sPoll = object : Runnable {
+            override fun run() {
+                if (!sDlg.isShowing) return
+                val n = CarLink.searchNote
+                if (n.isEmpty()) { try { sDlg.dismiss() } catch (_: Throwable) {}; return }
+                sTxt.text = T.t("Searching for the other phone…") + " " + n.substringAfterLast("… ")
+                sH.postDelayed(this, 500)
+            }
+        }
+        sH.postDelayed(sPoll, 500)
         CarLink.joinNumbers(ctx,
             { deliver ->
                 val et = NEditText(ctx).apply {
@@ -676,7 +689,7 @@ open class SettingsActivity : NovaActivity() {
                 dlg.setOnDismissListener { deliver(null) }
                 dlg.show()
             },
-            { ok, msg -> T.toast(ctx, msg, Toast.LENGTH_LONG).show(); if (ok) recreate() })
+            { ok, msg -> try { if (sDlg.isShowing) sDlg.dismiss() } catch (_: Throwable) {}; T.toast(ctx, msg, Toast.LENGTH_LONG).show(); if (ok) recreate() })
     }
 
     private fun scanCodeNow() {
@@ -1292,8 +1305,9 @@ open class SettingsActivity : NovaActivity() {
                     }
                 }
                 val autoFree = Ui.switchRow(ctx, p, "♻", "#1EA7E8", "10.17", "Free map space automatically (oldest area first)", Prefs.autoFreeMaps(ctx)) { Prefs.setAutoFreeMaps(ctx, it) }
-                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "10.7", "Offline map space", "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
+                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "10.7", "Offline map space", if (NovaFlavor.LITE) "Nova Lite has no tile limit. The saved pictures use storage on this device." else "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
                 space.setOnClickListener {
+                    if (NovaFlavor.LITE) { T.toast(ctx, "Nova Lite has no tile limit. The saved pictures use storage on this device.", Toast.LENGTH_LONG).show(); return@setOnClickListener }
                     TBuilder(ctx).setTitle("Offline map space")
                         .setMessage("Mapbox allows ${OfflineMaps.QUOTA} offline map tiles in total. About ${OfflineMaps.packsUsed(ctx)} are used by the areas Nova knows about (an estimate; areas downloaded before build 22 are not counted). One tile covers roughly 100 km², so a whole country usually does not fit. Delete areas in 10.5 or 10.3 to free space.")
                         .setPositiveButton("Close", null).show()
@@ -1499,7 +1513,9 @@ open class SettingsActivity : NovaActivity() {
                     UpdateFlow.run(ctx, manual = true)
                 },
                 Ui.switchRow(ctx, p, "📶", "#34A853", "23.3", "Download updates on Wi-Fi automatically (you still tap Install)", Prefs.autoWifiUpdate(ctx)) { Prefs.setAutoWifiUpdate(ctx, it) }
-            ))
+            ) + (if (NovaFlavor.LITE) listOf(Ui.row(ctx, p, "🔁", "#34A853", "23.4", "Switch back to the normal Nova", "Downloads about 80 MB. Your data and settings stay.") { LiteSwitch.otherDialog(ctx) })
+                 else if (LiteSwitch.available(ctx)) listOf(Ui.row(ctx, p, "🔁", "#34A853", "23.4", "Switch to Nova Lite", "A lighter, simpler map. Your data and settings stay.") { LiteSwitch.otherDialog(ctx) })
+                 else emptyList()))
         }
     }
 

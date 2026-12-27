@@ -102,6 +102,7 @@ object UpdateFlow {
             .setTitle("Install build ${info.build}?")
             .setMessage("It was downloaded on Wi-Fi and its checksum verified.")
             .setNegativeButton("Cancel") { _, _ -> UpdateWatcher.snooze(a) }
+            .setNeutralButton(if (NovaFlavor.LITE) "Normal Nova instead" else "Nova Lite instead") { _, _ -> LiteSwitch.getOther(a, !NovaFlavor.LITE) }
             .setPositiveButton("Install") { _, _ -> Updater.install(a, f) }
             .show()
     }
@@ -121,6 +122,7 @@ object UpdateFlow {
                     .setTitle("Update available: build ${info.build}")
                     .setMessage("Download and install now? You are on build ${BuildInfo.label(a)}.")
                     .setNegativeButton(if (manual) "Cancel" else "Later") { _, _ -> if (!manual) UpdateWatcher.snooze(a) }
+                    .setNeutralButton(if (NovaFlavor.LITE) "Normal Nova instead" else "Nova Lite instead") { _, _ -> LiteSwitch.getOther(a, !NovaFlavor.LITE) }
                     .setPositiveButton(if (manual) "Install" else "Download") { _, _ -> download(a, info) }
                     .show()
             }

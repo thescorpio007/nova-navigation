@@ -10,6 +10,7 @@ import android.os.Looper
 class NovaApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        instance = this
         try { BootGuard.check(this) } catch (_: Throwable) {}
         try { Prefs.sanitize(this) } catch (_: Throwable) {}
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
@@ -24,6 +25,8 @@ class NovaApp : Application() {
     }
 
     companion object {
+        @Volatile var instance: Application? = null
+
         /** Shut off: stops everything Nova runs and ends the process, so nothing uses the battery. */
         fun shutDown(a: Activity) {
             val c = a.applicationContext

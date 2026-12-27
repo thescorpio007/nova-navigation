@@ -1,9 +1,14 @@
 package com.mapbox.common
 
+import android.os.Handler
+import android.os.Looper
 import com.mapbox.bindgen.Expected
 import com.mapbox.geojson.Geometry
+import com.mapbox.maps.LiteDescriptor
+import com.mapbox.maps.LiteOffline
+import kotlin.concurrent.thread
 
-/** Nova Lite: offline map downloads of the map engine are not available; these stand-ins answer with a clear message. */
+/** Nova Lite: stand-ins of the map engine's offline store. Lite saves Mapbox map pictures (tiles) itself, see LiteOffline. */
 interface Cancelable {
     fun cancel()
 }
@@ -21,13 +26,15 @@ class TileRegionLoadProgress(val completedResourceCount: Long, val requiredResou
 
 class TileRegion(val id: String, val completedResourceSize: Long)
 
-class TileRegionLoadOptions private constructor() {
+class TileRegionLoadOptions private constructor(internal val geometry: Geometry?, internal val descriptors: List<Any>) {
     class Builder {
-        fun geometry(g: Geometry): Builder = this
-        fun descriptors(d: List<Any>): Builder = this
+        private var g: Geometry? = null
+        private var d: List<Any> = emptyList()
+        fun geometry(g: Geometry): Builder { this.g = g; return this }
+        fun descriptors(d: List<Any>): Builder { this.d = d; return this }
         fun acceptExpired(b: Boolean): Builder = this
         fun networkRestriction(n: NetworkRestriction): Builder = this
-        fun build(): TileRegionLoadOptions = TileRegionLoadOptions()
+        fun build(): TileRegionLoadOptions = TileRegionLoadOptions(g, d)
     }
 }
 
@@ -38,15 +45,35 @@ class TileStore private constructor() {
         progress: (TileRegionLoadProgress) -> Unit,
         callback: (Expected<TileRegionError, TileRegion>) -> Unit
     ): Cancelable {
-        callback(Expected.createError(TileRegionError("Offline map downloads are not available in Nova Lite yet.")))
-        return object : Cancelable { override fun cancel() {} }
+        val job = LiteOffline.Job()
+        val main = Handler(Looper.getMainLooper())
+        val geo = options.geometry
+        val descs = options.descriptors.filterIsInstance<LiteDescriptor>()
+        val token = MapboxOptions.accessToken
+        thread {
+            val err: String? = try {
+                if (geo == null || descs.isEmpty()) "Nova Lite could not read this area."
+                else LiteOffline.download(id, geo, descs, token, job) { done, total -> main.post { progress(TileRegionLoadProgress(done, total)) } }
+            } catch (e: Throwable) {
+                "The offline download failed: ${e.message}"
+            }
+            main.post {
+                if (err != null) callback(Expected.createError(TileRegionError(err)))
+                else callback(Expected.createValue(TileRegion(id, LiteOffline.sizeOf(id))))
+            }
+        }
+        return object : Cancelable { override fun cancel() { job.cancelled = true } }
     }
 
     fun getAllTileRegions(cb: (Expected<TileRegionError, List<TileRegion>>) -> Unit) {
-        cb(Expected.createValue(emptyList()))
+        val main = Handler(Looper.getMainLooper())
+        thread {
+            val list = try { LiteOffline.regions().map { TileRegion(it.first, it.second) } } catch (_: Throwable) { emptyList() }
+            main.post { cb(Expected.createValue(list)) }
+        }
     }
 
-    fun removeTileRegion(id: String) {}
+    fun removeTileRegion(id: String) { try { LiteOffline.remove(id) } catch (_: Throwable) {} }
 
     companion object {
         @JvmStatic

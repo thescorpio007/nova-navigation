@@ -695,7 +695,7 @@ class MainActivity : NovaActivity() {
         try {
             val h = root.height
             if (h <= 0 || col.childCount == 0) return
-            val avail = h - dp(40) - dp(130)
+            val avail = h - dp(40) - (if (sideMode) dp(130) else dp(190))
             val gap = dp(8)
             val n = col.childCount
             val size = ((avail - gap * (n - 1)) / n).coerceIn(dp(34), dp(50))
@@ -852,10 +852,10 @@ class MainActivity : NovaActivity() {
         root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB) })
         recenterBtn = rc
         chrome.add(rc)
-        // Build 147: one clear Settings button above the locate button (the menu button is hidden behind the side panel on wide screens)
+        // Build 148: one clear Settings button at the bottom right (build 147 had it bottom left) (the menu button is hidden behind the side panel on wide screens)
         val sb = squareButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
         sb.textSize = 24f
-        root.addView(sb, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB + dp(64)) })
+        root.addView(sb, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), locB) })
         settingsBtn = sb
         chrome.add(sb)
         val gl = NTextView(this).apply {

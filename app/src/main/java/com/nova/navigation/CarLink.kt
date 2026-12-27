@@ -1417,43 +1417,88 @@ object CarLink {
         val ad = adapter(cx)
         if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
         if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
-        val scanner = ad.bluetoothLeScanner
-        if (scanner == null) { done(false, "This phone cannot scan for the signal. Let the other phone type the numbers."); return }
+        val scanner = try { ad.bluetoothLeScanner } catch (_: Throwable) { null }
         if (ctx == null || status == "Off") start(cx)
         joinUntil = SystemClock.elapsedRealtime() + 3 * 60_000L
         val g = gen
-        var finished = false
-        val cb = object : ScanCallback() {
-            override fun onScanResult(type: Int, r: ScanResult) {
-                if (finished) return
-                finished = true
-                try { scanner.stopScan(this) } catch (_: Throwable) {}
-                val dev = r.device
-                NovaLog.info("CARLINK", "Numbers link: signal found, connecting")
-                thread { numType(ad, dev, cx, g, ask, done) }
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bonded = try { ad.bondedDevices?.toList() ?: emptyList() } catch (_: Throwable) { emptyList() }
+        NovaLog.info("CARLINK", "Numbers link (typing side): scanner=${scanner != null}, paired devices=${bonded.size} (${bonded.joinToString { try { it.name ?: "?" } catch (_: Throwable) { "?" } }})")
+        val t0 = SystemClock.elapsedRealtime()
+        // progress line on the screen while searching
+        val tick = object : Runnable {
+            override fun run() {
+                if (finished.get()) return
+                val sec = ((SystemClock.elapsedRealtime() - t0) / 1000).toInt()
+                searchNote = "Searching for the other phone… $sec s"
+                handler.postDelayed(this, 1000)
             }
-            override fun onScanFailed(code: Int) { if (!finished) { finished = true; handler.post { done(false, "The scan could not start (error $code).") } } }
         }
-        try {
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(ADV_N)).build()
-            scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
-        } catch (e: Throwable) { done(false, "The scan could not start: ${e.message}"); return }
+        searchNote = "Searching for the other phone… 0 s"
+        handler.post(tick)
+        fun finish(ok: Boolean, msg: String) { finished.set(true); searchNote = ""; done(ok, msg) }
+
+        // 1) the phones are usually already paired: try each paired device directly (it must be showing numbers)
+        thread {
+            for (round in 0 until 3) {
+                for (dev in bonded) {
+                    if (finished.get()) return@thread
+                    var sock: BluetoothSocket? = null
+                    try {
+                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
+                        sock = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
+                        sock.connect()
+                        if (!finished.compareAndSet(false, true)) { try { sock.close() } catch (_: Throwable) {}; return@thread }
+                        searchNote = ""
+                        NovaLog.info("CARLINK", "Numbers link: connected to a paired device")
+                        numType(ad, dev, cx, g, ask, done, sock)
+                        return@thread
+                    } catch (e: Throwable) {
+                        try { sock?.close() } catch (_: Throwable) {}
+                        if (round == 0) NovaLog.info("CARLINK", "Numbers link: paired device did not answer (${e.message})")
+                    }
+                }
+                try { Thread.sleep(1500) } catch (_: Throwable) {}
+            }
+        }
+
+        // 2) backup: look for the Bluetooth signal of the other phone
+        if (scanner != null) {
+            val cb = object : ScanCallback() {
+                override fun onScanResult(type: Int, r: ScanResult) {
+                    if (!finished.compareAndSet(false, true)) return
+                    searchNote = ""
+                    try { scanner.stopScan(this) } catch (_: Throwable) {}
+                    val dev = r.device
+                    NovaLog.info("CARLINK", "Numbers link: signal found, connecting")
+                    thread { numType(ad, dev, cx, g, ask, done, null) }
+                }
+                override fun onScanFailed(code: Int) { NovaLog.warn("CARLINK", "Numbers link: signal scan failed (error $code)") }
+            }
+            try {
+                val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(ADV_N)).build()
+                scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+            } catch (e: Throwable) { NovaLog.warn("CARLINK", "Numbers link: signal scan could not start: ${e.message}") }
+            handler.postDelayed({ try { scanner.stopScan(cb) } catch (_: Throwable) {} }, 30_000L)
+        }
         handler.postDelayed({
-            if (!finished) { finished = true; try { scanner.stopScan(cb) } catch (_: Throwable) {}; done(false, "The other phone was not found in 20 seconds. On it, open 14.20 Show numbers, keep Bluetooth on, and try again.") }
-        }, 20_000L)
+            if (!finished.get()) finish(false, "The other phone was not found in 30 seconds. On the other phone open 14.24 Add a phone: show 6 numbers, keep Bluetooth on for both, and try again.")
+        }, 30_000L)
     }
+
+    /** Text shown by the screen while the typing side is searching (empty when not searching). */
+    @Volatile var searchNote: String = ""
 
     /** Typing side of one connection. */
     @SuppressLint("MissingPermission")
-    private fun numType(ad: BluetoothAdapter, dev: BluetoothDevice, c: Context, g: Int, ask: ((String?) -> Unit) -> Unit, done: (Boolean, String) -> Unit) {
+    private fun numType(ad: BluetoothAdapter, dev: BluetoothDevice, c: Context, g: Int, ask: ((String?) -> Unit) -> Unit, done: (Boolean, String) -> Unit, pre: BluetoothSocket?) {
         var s: BluetoothSocket? = null
         var adopted = false
         val killer = Runnable { try { s?.close() } catch (_: Throwable) {} }
         try {
             try { ad.cancelDiscovery() } catch (_: Throwable) {}
-            val sock = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
+            val sock = pre ?: dev.createInsecureRfcommSocketToServiceRecord(ID_N).also { it.connect() }
             s = sock
-            sock.connect()
             handler.postDelayed(killer, 120_000)
             val rd = BufferedReader(InputStreamReader(sock.inputStream))
             val kp = newEcKey()

@@ -22,20 +22,20 @@ object Updater {
 
     @Volatile var lastError: String = ""
 
-    class Info(val build: Int, val apkUrl: String, val shaUrl: String, val pageUrl: String)
+    class Info(val build: Int, val apkUrl: String, val shaUrl: String, val pageUrl: String, val lite: Boolean = false)
 
     fun currentBuild(c: Context): Int = (BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull()) ?: 0
 
     /** Returns the newer release, or null when up to date or when the check failed. */
-    fun check(c: Context): Info? = try {
-        http.newCall(Request.Builder().url(if (NovaFlavor.LITE) LIST else LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+    fun check(c: Context, lite: Boolean = NovaFlavor.LITE, force: Boolean = false): Info? = try {
+        http.newCall(Request.Builder().url(if (lite) LIST else LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
             Prefs.setLastUpdateCheck(c, System.currentTimeMillis())
             if (!r.isSuccessful) {
                 NovaLog.warn("UPDATE", "Check: HTTP ${r.code}")
                 null
             } else {
                 val text = r.body?.string() ?: "{}"
-                val j: JSONObject = if (NovaFlavor.LITE) {
+                val j: JSONObject = if (lite) {
                     val arr = org.json.JSONArray(text)
                     var pick = JSONObject()
                     for (i in 0 until arr.length()) {
@@ -46,7 +46,7 @@ object Updater {
                 } else JSONObject(text)
                 val tag = j.optString("tag_name")
                 val build = tag.removePrefix("build-").removePrefix("lite-").toIntOrNull() ?: 0
-                Prefs.setUpdateSeen(c, build)
+                if (!force) Prefs.setUpdateSeen(c, build)
                 var apk = ""
                 var sha = ""
                 val assets = j.optJSONArray("assets")
@@ -56,9 +56,9 @@ object Updater {
                     if (n.endsWith(".apk")) apk = a.optString("browser_download_url")
                     if (n.endsWith(".sha256")) sha = a.optString("browser_download_url")
                 }
-                if (build > currentBuild(c) && apk.isNotEmpty()) {
+                if ((force || build > currentBuild(c)) && apk.isNotEmpty()) {
                     NovaLog.info("UPDATE", "New build $build available")
-                    Info(build, apk, sha, j.optString("html_url"))
+                    Info(build, apk, sha, j.optString("html_url"), lite)
                 } else {
                     NovaLog.info("UPDATE", "Up to date (build ${currentBuild(c)})")
                     null
@@ -81,8 +81,8 @@ object Updater {
     private fun downloadOnce(c: Context, info: Info, onProgress: ((Int) -> Unit)? = null): File? = try {
         lastError = ""
         val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
-        val finalFile = File(dir, "NovaNavigation-build-${info.build}.apk")
-        val out = File(dir, "NovaNavigation-build-${info.build}.apk.part")
+        val finalFile = File(dir, (if (info.lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + "${info.build}.apk")
+        val out = File(dir, (if (info.lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + "${info.build}.apk.part")
         out.delete()
         http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
             if (!r.isSuccessful) throw RuntimeException("download HTTP ${r.code}")

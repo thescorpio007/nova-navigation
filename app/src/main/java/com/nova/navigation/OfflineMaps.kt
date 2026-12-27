@@ -35,7 +35,8 @@ import kotlin.math.tan
 object OfflineMaps {
     class Area(val id: String, val label: String, val bytes: Long, val stamp: String = "")
 
-    private val styles = listOf(Style.MAPBOX_STREETS, Style.DARK)
+    // Nova Lite saves map pictures: day streets, night and satellite with streets
+    private val styles = if (NovaFlavor.LITE) listOf(Style.MAPBOX_STREETS, Style.DARK, Style.SATELLITE_STREETS) else listOf(Style.MAPBOX_STREETS, Style.DARK)
 
     fun box(centre: Point, km: Double): Polygon {
         val dLat = km / 111.0
@@ -135,7 +136,7 @@ object OfflineMaps {
     // ---------- Mapbox offline limit ----------
 
     /** Mapbox allows 750 offline map tiles (tile packs) in total on the account. One pack covers very roughly 100 km2. */
-    const val QUOTA = 750
+    val QUOTA: Int = if (NovaFlavor.LITE) 1_000_000 else 750   // Nova Lite keeps its own pictures: no Mapbox tile-pack limit
     private const val KM2_PER_PACK = 100.0
 
     fun packsFor(areaKm2: Double): Int = Math.ceil(areaKm2 / KM2_PER_PACK).toInt().coerceAtLeast(1)
@@ -298,9 +299,10 @@ object OfflineMaps {
             val tileKm = 40075.0 * lat / 2.0.pow(z)
             val tiles = areaKm2 / (tileKm * tileKm) * 1.15 + 1
             val kb = when { z <= 10 -> 30.0; z == 11 -> 25.0; z == 12 -> 20.0; z == 13 -> 18.0; else -> 15.0 }
-            total += tiles * kb * 1024
+            // Nova Lite: three sets of pictures per tile (streets, night, satellite), about 55 KB together
+            total += tiles * (if (NovaFlavor.LITE) 55.0 else kb) * 1024
         }
-        return (total + 6_000_000).toLong()
+        return (total + (if (NovaFlavor.LITE) 0 else 6_000_000)).toLong()
     }
 
     fun freeBytes(c: Context): Long = try { c.filesDir.usableSpace } catch (_: Throwable) { Long.MAX_VALUE }

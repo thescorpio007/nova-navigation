@@ -42,6 +42,18 @@ internal object TileLoader {
 
     fun cached(url: String): Bitmap? = synchronized(mem) { mem.get(url) }
 
+    private val MB_URL = Regex("^https://api\\.mapbox\\.com/styles/v1/(.+)/tiles/256/(\\d+)/(\\d+)/(\\d+)(@2x)?\\?.*")
+
+    /** A tile of a saved offline area (parent = a blurrier piece of a lower zoom tile), or null. */
+    private fun offline(url: String, opaque: Boolean, parent: Boolean): Bitmap? {
+        return try {
+            val m = MB_URL.find(url) ?: return null
+            val style = LiteOffline.styleKey(m.groupValues[1])
+            val z = m.groupValues[2].toInt(); val x = m.groupValues[3].toInt(); val y = m.groupValues[4].toInt()
+            if (parent) LiteOffline.parentBitmap(style, z, x, y, opaque) else LiteOffline.bitmap(style, z, x, y, opaque)
+        } catch (_: Throwable) { null }
+    }
+
     /** Asks for a tile; onLoaded runs on the main thread when it arrived, onFail with a message when it failed. */
     fun request(url: String, opaque: Boolean, onLoaded: () -> Unit, onFail: (String) -> Unit) {
         val cl = client ?: return
@@ -54,8 +66,16 @@ internal object TileLoader {
         pool.execute {
             try {
                 if (!wanted.contains(url)) return@execute
+                val saved = offline(url, opaque, false)
+                if (saved != null) {
+                    synchronized(mem) { mem.put(url, saved) }
+                    main.post { onLoaded() }
+                    return@execute
+                }
                 cl.newCall(Request.Builder().url(url).build()).execute().use { r ->
                     if (!r.isSuccessful) {
+                        val pb = offline(url, opaque, true)
+                        if (pb != null) { synchronized(mem) { mem.put(url, pb) }; main.post { onLoaded() }; return@execute }
                         val body = try { (r.body?.string() ?: "").take(160) } catch (_: Throwable) { "" }
                         synchronized(pending) { failedAt[url] = System.currentTimeMillis() }
                         main.post { onFail("Requested resource failed: HTTP status code ${r.code} $body") }
@@ -73,6 +93,8 @@ internal object TileLoader {
                     }
                 }
             } catch (e: Throwable) {
+                val pb = offline(url, opaque, true)
+                if (pb != null) { synchronized(mem) { mem.put(url, pb) }; main.post { onLoaded() }; return@execute }
                 synchronized(pending) { failedAt[url] = System.currentTimeMillis() }
                 main.post { onFail("Tile request failed: ${e.javaClass.simpleName} ${e.message}") }
             } finally {
