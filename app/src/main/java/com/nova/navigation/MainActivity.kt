@@ -88,6 +88,7 @@ class MainActivity : NovaActivity() {
     private var foldBar: NTextView? = null
     private var foldCount = 0
     private var recenterBtn: View? = null
+    private var settingsBtn: View? = null
     private var carChip: TextView? = null
     private var menuLayer: FrameLayout? = null
     private var expanded = false
@@ -851,6 +852,12 @@ class MainActivity : NovaActivity() {
         root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB) })
         recenterBtn = rc
         chrome.add(rc)
+        // Build 147: one clear Settings button above the locate button (the menu button is hidden behind the side panel on wide screens)
+        val sb = squareButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        sb.textSize = 24f
+        root.addView(sb, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB + dp(64)) })
+        settingsBtn = sb
+        chrome.add(sb)
         val gl = NTextView(this).apply {
             textSize = 11f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -1111,20 +1118,31 @@ class MainActivity : NovaActivity() {
 
     /** Build 90: the top edge of the panel is dragged up and down with the finger; the panel stays at any height. A tap still opens or closes it. */
     private fun attachSheetDrag(grab: View, onTap: (() -> Unit)? = null) {
-        var downY = 0f; var startH = 0; var moved = false
+        var downY = 0f; var startH = 0; var moved = false; var startSide = 0
         val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
         grab.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     downY = ev.rawY; moved = false
                     startH = if (expanded && listScroll.visibility == View.VISIBLE) listScroll.height else 0
+                    startSide = if (sideMode) sheet.height else 0
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dy = downY - ev.rawY
                     if (!moved && Math.abs(dy) > slop) moved = true
-                    if (moved) {
+                    if (moved && sideMode) {
+                        // Build 147: on a wide screen the left panel is lowered and raised by its top edge
+                        val top = (root.height - dp(16)).coerceAtLeast(dp(160))
+                        val sh = (startSide + dy).toInt().coerceIn(dp(120), top)
+                        if (!expanded && dy > dp(24)) expand()
+                        if (expanded) {
+                            if (listScroll.visibility != View.VISIBLE) listScroll.visibility = View.VISIBLE
+                            (sheet.layoutParams as FrameLayout.LayoutParams).height = sh
+                            sheet.requestLayout()
+                        }
+                    } else if (moved) {
                         val nh = (startH + dy).toInt().coerceIn(0, maxListH())
                         if (!expanded && nh > dp(24)) expand()
                         if (expanded) {
@@ -1138,6 +1156,8 @@ class MainActivity : NovaActivity() {
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     if (!moved && ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
                         if (onTap != null) onTap() else if (expanded) collapse() else expand()
+                    } else if (expanded && sideMode) {
+                        if (sheet.height < dp(170) && onTap == null) collapse()
                     } else if (expanded && !sideMode) {
                         val h = listScroll.layoutParams.height
                         if (h < dp(60)) { listH = (resources.displayMetrics.heightPixels * 0.42).toInt(); if (onTap != null) { listScroll.visibility = View.GONE; foldBar?.text = foldText(false) } else collapse() }
@@ -1164,6 +1184,7 @@ class MainActivity : NovaActivity() {
         }
         recenterBtn?.visibility = View.GONE
         mapCol?.visibility = View.GONE
+        settingsBtn?.visibility = if (sideMode) View.VISIBLE else View.GONE
         if (searchBox.text.toString().trim().length < 3) showRecents()
     }
 
@@ -1180,7 +1201,7 @@ class MainActivity : NovaActivity() {
         clearSearchPins()
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
-        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE }
+        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE; settingsBtn?.visibility = View.VISIBLE }
     }
 
     // ---- Build 141: the microphone in the search line records in Nova and the AI understands mixed Arabic, English and French
@@ -1266,6 +1287,7 @@ class MainActivity : NovaActivity() {
         val vis = if (on && !expanded) View.VISIBLE else View.GONE
         recenterBtn?.visibility = vis
         mapCol?.visibility = vis
+        settingsBtn?.visibility = if (on && (!expanded || sideMode)) View.VISIBLE else View.GONE
     }
 
     // ---------------------------------------------------------------- recent places
