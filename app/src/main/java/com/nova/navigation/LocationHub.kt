@@ -245,6 +245,20 @@ object LocationHub {
         return "gps" + on(LocationManager.GPS_PROVIDER) + " net" + on(LocationManager.NETWORK_PROVIDER) + " fused" + on("fused")
     }
     private var whyRefused = ""
+    // Build 137: the satellite fixes agreeing with each other
+    private var gpsRaw: Location? = null
+    private var gpsRun = 0
+    private var staleLogAt = 0L
+    private fun trackGps(l: Location, acc: Float) {
+        val p = gpsRaw
+        if (p != null) {
+            val dt = ((l.elapsedRealtimeNanos - p.elapsedRealtimeNanos) / 1e9).coerceIn(0.2, 30.0)
+            val ok = dist(p, l) <= maxOf(80.0, 90.0 * dt) + 3.0 * acc
+            if (ok) gpsRun++ else gpsRun = 0
+        }
+        gpsRaw = l
+    }
+    private fun gpsSelfConsistent(): Boolean = gpsRun >= 5 && (status?.used ?: 0) >= 8
     private fun rec(l: Location, src: String, verdict: String, reason: String) {
         try { PositionLog.add(l, src, verdict, reason, status?.used ?: 0, status?.seen ?: 0, guardOn && disturbed, silentS(SystemClock.elapsedRealtime())) } catch (_: Throwable) {}
     }
@@ -452,6 +466,14 @@ object LocationHub {
         val net = lastNet
         var why: String? = null
         var immediate = false
+        if (gpsSelfConsistent() && acc <= 25f) {
+            // the satellite fixes agree with each other and many satellites are used: a far-away network position is the stale one
+            if (disturbed || (net != null && dist(l, net) > 2000.0)) {
+                if (now - staleLogAt > 20000) { staleLogAt = now; NovaLog.info("GPS", "Satellite fixes agree with each other (${gpsRun} in a row, ${status?.used ?: 0} satellites used): the network position looks stale, GPS is trusted") }
+                if (disturbed) { disturbed = false; dRefused = 0; dStreak = 0; jumpTimes.clear(); NovaLog.info("GPS", "GPS is normal again: satellite fixes agree with each other") }
+            }
+            return true
+        }
         if (net != null && now - lastNetAt < 20000) {
             val dn = dist(l, net)
             val lim = max(2000.0, (if (net.hasAccuracy()) net.accuracy.toDouble() else 100.0) * 3.0 + acc)
@@ -504,6 +526,7 @@ object LocationHub {
             if (now - lastGpsAt < 3000) { rec(l, src, "refused", "satellite fix is fresh"); return }      // the GPS chip is fresh: it wins
             if (!loose && acc > 40f) { rec(l, src, "refused", "accuracy over 40 m while satellites work"); return }
         }
+        if (src == "GPS") trackGps(l, acc)
         if (guardOn && (src == "GPS" || src == "Fused") && !guardCheck(l, src, now, acc)) { rec(l, src, "refused", "guard: $whyRefused"); return }
         commit(l, src, acc)
     }
@@ -518,8 +541,9 @@ object LocationHub {
             val sp = max(if (prev.hasSpeed()) prev.speed.toDouble() else 0.0, 8.0)
             val limit = max(if (jumpBaseM > 0) jumpBaseM else 1e9, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
             // Build 134: a much better fix always replaces a rough one (first satellite fix after a Wi-Fi / mobile position)
-            val prevRough = prev.hasAccuracy() && prev.accuracy > 100f && acc < prev.accuracy / 2f
-            if (prevRough && d > limit) NovaLog.info("GPS", "A better position (±${acc.toInt()} m, $src) replaces the rough one (±${prev.accuracy.toInt()} m, ${d.toInt()} m away)")
+            val goodSat = (src == "GPS" || src == "Fused") && acc <= 25f && (lastSource == "Network" || lastSource == "Last known")
+            val prevRough = goodSat || (prev.hasAccuracy() && prev.accuracy > 100f && acc < prev.accuracy / 2f)
+            if (prevRough && d > limit) NovaLog.info("GPS", "A better position (±${acc.toInt()} m, $src) replaces the network one (±${if (prev.hasAccuracy()) prev.accuracy.toInt() else -1} m, ${d.toInt()} m away)")
             if (!prevRough && dt < 10.0 && d > limit + (if (prev.hasAccuracy()) prev.accuracy.toDouble() else 0.0) && rejects < 3) {
                 rejects++
                 jumpsIgnored++

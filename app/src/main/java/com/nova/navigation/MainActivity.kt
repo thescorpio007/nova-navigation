@@ -2061,7 +2061,7 @@ class MainActivity : NovaActivity() {
         if (Prefs.relayToken(this).isEmpty() || !Prefs.connectorActive(this)) return
         thread {
             val now = System.currentTimeMillis()
-            if (now - lastStatusPush > 3600_000) {
+            if (now - lastStatusPush > 110_000) {
                 lastStatusPush = now
                 Relay.pushStatus(applicationContext)
             }

@@ -1456,7 +1456,14 @@ open class SettingsActivity : NovaActivity() {
                     }
                 }
                 Ui.setSub(swRow, if (Prefs.connectorActive(ctx)) "On until ${dfmt.format(java.util.Date(Prefs.connectorUntil(ctx)))}" else "Off")
-                addCard(listOf(swRow))
+                val sendNow = Ui.row(ctx, p, "📤", "#7E57C2", "18.3", "Send the log now", "Nova also sends it by itself every 2 minutes while it is open") {
+                    Thread {
+                        val ok = Prefs.relayToken(ctx).isNotEmpty() && Prefs.connectorActive(ctx)
+                        if (ok) Relay.pushStatus(ctx)
+                        runOnUiThread { T.toast(ctx, if (ok) "Log sent." else "The connector is off. Switch it on in 18.0 first.", Toast.LENGTH_LONG).show() }
+                    }.start()
+                }
+                addCard(listOf(swRow, sendNow))
                 addNote("18.0  The connector switches itself off 24 hours after you switch it on. While it is off, Nova sends nothing to the relay and checks nothing.")
                 addNote("18.1  Connector token (GitHub, relay repo only)")
                 val f = field(Prefs.relayToken(ctx), "github_pat_…", true) { Prefs.setRelayToken(ctx, it) }

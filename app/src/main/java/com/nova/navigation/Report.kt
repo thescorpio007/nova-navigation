@@ -12,7 +12,8 @@ object Report {
     fun nameLine(c: Context): String {
         val r = try { Room.get(c) } catch (_: Throwable) { null }
         val nm = try { CarLink.myName() } catch (_: Throwable) { Build.MODEL }
-        return "Phone name: $nm · Room: ${r?.name ?: "none"} · Owner: ${if (r?.mine == true) "yes" else "no"}"
+        val t = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        return "Sent $t · build ${BuildInfo.label(c)} · Phone name: $nm · Room: ${r?.name ?: "none"} · Owner: ${if (r?.mine == true) "yes" else "no"}"
     }
 
     fun status(c: Context): String {
