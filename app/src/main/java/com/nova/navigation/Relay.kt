@@ -96,6 +96,11 @@ object Relay {
         val d = device()
         put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
         put(c, "navigation/$d/record.log", Report.nameLine(c) + "\n" + Report.errors(300), "Log $d")
+        // Build 152: every setting and every change of a setting (no keys, tokens, passwords, positions or trips)
+        try {
+            put(c, "navigation/$d/settings.csv", SettingsDump.csv(c), "Settings $d")
+            SettingsDump.changesCsv(c)?.let { put(c, "navigation/$d/settings-changes.csv", it, "Setting changes $d") }
+        } catch (_: Throwable) {}
         // Build 106: after a crash, the crash note and the whole log go up once while the connector is on
         val crash = NovaLog.pendingCrash()
         if (crash != null) {

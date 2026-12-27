@@ -285,6 +285,7 @@ class Overview(private val m: MainActivity) {
             elevation = dp(8).toFloat()
         }
         container.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        bottom.addOnLayoutChangeListener { _, _, t, _, b, _, _, _, _ -> if (visible) m.menuButtonLift(b - t + dp(12)) }
 
         // zoom buttons: only the scale changes; the automatic fit stops until the routes change
         val zoomCol = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
@@ -321,7 +322,7 @@ class Overview(private val m: MainActivity) {
         try {
             if (!moveHooked) { m.mapView?.gestures?.addOnMoveListener(moveListener); moveHooked = true }
         } catch (_: Throwable) {}
-        m.menuButtonVisible(false)
+        m.menuButtonVisible(true)
         m.scaleBarOn(false)
         lastCarFit = null
         try { m.mapView?.location?.updateSettings { enabled = false } } catch (_: Throwable) {}
@@ -339,6 +340,7 @@ class Overview(private val m: MainActivity) {
         handler.removeCallbacks(poll)
         container.visibility = View.GONE
         m.menuButtonVisible(true)
+        m.menuButtonLift(0)
         m.scaleBarOn(true)
         carView?.visibility = View.GONE
         labelLayer.removeAllViews()

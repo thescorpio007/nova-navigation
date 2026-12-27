@@ -128,7 +128,8 @@ object Prefs {
     fun ttsMissing(c: Context, l: String): Boolean = sp(c).getBoolean("tts_missing_$l", false)
     fun setTtsMissing(c: Context, l: String, v: Boolean) = sp(c).edit().putBoolean("tts_missing_$l", v).apply()
     /** The language really used for spoken directions: the chosen one, or English when this device cannot speak it. */
-    fun voiceLangSpoken(c: Context): String { val l = voiceLang(c); return if (l != "en" && ttsMissing(c, l)) "en" else l }
+    /** Build 152: one language only; no fallback to another language (the voice says once that no voice is installed). */
+    fun voiceLangSpoken(c: Context): String = voiceLang(c)
 
     fun themeMode(c: Context): String = sp(c).getString("theme", "auto") ?: "auto"
     fun setThemeMode(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()

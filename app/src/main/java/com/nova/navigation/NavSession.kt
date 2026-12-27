@@ -1497,6 +1497,7 @@ class NavSession(
         }
         add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(4), 0, 0, dp(lift + 76)) })
         add(rightCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(12), dp(lift)) })
+        rightCol.elevation = dp(30).toFloat()      // build 152: the menu button in this column is always on top
 
         // ---- speed limit sign and current speed
         signView = NTextView(act).apply {
@@ -2990,8 +2991,11 @@ class NavSession(
             val due = cur.voice.withIndex().filter { (k, v) -> v.distanceAlong >= remain && "v$idx/$k" !in spoken }
             if (due.isNotEmpty()) {
                 due.forEach { spoken.add("v$idx/${it.index}") }
-                var text = due.minByOrNull { it.value.distanceAlong }!!.value.text
+                val dueV = due.minByOrNull { it.value.distanceAlong }!!.value
+                var text = dueV.text
                 val nxt = steps.getOrNull(idx + 1)
+                // Build 152: the instruction is made here in the chosen language, not taken from the provider's own (often English) text
+                if (nxt != null) { try { text = VoiceGuide.maneuver(lang, remain, nxt) } catch (e: Throwable) { NovaLog.warn("VOICE", "Own instruction failed: ${e.message}") } }
                 if (northUp && Prefs.compassVoice(act) && nxt != null && nxt.type != "arrive" && nxt.type != "depart") {
                     text += VoiceGuide.heading(lang, nxt.bearingAfter.toDouble())
                 }

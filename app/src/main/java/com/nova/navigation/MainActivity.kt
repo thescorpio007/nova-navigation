@@ -88,7 +88,7 @@ class MainActivity : NovaActivity() {
     private var foldBar: NTextView? = null
     private var foldCount = 0
     private var recenterBtn: View? = null
-    private var settingsBtn: View? = null
+    private var menuBase = 0
     private var carChip: TextView? = null
     private var menuLayer: FrameLayout? = null
     private var expanded = false
@@ -631,10 +631,15 @@ class MainActivity : NovaActivity() {
     }
 
     private fun addMenuButton() {
+        // Build 152: the menu button replaces the Settings button at the bottom right; fixed, always on top (Settings is the first menu item)
         val b = squareButton("☰") { showMenu(true) }
-        root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(40), 0, 0) })
+        b.elevation = dp(40).toFloat()
+        b.translationZ = dp(20).toFloat()
+        val mb = if (sideMode) dp(30) else dp(122)
+        root.addView(b, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), mb) })
         chrome.add(b)
         menuBtn = b
+        menuBase = mb
     }
 
     private fun roundBtn(label: String, size: Float = 22f, onClick: () -> Unit) = NTextView(this).apply {
@@ -837,7 +842,7 @@ class MainActivity : NovaActivity() {
 
     /** Build 98: wide (landscape) windows put the Where to? panel at the left instead of the bottom. */
     private val sideMode: Boolean get() = resources.displayMetrics.let { it.widthPixels > it.heightPixels * 1.15 }
-    private fun panelW(): Int = (resources.displayMetrics.widthPixels * 0.35).toInt().coerceIn(dp(260), dp(380))
+    private fun panelW(): Int = (resources.displayMetrics.widthPixels * 0.45).toInt().coerceIn(dp(340), dp(520))
 
     /** Recentre button, just above the bottom sheet. */
     private fun addFloating() {
@@ -852,12 +857,6 @@ class MainActivity : NovaActivity() {
         root.addView(rc, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.START).apply { setMargins(locL, 0, 0, locB) })
         recenterBtn = rc
         chrome.add(rc)
-        // Build 148: one clear Settings button at the bottom right (build 147 had it bottom left) (the menu button is hidden behind the side panel on wide screens)
-        val sb = squareButton("⚙") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        sb.textSize = 24f
-        root.addView(sb, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), locB) })
-        settingsBtn = sb
-        chrome.add(sb)
         val gl = NTextView(this).apply {
             textSize = 11f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -933,6 +932,7 @@ class MainActivity : NovaActivity() {
         val menuScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(pal.card) }
         menuScroll.addView(panelV)
         layer.addView(menuScroll, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
+        layer.elevation = dp(80).toFloat()      // above the menu button (build 152)
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         menuLayer = layer
     }
@@ -967,10 +967,10 @@ class MainActivity : NovaActivity() {
         }
         // handle in the middle; while the panel is open, Back on the left and X on the right
         val head = FrameLayout(this)
-        head.minimumHeight = dp(30)
+        head.minimumHeight = dp(40)
         head.addView(View(this).apply {
             background = Ui.round(pal.line, dp(3).toFloat())
-        }, FrameLayout.LayoutParams(dp(64), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(10), 0, dp(6)) })
+        }, FrameLayout.LayoutParams(dp(64), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(14), 0, dp(6)) })
         attachSheetDrag(head)
         fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
             text = label
@@ -991,7 +991,6 @@ class MainActivity : NovaActivity() {
             background = Ui.round(pal.chip, dp(22).toFloat())
             setPadding(dp(14), 0, dp(4), 0)
         }
-        if (sideMode) bar.addView(NTextView(this).apply { text = "🔍"; textSize = 18f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         searchBox = NEditText(this).apply {
             hint = "Where to?"
             isSingleLine = true
@@ -1027,15 +1026,15 @@ class MainActivity : NovaActivity() {
             contentDescription = T.t("Clear")
             setOnClickListener { if (searchBox.text.isNotEmpty()) { searchBox.setText(""); searchBox.requestFocus() } else collapse() }
         }
-        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(28), dp(34)))
         micBtn = NTextView(this).apply {
             text = "🎤"
             textSize = 18f
             gravity = Gravity.CENTER
             setOnClickListener { startVoiceSearch() }
         }
-        bar.addView(micBtn, LinearLayout.LayoutParams(dp(40), dp(34)))
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(1)) }
+        bar.addView(micBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
             text = icon
             contentDescription = T.t(label)
@@ -1055,12 +1054,12 @@ class MainActivity : NovaActivity() {
             chip("💼", "Work", { goSaved("work") }, { editSaved("work") }),
             chip("＋", "New", { addFavourite() })
         )
-        // Build 141: one search line, and under it the small shortcut buttons (scrolls sideways when more are added)
-        sheet.addView(bar, LinearLayout.LayoutParams(-1, -2))
-        chipViews.forEachIndexed { i, v -> chips.addView(v, LinearLayout.LayoutParams(dp(36), dp(30)).apply { if (i > 0) marginStart = dp(8) }) }
-        val chipScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
-        chipScroll.addView(chips)
-        sheet.addView(chipScroll, LinearLayout.LayoutParams(-1, -2))
+        // Build 152: the bar is split in two parts: the address on the left, the shortcut buttons (history, home, work, new) on the right
+        val splitRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(2), 0, dp(4)) }
+        splitRow.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
+        chipViews.forEachIndexed { i, v -> chips.addView(v, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(if (i == 0) 8 else 3) }) }
+        splitRow.addView(chips, LinearLayout.LayoutParams(-2, -2))
+        sheet.addView(splitRow, LinearLayout.LayoutParams(-1, -2))
 
         foldBar = NTextView(this).apply {
             textSize = 16f
@@ -1154,6 +1153,7 @@ class MainActivity : NovaActivity() {
                     true
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    try { NovaLog.info("SHEET", "Bar handle ${if (moved) "dragged" else "tapped"} (${if (sideMode) "wide" else "tall"} screen, panel ${if (expanded) "open" else "closed"}, height ${sheet.height} px)") } catch (_: Throwable) {}
                     if (!moved && ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
                         if (onTap != null) onTap() else if (expanded) collapse() else expand()
                     } else if (expanded && sideMode) {
@@ -1184,7 +1184,6 @@ class MainActivity : NovaActivity() {
         }
         recenterBtn?.visibility = View.GONE
         mapCol?.visibility = View.GONE
-        settingsBtn?.visibility = if (sideMode) View.VISIBLE else View.GONE
         if (searchBox.text.toString().trim().length < 3) showRecents()
     }
 
@@ -1201,7 +1200,7 @@ class MainActivity : NovaActivity() {
         clearSearchPins()
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
-        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE; settingsBtn?.visibility = View.VISIBLE }
+        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE }
     }
 
     // ---- Build 141: the microphone in the search line records in Nova and the AI understands mixed Arabic, English and French
@@ -1287,7 +1286,6 @@ class MainActivity : NovaActivity() {
         val vis = if (on && !expanded) View.VISIBLE else View.GONE
         recenterBtn?.visibility = vis
         mapCol?.visibility = vis
-        settingsBtn?.visibility = if (on && (!expanded || sideMode)) View.VISIBLE else View.GONE
     }
 
     // ---------------------------------------------------------------- recent places
@@ -1734,6 +1732,16 @@ class MainActivity : NovaActivity() {
             }
             else -> CarLink.ack(cid, "fail", 0, "Unknown instruction.")
         }
+    }
+
+    /** Build 152: lifts the menu button above a bottom card (route screen) so nothing covers it; 0 = normal place. */
+    internal fun menuButtonLift(px: Int) {
+        try {
+            val b = menuBtn ?: return
+            val lp = b.layoutParams as? FrameLayout.LayoutParams ?: return
+            val m = if (px > 0) maxOf(menuBase, px) else menuBase
+            if (lp.bottomMargin != m) { lp.bottomMargin = m; b.layoutParams = lp }
+        } catch (_: Throwable) {}
     }
 
     internal fun menuButtonVisible(on: Boolean) { menuBtn?.visibility = if (on) View.VISIBLE else View.GONE }

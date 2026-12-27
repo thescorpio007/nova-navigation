@@ -45,9 +45,21 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
         queue.clear()
     }
 
+    private var noVoiceTold = false
+
     fun speak(text0: String) {
-        val text = if (lang == "ar") arClean(text0, Prefs.arNames(ctx)) else text0
+        var text = if (lang == "ar") arClean(text0, Prefs.arNames(ctx)) else text0
+        text = oneLanguage(lang, text)
         if (!enabled || text.isBlank()) return
+        if (ready && !languageOk && lang != "en") {
+            // Build 152: never switch to another language; say once that the voice is missing
+            if (!noVoiceTold) {
+                noVoiceTold = true
+                NovaLog.warn("VOICE", "Not spoken: no '$lang' voice is installed on this phone (Android Settings › Text-to-speech)")
+                try { android.os.Handler(android.os.Looper.getMainLooper()).post { T.toast(ctx, "No voice for this language is installed. Install it in Settings › 5 · Voice and sound, or choose another voice language.", android.widget.Toast.LENGTH_LONG).show() } } catch (_: Throwable) {}
+            }
+            return
+        }
         if (!ready) { queue.add(text); return }
         say(text)
     }
@@ -65,6 +77,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
                 focus = f
             }
             am.requestAudioFocus(focus!!)
+            NovaLog.info("VOICE", "Said [$lang]: $text")
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova-${System.nanoTime()}")
         } catch (e: Throwable) {
             NovaLog.warn("VOICE", "Could not speak: ${e.message}")
@@ -100,6 +113,75 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
                     try { tt?.shutdown() } catch (_: Throwable) {}
                 }, Prefs.ttsEngine(app).ifBlank { null })
             } catch (_: Throwable) {}
+        }
+
+        private val ARABIC = Regex("[\\u0600-\\u06FF\\u0750-\\u077F]")
+        private val LATIN = Regex("[A-Za-z\\u00C0-\\u00FF]")
+        private val ARABIC_RUN = Regex("[\\u0600-\\u06FF\\u0750-\\u077F]+(\\s+[\\u0600-\\u06FF\\u0750-\\u077F]+)*")
+
+        /** Build 152: keeps a spoken line in one language: English and French lines lose Arabic-script words, Arabic lines lose Latin words. */
+        fun oneLanguage(lang: String, text: String): String {
+            var t = text
+            if (lang != "ar") {
+                if (!ARABIC.containsMatchIn(t)) return t
+                t = t.replace(ARABIC_RUN, "")
+                t = t.replace(Regex("(\\s*\\b(onto|on|to|at|towards|toward|sur|vers|à|au)\\b\\s*)+[,.]*\\s*$", RegexOption.IGNORE_CASE), "")
+            } else {
+                if (!LATIN.containsMatchIn(t)) return t
+                t = t.replace(Regex("[A-Za-z\\u00C0-\\u00FF][A-Za-z\\u00C0-\\u00FF0-9'’.\\-/&]*(\\s+[A-Za-z\\u00C0-\\u00FF][A-Za-z\\u00C0-\\u00FF0-9'’.\\-/&]*)*"), "")
+                t = t.replace(Regex("(\\s*(إلى|على|نحو|باتجاه|في|عند)\\s*)+[،,.]*\\s*$"), "")
+            }
+            return t.replace(Regex("\\s{2,}"), " ").trim().trimEnd('،', ',')
+        }
+
+        /** A street name is spoken only when it is written in the same script as the voice. */
+        private fun nameFor(lang: String, name: String): String {
+            val n = name.trim()
+            if (n.isEmpty()) return ""
+            return if (lang == "ar") { if (ARABIC.containsMatchIn(n) && !LATIN.containsMatchIn(n)) n else "" }
+                   else { if (!ARABIC.containsMatchIn(n)) n else "" }
+        }
+
+        private fun distPhrase(lang: String, m: Double): String {
+            if (m >= 950.0) {
+                val km = Math.round(m / 100.0) / 10.0
+                val k = if (km == km.toLong().toDouble()) km.toLong().toString() else km.toString()
+                return when (lang) { "ar" -> "بعد $k كيلومتر"; "fr" -> "Dans ${k.replace('.', ',')} kilomètre" + (if (km >= 2) "s" else ""); else -> "In $k kilometre" + (if (km != 1.0) "s" else "") }
+            }
+            val r = (Math.round(m / 50.0) * 50).toInt().coerceAtLeast(50)
+            return when (lang) { "ar" -> "بعد $r متر"; "fr" -> "Dans $r mètres"; else -> "In $r metres" }
+        }
+
+        /** Build 152: the spoken turn instruction is made here in the chosen language from the next step (type, side, exit, name), never taken from the route provider's own text. */
+        fun maneuver(lang: String, dist: Double, nxt: Routing.Step): String {
+            val side = when (nxt.modifier) { "left", "slight left", "sharp left" -> "L"; "right", "slight right", "sharp right" -> "R"; else -> "" }
+            val sharp = nxt.modifier.startsWith("sharp"); val slight = nxt.modifier.startsWith("slight")
+            val nm = nameFor(lang, nxt.name)
+            val ex = nxt.exit.coerceAtLeast(1)
+            val act: String
+            var onto = true
+            when {
+                nxt.type == "arrive" -> { onto = false; act = when (lang) { "ar" -> if (side == "L") "ستصل إلى وجهتك على يسارك" else if (side == "R") "ستصل إلى وجهتك على يمينك" else "ستصل إلى وجهتك"
+                    "fr" -> if (side == "L") "vous arriverez à destination, sur votre gauche" else if (side == "R") "vous arriverez à destination, sur votre droite" else "vous arriverez à destination"
+                    else -> if (side == "L") "you will arrive at your destination, on the left" else if (side == "R") "you will arrive at your destination, on the right" else "you will arrive at your destination" } }
+                nxt.isRoundabout -> { onto = false; act = when (lang) { "ar" -> "ادخل الدوار وخذ المخرج $ex"; "fr" -> "entrez dans le rond-point et prenez la sortie $ex"; else -> "enter the roundabout and take exit $ex" } }
+                nxt.modifier == "uturn" -> { onto = false; act = when (lang) { "ar" -> "قم بالدوران للخلف"; "fr" -> "faites demi-tour"; else -> "make a U-turn" } }
+                nxt.type == "fork" -> act = when (lang) { "ar" -> if (side == "L") "ابق على اليسار عند التفرع" else "ابق على اليمين عند التفرع"; "fr" -> if (side == "L") "gardez la gauche à la bifurcation" else "gardez la droite à la bifurcation"; else -> if (side == "L") "keep left at the fork" else "keep right at the fork" }
+                nxt.type == "merge" -> act = when (lang) { "ar" -> if (side == "L") "اندمج إلى اليسار" else "اندمج إلى اليمين"; "fr" -> if (side == "L") "insérez-vous à gauche" else "insérez-vous à droite"; else -> if (side == "L") "merge left" else "merge right" }
+                nxt.type == "off ramp" -> act = when (lang) { "ar" -> if (side == "L") "اتخذ المخرج على اليسار" else "اتخذ المخرج على اليمين"; "fr" -> if (side == "L") "prenez la sortie à gauche" else "prenez la sortie à droite"; else -> if (side == "L") "take the exit on the left" else "take the exit on the right" }
+                nxt.type == "on ramp" -> act = when (lang) { "ar" -> if (side == "L") "اتخذ المنحدر على اليسار" else "اتخذ المنحدر على اليمين"; "fr" -> if (side == "L") "prenez la bretelle à gauche" else "prenez la bretelle à droite"; else -> if (side == "L") "take the ramp on the left" else "take the ramp on the right" }
+                side == "L" -> act = when (lang) {
+                    "ar" -> if (sharp) "انعطف بحدة إلى اليسار" else if (slight) "انعطف قليلًا إلى اليسار" else "انعطف يسارًا"
+                    "fr" -> if (sharp) "tournez franchement à gauche" else if (slight) "tournez légèrement à gauche" else "tournez à gauche"
+                    else -> if (sharp) "turn sharp left" else if (slight) "bear left" else "turn left" }
+                side == "R" -> act = when (lang) {
+                    "ar" -> if (sharp) "انعطف بحدة إلى اليمين" else if (slight) "انعطف قليلًا إلى اليمين" else "انعطف يمينًا"
+                    "fr" -> if (sharp) "tournez franchement à droite" else if (slight) "tournez légèrement à droite" else "tournez à droite"
+                    else -> if (sharp) "turn sharp right" else if (slight) "bear right" else "turn right" }
+                else -> act = when (lang) { "ar" -> "تابع مستقيمًا"; "fr" -> "continuez tout droit"; else -> "continue straight" }
+            }
+            val tail = if (onto && nm.isNotEmpty()) when (lang) { "ar" -> " إلى $nm"; "fr" -> " sur $nm"; else -> " onto $nm" } else ""
+            return distPhrase(lang, dist) + (if (lang == "ar") "، " else ", ") + act + tail
         }
 
         /** Arabic voice and street names: mode all keeps everything, script drops names written in Latin letters, none drops the name after "to". */
@@ -140,10 +222,10 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
             "camera" -> when (lang) { "ar" -> "كاميرا سرعة أمامك"; "fr" -> "Radar de vitesse devant"; else -> "Speed camera ahead" }
             "faster" -> when (lang) { "ar" -> "يوجد طريق أسرع"; "fr" -> "Un itinéraire plus rapide est disponible"; else -> "A faster route is available" }
             "test" -> when (lang) { "ar" -> "هذا اختبار للصوت"; "fr" -> "Ceci est un test de la voix"; else -> "This is a voice test" }
-            "nogps" -> when (lang) { "ar" -> "لا يوجد GPS - يتم عرض موقعك التقريبي"; "fr" -> "Pas de GPS - position approximative affichée"; else -> "No GPS - showing your approximate location" }
+            "nogps" -> when (lang) { "ar" -> "لا يوجد تحديد للموقع بالأقمار الصناعية - يتم عرض موقعك التقريبي"; "fr" -> "Pas de GPS - position approximative affichée"; else -> "No GPS - showing your approximate location" }
             "light" -> when (lang) { "ar" -> "إشارة مرور أمامك، خفف السرعة"; "fr" -> "Feu de signalisation devant, ralentissez"; else -> "Traffic light ahead, slow down" }
             "proceed" -> when (lang) { "ar" -> "توجه إلى المسار المحدد"; "fr" -> "Rejoignez l'itinéraire en surbrillance"; else -> "Proceed to highlighted route" }
-            "gpsdist" -> when (lang) { "ar" -> "إشارة GPS مضطربة"; "fr" -> "Signal GPS perturbé"; else -> "GPS signal disturbed" }
+            "gpsdist" -> when (lang) { "ar" -> "إشارة الأقمار الصناعية مضطربة"; "fr" -> "Signal GPS perturbé"; else -> "GPS signal disturbed" }
             else -> ""
         }
 

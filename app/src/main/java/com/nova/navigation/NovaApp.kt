@@ -24,6 +24,7 @@ class NovaApp : Application() {
         try { KeyGuard.start(this) } catch (_: Throwable) {}
         try { NetShare.startKeepAlive(this) } catch (_: Throwable) {}
         try { VoiceGuide.probe(this) } catch (_: Throwable) {}
+        try { SettingsDump.start(this) } catch (_: Throwable) {}
     }
 
     companion object {
