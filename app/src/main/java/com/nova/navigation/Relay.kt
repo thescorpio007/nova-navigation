@@ -105,6 +105,14 @@ object Relay {
         }
     }
 
+    /** Build 133: on request only (Settings 21.14), with the connector on. */
+    fun sendPositionLog(c: Context): String {
+        if (Prefs.relayToken(c).isEmpty() || !Prefs.connectorActive(c)) return "The connector is off. Switch it on in Settings 18.0 first."
+        val t = PositionLog.tailForRelay(c) ?: return "There is no position log yet."
+        val ok = put(c, "navigation/${device()}/position.csv", t, "Position log ${device()}")
+        return if (ok) "Position log sent (${t.length / 1024} KB)." else "Could not send the position log. See the Nova log."
+    }
+
     private fun put(c: Context, path: String, text: String, msg: String): Boolean = try {
         // The file may already exist: GitHub needs its current sha to replace it.
         val sha = http.newCall(req(c, "$API/$path").get().build()).execute().use { r ->

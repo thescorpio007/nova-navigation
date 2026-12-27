@@ -487,6 +487,8 @@ object Prefs {
     }
 
     // ---- trip recorder (build 68, Settings 21)
+    fun posLog(c: Context): Boolean = sp(c).getBoolean("pos_log", true)
+    fun setPosLog(c: Context, v: Boolean) = sp(c).edit().putBoolean("pos_log", v).apply()
     fun recShow(c: Context): Boolean = sp(c).getBoolean("rec_show", false)
     fun setRecShow(c: Context, v: Boolean) = sp(c).edit().putBoolean("rec_show", v).apply()
     fun recAll(c: Context): Boolean = sp(c).getBoolean("rec_all", true)

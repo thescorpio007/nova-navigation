@@ -160,6 +160,18 @@ object LocationHub {
         override fun onSatelliteStatusChanged(s: GnssStatus) { readStatus(s) }
     }
 
+    private var provTxt = "?"
+    private fun silentS(now: Long): Long = if (lastGpsAt == 0L) -1L else (now - lastGpsAt) / 1000
+    private fun providerText(): String {
+        val m = lm ?: return "?"
+        fun on(p: String) = try { if (m.allProviders.contains(p) && m.isProviderEnabled(p)) "1" else "0" } catch (_: Throwable) { "?" }
+        return "gps" + on(LocationManager.GPS_PROVIDER) + " net" + on(LocationManager.NETWORK_PROVIDER) + " fused" + on("fused")
+    }
+    private var whyRefused = ""
+    private fun rec(l: Location, src: String, verdict: String, reason: String) {
+        try { PositionLog.add(l, src, verdict, reason, status?.used ?: 0, status?.seen ?: 0, guardOn && disturbed, silentS(SystemClock.elapsedRealtime())) } catch (_: Throwable) {}
+    }
+
     private val tick = object : Runnable {
         override fun run() {
             if (refs <= 0) return
@@ -170,6 +182,11 @@ object LocationHub {
                 lossUsed = status?.used ?: 0
             }
             statusListeners.forEach { try { it() } catch (_: Throwable) {} }
+            try {
+                provTxt = providerText()
+                PositionLog.providers = provTxt
+                PositionLog.tick(status?.used ?: 0, status?.seen ?: 0, silentS(now))
+            } catch (_: Throwable) {}
             handler.postDelayed(this, 1000)
         }
     }
@@ -226,6 +243,7 @@ object LocationHub {
             c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
         val m = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lm = m
+        PositionLog.attach(c)
         try { m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsL, Looper.getMainLooper()) }
         catch (e: Throwable) { NovaLog.warn("GPS", "GPS provider not started: ${e.message}") }
         try {
@@ -259,6 +277,7 @@ object LocationHub {
         try { m.removeUpdates(netL) } catch (_: Throwable) {}
         try { m.removeUpdates(fusedL) } catch (_: Throwable) {}
         try { m.unregisterGnssStatusCallback(gnss) } catch (_: Throwable) {}
+        try { PositionLog.flushAndCopy() } catch (_: Throwable) {}
         handler.removeCallbacks(tick)
         lm = null
     }
@@ -365,6 +384,7 @@ object LocationHub {
             if (d > 1500.0 + 40.0 * min(dt, 900.0)) why = "${d.toInt()} m from the last good position in ${dt.toInt()} s"
         }
         if (why == null) return true
+        whyRefused = why
         noteJump(now, why, immediate, src, acc)
         return false
     }
@@ -392,14 +412,14 @@ object LocationHub {
         val gpsGone = lastGpsAt == 0L || now - lastGpsAt > 8000 || (guardOn && disturbed)
         val approx = gpsGone && src != "GPS"
         val loose = approx
-        if (approx && acc > 1500f) return
-        if (!approx && acc > 60f) return
-        if (phoneFirst && now - lastRemoteAt < 3000) return      // the phone's position comes first while it arrives
+        if (approx && acc > 1500f) { rec(l, src, "refused", "accuracy over 1500 m"); return }
+        if (!approx && acc > 60f) { rec(l, src, "refused", "accuracy over 60 m"); return }
+        if (phoneFirst && now - lastRemoteAt < 3000) { rec(l, src, "refused", "other phone first"); return }      // the phone's position comes first while it arrives
         if (src != "GPS") {
-            if (now - lastGpsAt < 3000) return      // the GPS chip is fresh: it wins
-            if (!loose && acc > 40f) return
+            if (now - lastGpsAt < 3000) { rec(l, src, "refused", "satellite fix is fresh"); return }      // the GPS chip is fresh: it wins
+            if (!loose && acc > 40f) { rec(l, src, "refused", "accuracy over 40 m while satellites work"); return }
         }
-        if (guardOn && (src == "GPS" || src == "Fused") && !guardCheck(l, src, now, acc)) return
+        if (guardOn && (src == "GPS" || src == "Fused") && !guardCheck(l, src, now, acc)) { rec(l, src, "refused", "guard: $whyRefused"); return }
         commit(l, src, acc)
     }
 
@@ -408,7 +428,7 @@ object LocationHub {
         val prev = lastLoc
         if (prev != null) {
             val dt = (l.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1e9
-            if (dt < -0.5) return                   // older than what we already have
+            if (dt < -0.5) { rec(l, src, "refused", "older than the last position"); return }                   // older than what we already have
             val d = dist(prev, l)
             val sp = max(if (prev.hasSpeed()) prev.speed.toDouble() else 0.0, 8.0)
             val limit = max(if (jumpBaseM > 0) jumpBaseM else 1e9, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
@@ -417,6 +437,7 @@ object LocationHub {
                 jumpsIgnored++
                 if (jumpLogN++ < 5 || jumpLogN % 20 == 0) NovaLog.warn("GPS", "Jump ignored: ${d.toInt()} m in ${"%.1f".format(dt)} s, accuracy ${acc.toInt()} m, source $src")
                 if (src == "GPS" || src == "Fused") noteJump(now, "jump of ${d.toInt()} m in ${"%.1f".format(dt)} s", false, src, acc)
+                rec(l, src, "refused", "jump ${d.toInt()} m in ${"%.1f".format(dt)} s")
                 return
             }
         }
@@ -430,6 +451,7 @@ object LocationHub {
             lossStart = 0L
             lossFrom = null
         }
+        rec(l, src, "accepted", "")
         lastLoc = l
         lastSource = src
         lastAcceptedAt = now

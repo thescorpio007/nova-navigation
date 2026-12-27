@@ -1575,7 +1575,20 @@ open class SettingsActivity : NovaActivity() {
         }
         addCard(items)
         content.addView(Ui.header(ctx, p, "Records"))
-        addCard(listOf(Ui.row(ctx, p, "🎞", "#E53935", "21.12", "Trip records", "${Recorder.records(ctx).size} kept (the last ${Recorder.KEEP}); tap to share or delete") { openRecords(this) }))
+        val r13 = Ui.switchRow(ctx, p, "📍", "#E53935", "21.13", "Record position details", Prefs.posLog(ctx)) { Prefs.setPosLog(ctx, it) }
+        val r14 = Ui.row(ctx, p, "📤", "#E53935", "21.14", "Position log", PositionLog.sizeText(ctx) + ". Tap to send to Claude") {
+            TBuilder(ctx).setTitle("Send the position log?")
+                .setMessage("It holds every position Nova received today from every source, with the reason when one was refused. It is sent only to your own relay, only now, and only while the connector (18.0) is on. The files stay in Download/NovaNavigation/Position.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Send") { _, _ ->
+                    Thread {
+                        val msg = Relay.sendPositionLog(ctx)
+                        runOnUiThread { T.toast(ctx, msg, android.widget.Toast.LENGTH_LONG).show() }
+                    }.start()
+                }.show()
+        }
+        addCard(listOf(Ui.row(ctx, p, "🎞", "#E53935", "21.12", "Trip records", "${Recorder.records(ctx).size} kept (the last ${Recorder.KEEP}); tap to share or delete") { openRecords(this) }, r13, r14))
+        addNote("21.13 and 21.14 (build 133): while Nova's location runs, one line is written for every position from every source (satellite, Wi-Fi/mobile, fused, Car link), whether Nova used it or refused it and why, with the satellites used and seen. One file per day in Download/NovaNavigation/Position, kept 14 days. It never leaves the phone unless you tap 21.14.")
         addNote("21.3 to 21.11 (build 101): tap any item and choose Record or Don't record, then Save. If you leave any item out, 21.2 Record everything switches itself off and only the items marked Record are saved; switching 21.2 on again records all items. The title shows how many items are recorded. Keys and tokens are never recorded, whatever you choose.")
         addNote("21.1: with the switch on, a small round Record button appears at the top left of the driving screen, under the lane row (driving screen only). Tap it, confirm Start, and a red REC tag replaces it; tap the tag and confirm to stop. A trip that ends while recording is saved by itself. With the switch on the map is drawn in a way that lets the pictures show it (build 84); the change applies the next time Nova opens.")
         addNote("What is saved (one ZIP per trip in Download/NovaNavigation/TripRecords): a data line every second, screen pictures of Nova's own window (every 5 seconds and at every important change: new manoeuvre, alert, off-route, reroute, tunnel), a contact-sheet PDF of the key moments, the spoken messages, the error and supervisor lines, and the Settings values (never keys or tokens). Nothing is sent by itself: you share the file with the Share button on the end-of-trip card or in Trips & reports. Limit 200 MB per trip (pictures slow down and then stop near the limit); Nova keeps the last 5 records and asks before deleting older ones. Recording uses more battery and storage. It does not record sound or the camera.")

@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Wi-Fi and mobile position without satellites)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: When no satellite fix arrives for 8 s, or the GPS is disturbed, Nova uses the Wi-Fi and mobile network position (up to 1500 m) as the main source, like Google Maps, and shows it as approximate. Approximate location permission now also starts Nova."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (position log)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Position log: every position from every source with accepted or refused and the reason, one CSV per day in Download/NovaNavigation/Position (Settings 21.13, 21.14 sends it to the relay on request), and a 20 s summary of the sources in the Nova log."
