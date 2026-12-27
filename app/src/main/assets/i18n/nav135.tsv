@@ -1,0 +1,10 @@
+Location watchdog	حارس الموقع	Surveillant de position
+Wait before the first retry	الانتظار قبل المحاولة الأولى	Attente avant le premier essai
+Time between retries	الوقت بين المحاولات	Temps entre les essais
+3 s	3 ث	3 s
+5 s	5 ث	5 s
+10 s	10 ث	10 s
+20 s	20 ث	20 s
+30 s	30 ث	30 s
+15 s	15 ث	15 s
+60 s	60 ث	60 s

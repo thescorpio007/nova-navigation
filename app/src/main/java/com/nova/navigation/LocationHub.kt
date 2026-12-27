@@ -137,21 +137,21 @@ object LocationHub {
 
     private val gpsL = object : LocationListener {
         override fun onLocationChanged(l: android.location.Location) { onLoc(l, "GPS") }
-        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) { providerOn(provider) }
         override fun onProviderDisabled(provider: String) {}
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
     }
     private val netL = object : LocationListener {
         override fun onLocationChanged(l: android.location.Location) { onLoc(l, "Network") }
-        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) { providerOn(provider) }
         override fun onProviderDisabled(provider: String) {}
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
     }
     private val fusedL = object : LocationListener {
         override fun onLocationChanged(l: android.location.Location) { onLoc(l, "Fused") }
-        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderEnabled(provider: String) { providerOn(provider) }
         override fun onProviderDisabled(provider: String) {}
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
@@ -161,6 +161,48 @@ object LocationHub {
     }
 
     private var provTxt = "?"
+    private var appCtx: Context? = null
+    private var lastAnyAt = 0L
+    private var lastRereg = 0L
+    private var reregN = 0
+
+    /** Build 135: a provider came on (Location switched on): register everything again. */
+    private fun providerOn(p: String) {
+        val c = appCtx ?: return
+        if (refs <= 0 || !Prefs.watchdog(c)) return
+        handler.post { reregister(c, "provider $p switched on") }
+    }
+
+    private fun reregister(c: Context, why: String) {
+        val now = SystemClock.elapsedRealtime()
+        lastRereg = now
+        reregN++
+        NovaLog.info("GPS", "Location watchdog: registering the location listeners again ($why, try $reregN)")
+        val m = lm
+        if (m != null) {
+            try { m.removeUpdates(gpsL) } catch (_: Throwable) {}
+            try { m.removeUpdates(netL) } catch (_: Throwable) {}
+            try { m.removeUpdates(fusedL) } catch (_: Throwable) {}
+            try { m.unregisterGnssStatusCallback(gnss) } catch (_: Throwable) {}
+        }
+        handler.removeCallbacks(tick)
+        lm = null
+        lastAnyAt = now
+        register(c)
+    }
+
+    private fun watchdogTick(now: Long) {
+        val c = appCtx ?: return
+        if (!Prefs.watchdog(c) || simActive) return
+        val m = lm ?: return
+        val anyOn = try { m.isProviderEnabled(LocationManager.GPS_PROVIDER) || m.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Throwable) { false }
+        if (!anyOn) return
+        val wait = Prefs.watchWait(c) * 1000L
+        val retry = Prefs.watchRetry(c) * 1000L
+        if (now - lastAnyAt > wait && now - lastRereg > retry) {
+            handler.post { reregister(c, "no position from any source for ${(now - lastAnyAt) / 1000} s") }
+        }
+    }
     private fun silentS(now: Long): Long = if (lastGpsAt == 0L) -1L else (now - lastGpsAt) / 1000
     private fun providerText(): String {
         val m = lm ?: return "?"
@@ -184,6 +226,7 @@ object LocationHub {
             statusListeners.forEach { try { it() } catch (_: Throwable) {} }
             try {
                 provTxt = providerText()
+                watchdogTick(now)
                 PositionLog.providers = provTxt
                 PositionLog.tick(status?.used ?: 0, status?.seen ?: 0, silentS(now))
             } catch (_: Throwable) {}
@@ -243,6 +286,8 @@ object LocationHub {
             c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
         val m = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lm = m
+        appCtx = c.applicationContext
+        lastAnyAt = SystemClock.elapsedRealtime()
         PositionLog.attach(c)
         try { m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsL, Looper.getMainLooper()) }
         catch (e: Throwable) { NovaLog.warn("GPS", "GPS provider not started: ${e.message}") }
@@ -406,6 +451,8 @@ object LocationHub {
     private fun onLoc(l: Location, src: String) {
         if (simActive) return
         val now = SystemClock.elapsedRealtime()
+        if (reregN > 0 && now - lastAnyAt > 5000) { NovaLog.info("GPS", "Positions arrive again ($src) after the watchdog's ${reregN} tries"); reregN = 0 }
+        lastAnyAt = now
         val acc = if (l.hasAccuracy()) l.accuracy else 50f
         if (src == "Network" && acc <= 300f) { lastNet = l; lastNetAt = now }
         if (src == "GPS" && !(guardOn && disturbed)) lastGpsAt = now
