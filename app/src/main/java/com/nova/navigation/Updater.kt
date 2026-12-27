@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 /** Self-update from GitHub Releases: check, download, verify SHA-256, one tap to install. */
 object Updater {
     private const val LATEST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases/latest"
+    // Nova Lite has its own releases (tag lite-N, marked pre-release so the normal apps never see them)
+    private const val LIST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases?per_page=20"
     private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -26,15 +28,24 @@ object Updater {
 
     /** Returns the newer release, or null when up to date or when the check failed. */
     fun check(c: Context): Info? = try {
-        http.newCall(Request.Builder().url(LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+        http.newCall(Request.Builder().url(if (NovaFlavor.LITE) LIST else LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
             Prefs.setLastUpdateCheck(c, System.currentTimeMillis())
             if (!r.isSuccessful) {
                 NovaLog.warn("UPDATE", "Check: HTTP ${r.code}")
                 null
             } else {
-                val j = JSONObject(r.body?.string() ?: "{}")
+                val text = r.body?.string() ?: "{}"
+                val j: JSONObject = if (NovaFlavor.LITE) {
+                    val arr = org.json.JSONArray(text)
+                    var pick = JSONObject()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        if (o.optString("tag_name").startsWith("lite-")) { pick = o; break }
+                    }
+                    pick
+                } else JSONObject(text)
                 val tag = j.optString("tag_name")
-                val build = tag.removePrefix("build-").toIntOrNull() ?: 0
+                val build = tag.removePrefix("build-").removePrefix("lite-").toIntOrNull() ?: 0
                 Prefs.setUpdateSeen(c, build)
                 var apk = ""
                 var sha = ""

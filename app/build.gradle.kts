@@ -17,6 +17,14 @@ android {
         versionName = buildNumber
     }
 
+    // Two apps from one code base: "full" draws the map with the OpenGL map engine; "lite" (for car boxes with old chips
+    // that have no OpenGL ES 3.0) draws the map itself on a normal canvas. Same package, same signature, same features.
+    flavorDimensions += "chip"
+    productFlavors {
+        create("full") { dimension = "chip" }
+        create("lite") { dimension = "chip" }
+    }
+
     signingConfigs {
         // Fixed key so every build can update the previous one. No secrets inside.
         create("nova") {
@@ -47,7 +55,9 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.mapbox.maps:android:11.10.2")
+    "fullImplementation"("com.mapbox.maps:android:11.10.2")
+    "liteImplementation"("com.mapbox.mapboxsdk:mapbox-sdk-geojson:6.9.0")
+    "liteImplementation"("com.google.code.gson:gson:2.10.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")

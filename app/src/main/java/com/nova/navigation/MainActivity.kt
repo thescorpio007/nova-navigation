@@ -532,7 +532,7 @@ class MainActivity : NovaActivity() {
         }
 
         val token = Prefs.mapboxToken(this)
-        if (token.isEmpty()) {
+        if (token.isEmpty() && !NovaFlavor.LITE) {
             message("Enter your Mapbox public token in Settings › 17.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
         } else if (GlCheck.blocked(this).also { glNote = it } != null) {
             message(glNote ?: "")

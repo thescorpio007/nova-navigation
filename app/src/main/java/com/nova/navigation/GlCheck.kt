@@ -32,6 +32,7 @@ object GlCheck {
 
     /** Returns null when the map may start, else the notice to show in its place. */
     fun blocked(c: Context): String? {
+        if (NovaFlavor.LITE) return null   // Nova Lite draws its own map: no OpenGL ES 3.0 needed
         if (mode(c) >= 2) {
             NovaLog.warn("GL", "The map engine stopped twice with an OpenGL error on this build; map left off")
             return "The map engine stopped twice on this device because of an OpenGL error, so the map is off until the next Nova update. Details are in Issues & history."

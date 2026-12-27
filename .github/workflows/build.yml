@@ -22,13 +22,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Dependency discovery (temporary)
-        run: |
-          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > deps.txt 2>&1 || true
-          grep -i "mapbox\|gestures\|geojson\|turf" deps.txt | sort -u > build.log
-          exit 1
       - name: Build release APK
-        run: gradle --no-daemon assembleRelease 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: gradle --no-daemon assembleFullRelease 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Build release APK (Nova Lite)
+        id: lite
+        continue-on-error: true
+        run: gradle --no-daemon assembleLiteRelease 2>&1 | tee buildlite.log; exit ${PIPESTATUS[0]}
+      - name: Keep the log of a failed Nova Lite build
+        if: steps.lite.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "litelog-${NOVA_BUILD_NUMBER}" buildlite.log \
+            --prerelease \
+            --title "Failed Nova Lite build ${NOVA_BUILD_NUMBER} - log" \
+            --notes "Nova Lite build ${NOVA_BUILD_NUMBER} did not compile. The normal app of this number is fine."
       - name: Keep the log of a failed build
         if: failure()
         env:
@@ -40,12 +48,20 @@ jobs:
       - name: Name the APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk"
+          cp app/build/outputs/apk/full/release/app-full-release.apk "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk"
+          if [ -f app/build/outputs/apk/lite/release/app-lite-release.apk ]; then cp app/build/outputs/apk/lite/release/app-lite-release.apk "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk"; fi
           (cd out && sha256sum "NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" > "NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256")
+          if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then (cd out && sha256sum "NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" > "NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256"); fi
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (compact search bar)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: New compact bottom bar: one search line with clear and microphone (the AI understands your voice, Enter searches), small shortcut buttons under it, and no Back and Close row. The AI button stays on the map."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Nova Lite built alongside)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova Lite for old chips is built together with the normal app (see the lite release of the same number). The normal app is unchanged."
+          if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
+            gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
+              --prerelease \
+              --title "Nova Navigation Lite build ${NOVA_BUILD_NUMBER} (for car boxes with old chips)" \
+              --notes "Nova Lite build ${NOVA_BUILD_NUMBER}: the same Nova with a simple map drawn by Nova itself, for devices without OpenGL ES 3.0. Install this file only on such a device."
+          fi
