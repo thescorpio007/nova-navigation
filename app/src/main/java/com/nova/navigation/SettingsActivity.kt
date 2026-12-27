@@ -1892,9 +1892,9 @@ open class SettingsActivity : NovaActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Send to log") { _, _ ->
                 val w = wrong.text.toString().trim(); val r = right.text.toString().trim()
-                if (w.isEmpty()) { T.toast(ctx, "Write the wrong text first.", Toast.LENGTH_SHORT); return@setPositiveButton }
+                if (w.isEmpty()) { T.toast(ctx, "Write the wrong text first.", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                 NovaLog.info("TRANSLATION", "lang=${T.cur} wrong=[$w] correct=[$r]")
-                T.toast(ctx, "Saved in Issues & history.", Toast.LENGTH_SHORT)
+                T.toast(ctx, "Saved in Issues & history.", Toast.LENGTH_SHORT).show()
             }.show()
     }
 

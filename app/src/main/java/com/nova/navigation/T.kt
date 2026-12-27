@@ -150,7 +150,7 @@ object T {
 
     fun arr(a: Array<String>): Array<String> = Array(a.size) { t(a[it]) }
 
-    fun toast(c: Context, text: CharSequence, duration: Int): Toast = Toast.makeText(c, tc(text), duration)
+    fun toast(c: Context, text: CharSequence, duration: Int): NovaNotice = NovaNotice(c, tc(text), duration)
 
     /** Context in the app language: sets the locale (digits stay 0-9) and the layout direction (Arabic is right to left). */
     fun wrap(base: Context): Context {

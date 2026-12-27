@@ -9,7 +9,7 @@ object GoogleApi {
     private fun headers(key: String, mask: String) = mapOf("X-Goog-Api-Key" to key, "X-Goog-FieldMask" to mask)
 
     fun search(key: String, q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
-        val body = JSONObject().put("textQuery", q).put("languageCode", lang).put("pageSize", 6)
+        val body = JSONObject().put("textQuery", q).put("languageCode", lang).put("pageSize", 15)
         if (near != null) {
             body.put("locationBias", JSONObject().put("circle", JSONObject()
                 .put("center", JSONObject().put("latitude", near.latitude()).put("longitude", near.longitude()))

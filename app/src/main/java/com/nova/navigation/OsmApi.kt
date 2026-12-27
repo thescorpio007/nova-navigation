@@ -6,7 +6,7 @@ import org.json.JSONObject
 /** OpenStreetMap: Photon search and the public OSRM router. No key. No live traffic, no speed limits. */
 object OsmApi {
     fun search(q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
-        var url = "https://photon.komoot.io/api/?q=${Net.enc(q)}&limit=6"
+        var url = "https://photon.komoot.io/api/?q=${Net.enc(q)}&limit=15"
         if (lang == "en" || lang == "fr") url += "&lang=$lang"
         if (near != null) url += "&lat=${near.latitude()}&lon=${near.longitude()}"
         val r = Net.getJson("SEARCH", url)

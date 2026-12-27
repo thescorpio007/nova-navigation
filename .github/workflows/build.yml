@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: one app for every chip. Nova Lite is inside the normal app: on a chip without OpenGL ES 3.0 it asks Switch to Nova Lite? and installs it over itself, keeping all data. The separate Lite file of the same number is the same Lite."
+            --notes "Build ${NOVA_BUILD_NUMBER}: all notices in a thin strip at the very bottom (no pop-ups over the bottom bar), easier to drag bottom bar, up to 15 search results, zoom notice once per start. One app for every chip. Nova Lite is inside the normal app: on a chip without OpenGL ES 3.0 it asks Switch to Nova Lite? and installs it over itself, keeping all data. The separate Lite file of the same number is the same Lite."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

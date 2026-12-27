@@ -108,7 +108,7 @@ object PoiMap {
     fun changed() { lastKey = "" }
 
     private var zoomPending = false
-    private var hintAt = 0L
+    private var hinted = false
     private var loadToastAt = 0L
     private var errToastAt = 0L
 
@@ -174,7 +174,7 @@ object PoiMap {
         }
         if (enabled.isEmpty() || z < 11.0) {
             zoomPending = false
-            if (enabled.isNotEmpty() && System.currentTimeMillis() - hintAt > 60_000) { hintAt = System.currentTimeMillis(); say(T.t("Zoom in to see the map items you selected.")) }
+            if (enabled.isNotEmpty() && !hinted) { hinted = true; say(T.t("Zoom in to see the map items you selected.")) }
             if (lastKey != "off") { lastKey = "off"; setItems(view, emptyList()) }
             return
         }

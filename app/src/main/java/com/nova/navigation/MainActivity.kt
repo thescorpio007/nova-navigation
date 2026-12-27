@@ -960,10 +960,10 @@ class MainActivity : NovaActivity() {
         }
         // handle in the middle; while the panel is open, Back on the left and X on the right
         val head = FrameLayout(this)
-        head.minimumHeight = dp(14)
+        head.minimumHeight = dp(30)
         head.addView(View(this).apply {
             background = Ui.round(pal.line, dp(3).toFloat())
-        }, FrameLayout.LayoutParams(dp(56), dp(4), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(4), 0, dp(6)) })
+        }, FrameLayout.LayoutParams(dp(64), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(10), 0, dp(6)) })
         attachSheetDrag(head)
         fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
             text = label
@@ -1062,8 +1062,8 @@ class MainActivity : NovaActivity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = Ui.round(Color.TRANSPARENT, dp(14).toFloat(), pal.line, dp(2))
             visibility = View.GONE
-            setOnClickListener { toggleFold() }
         }
+        foldBar?.let { fb -> attachSheetDrag(fb) { toggleFold() } }
         sheet.addView(foldBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1110,7 +1110,7 @@ class MainActivity : NovaActivity() {
     }
 
     /** Build 90: the top edge of the panel is dragged up and down with the finger; the panel stays at any height. A tap still opens or closes it. */
-    private fun attachSheetDrag(grab: View) {
+    private fun attachSheetDrag(grab: View, onTap: (() -> Unit)? = null) {
         var downY = 0f; var startH = 0; var moved = false
         val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
         grab.setOnTouchListener { v, ev ->
@@ -1137,10 +1137,10 @@ class MainActivity : NovaActivity() {
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     if (!moved && ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                        if (expanded) collapse() else expand()
+                        if (onTap != null) onTap() else if (expanded) collapse() else expand()
                     } else if (expanded && !sideMode) {
                         val h = listScroll.layoutParams.height
-                        if (h < dp(60)) { listH = (resources.displayMetrics.heightPixels * 0.42).toInt(); collapse() }
+                        if (h < dp(60)) { listH = (resources.displayMetrics.heightPixels * 0.42).toInt(); if (onTap != null) { listScroll.visibility = View.GONE; foldBar?.text = foldText(false) } else collapse() }
                         else listH = h
                     }
                     true

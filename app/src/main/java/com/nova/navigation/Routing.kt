@@ -183,7 +183,7 @@ object Routing {
 
     /** Returns places, or a Failure with a plain sentence for the user. */
     fun search(token: String, query: String, near: Point?, lang: String): Pair<List<Place>?, Failure?> {
-        var url = "https://api.mapbox.com/search/geocode/v6/forward?q=${Net.enc(query)}&limit=6&language=$lang"
+        var url = "https://api.mapbox.com/search/geocode/v6/forward?q=${Net.enc(query)}&limit=10&language=$lang"
         if (near != null) url += "&proximity=${near.longitude()},${near.latitude()}"
         url += "&access_token=$token"
         val r = Net.getJson("SEARCH", url)
