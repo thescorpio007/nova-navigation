@@ -22,6 +22,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Dependency discovery (temporary)
+        run: |
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > deps.txt 2>&1 || true
+          grep -i "mapbox\|gestures\|geojson\|turf" deps.txt | sort -u > build.log
+          exit 1
       - name: Build release APK
         run: gradle --no-daemon assembleRelease 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Keep the log of a failed build
