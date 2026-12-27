@@ -209,7 +209,7 @@ class GpsActivity : NovaActivity() {
         val c1 = card()
         if (s == null) {
             c1.addView(NTextView(this).apply { text = "Searching for satellites…"; textSize = 16f; setTextColor(p.text) })
-            c1.addView(NTextView(this).apply { text = "Go outside or near a window."; textSize = 14f; setTextColor(p.sub) })
+            c1.addView(NTextView(this).apply { text = "Nova also uses Wi-Fi and the mobile network when satellites are missing."; textSize = 14f; setTextColor(p.sub) })
         } else {
             val cols = if (Prefs.carLinkOn(this)) CarLink.columns(this) else emptyList()
             val live = cols.map { CarLink.isLinked(it) }

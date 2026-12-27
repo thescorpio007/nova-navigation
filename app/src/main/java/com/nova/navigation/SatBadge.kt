@@ -42,6 +42,7 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal, private val c
     }
 
     private var wasDist = false
+    private var wasApprox = false
 
     fun attach() {
         if (on) return
@@ -62,12 +63,15 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal, private val c
         val dist = LocationHub.guardOn && LocationHub.disturbed
         if (dist && !wasDist) { try { T.toast(c, "GPS looks disturbed. Nova ignores impossible positions and uses the network location or the other phone.", Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
         wasDist = dist
+        val ap = LocationHub.approximate()
+        if (ap && !wasApprox) { try { T.toast(c, "No satellites. Showing the approximate position from Wi-Fi and the mobile network.", Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
+        wasApprox = ap
         val col = if (dist) 0xFFE53935.toInt() else when (q) { 2 -> 0xFF2E9E4F.toInt(); 1 -> 0xFFFFA000.toInt(); else -> 0xFFE53935.toInt() }
         circle.background = if (compact) Ui.round(pal.card, Ui.dp(c, 25).toFloat()) else Ui.round(pal.card, Ui.dp(c, 25).toFloat(), col, Ui.dp(c, 4))
         count.setTextColor(col)
         count.text = used.toString()
         val loc = LocationHub.lastLoc
-        acc.text = if (dist) "⚠ GPS" else if (q > 0 && loc != null && loc.hasAccuracy()) String.format(Locale.US, "±%.0f m", loc.accuracy) else "–"
+        acc.text = if (dist) "⚠ GPS" else if (ap && loc != null && loc.hasAccuracy()) String.format(Locale.US, "≈ ±%.0f m", loc.accuracy) else if (q > 0 && loc != null && loc.hasAccuracy()) String.format(Locale.US, "±%.0f m", loc.accuracy) else "–"
         val src = when (LocationHub.lastSource) { "GPS" -> 0xFF1E88E5.toInt(); "Network" -> 0xFF8E44AD.toInt(); "Fused" -> 0xFF00897B.toInt(); "Car link" -> 0xFFFF6F00.toInt(); else -> Color.TRANSPARENT }
         dot.background = if (src == Color.TRANSPARENT) null else Ui.round(src, Ui.dp(c, 6).toFloat(), Color.WHITE, Ui.dp(c, 1))
     }

@@ -193,6 +193,9 @@ object LocationHub {
     /** Age in seconds of the last accepted fix, or a large number when there is none. */
     fun ageS(): Double = if (lastAcceptedAt == 0L) 9999.0 else (SystemClock.elapsedRealtime() - lastAcceptedAt) / 1000.0
 
+    /** Build 132: true while the position comes from Wi-Fi / mobile network (satellites missing or disturbed). */
+    fun approximate(): Boolean = lastLoc != null && ageS() < 15 && (lastSource == "Network" || lastSource == "Fused") && (lastGpsAt == 0L || SystemClock.elapsedRealtime() - lastGpsAt > 8000 || disturbed)
+
     /** 2 = good (green), 1 = weak (amber), 0 = none (red). */
     fun quality(): Int {
         val l = lastLoc ?: return 0
@@ -219,7 +222,8 @@ object LocationHub {
     @SuppressLint("MissingPermission")
     fun register(c: Context) {
         if (refs <= 0 || lm != null) return
-        if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
+        if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
         val m = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lm = m
         try { m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsL, Looper.getMainLooper()) }
@@ -384,12 +388,16 @@ object LocationHub {
         val acc = if (l.hasAccuracy()) l.accuracy else 50f
         if (src == "Network" && acc <= 300f) { lastNet = l; lastNetAt = now }
         if (src == "GPS" && !(guardOn && disturbed)) lastGpsAt = now
-        val loose = guardOn && disturbed && src == "Network"
-        if (acc > (if (loose) 150f else 60f)) return
+        // Build 132: no satellite fix for 8 s (or GPS disturbed): the Wi-Fi / mobile position is the main source, like Google Maps
+        val gpsGone = lastGpsAt == 0L || now - lastGpsAt > 8000 || (guardOn && disturbed)
+        val approx = gpsGone && src != "GPS"
+        val loose = approx
+        if (approx && acc > 1500f) return
+        if (!approx && acc > 60f) return
         if (phoneFirst && now - lastRemoteAt < 3000) return      // the phone's position comes first while it arrives
         if (src != "GPS") {
             if (now - lastGpsAt < 3000) return      // the GPS chip is fresh: it wins
-            if (acc > (if (loose) 150f else 40f)) return
+            if (!loose && acc > 40f) return
         }
         if (guardOn && (src == "GPS" || src == "Fused") && !guardCheck(l, src, now, acc)) return
         commit(l, src, acc)

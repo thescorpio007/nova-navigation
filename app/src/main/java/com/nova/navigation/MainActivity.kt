@@ -1748,7 +1748,7 @@ class MainActivity : NovaActivity() {
                 .setPositiveButton("Open Android settings") { _, _ ->
                     try { startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: Throwable) {}
                 }.show()
-            else -> T.toast(ctx, "Searching for a GPS signal… Go outside or near a window.", Toast.LENGTH_LONG).show()
+            else -> T.toast(ctx, "Searching for a position… Nova uses satellites, Wi-Fi and the mobile network.", Toast.LENGTH_LONG).show()
         }
     }
 
