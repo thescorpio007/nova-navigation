@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (position log)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Position log: every position from every source with accepted or refused and the reason, one CSV per day in Download/NovaNavigation/Position (Settings 21.13, 21.14 sends it to the relay on request), and a 20 s summary of the sources in the Nova log."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (good satellite fix replaces the rough position)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: A good satellite fix now replaces the rough Wi-Fi or mobile position at once. Before, Nova refused the first good fixes as jumps and wrongly called the GPS disturbed for about 20 s."

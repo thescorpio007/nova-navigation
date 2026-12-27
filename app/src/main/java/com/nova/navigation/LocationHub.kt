@@ -378,7 +378,8 @@ object LocationHub {
                 if (!sameAsBefore) { why = "${dn.toInt()} m from the network position"; immediate = true }
             }
         }
-        if (why == null && prev != null && disturbed) {
+        val prevRough = prev != null && prev.hasAccuracy() && prev.accuracy > 100f && acc < prev.accuracy / 2f
+        if (why == null && prev != null && disturbed && !prevRough) {
             val dt = max((now - lastAcceptedAt) / 1000.0, 1.0)
             val d = dist(prev, l)
             if (d > 1500.0 + 40.0 * min(dt, 900.0)) why = "${d.toInt()} m from the last good position in ${dt.toInt()} s"
@@ -432,7 +433,10 @@ object LocationHub {
             val d = dist(prev, l)
             val sp = max(if (prev.hasSpeed()) prev.speed.toDouble() else 0.0, 8.0)
             val limit = max(if (jumpBaseM > 0) jumpBaseM else 1e9, (sp * 1.6 + 15.0) * max(dt, 1.0)) + acc * 2.0
-            if (dt < 10.0 && d > limit && rejects < 3) {
+            // Build 134: a much better fix always replaces a rough one (first satellite fix after a Wi-Fi / mobile position)
+            val prevRough = prev.hasAccuracy() && prev.accuracy > 100f && acc < prev.accuracy / 2f
+            if (prevRough && d > limit) NovaLog.info("GPS", "A better position (±${acc.toInt()} m, $src) replaces the rough one (±${prev.accuracy.toInt()} m, ${d.toInt()} m away)")
+            if (!prevRough && dt < 10.0 && d > limit + (if (prev.hasAccuracy()) prev.accuracy.toDouble() else 0.0) && rejects < 3) {
                 rejects++
                 jumpsIgnored++
                 if (jumpLogN++ < 5 || jumpLogN % 20 == 0) NovaLog.warn("GPS", "Jump ignored: ${d.toInt()} m in ${"%.1f".format(dt)} s, accuracy ${acc.toInt()} m, source $src")
