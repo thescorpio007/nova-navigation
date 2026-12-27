@@ -76,7 +76,7 @@ object VoiceRec {
 
     /** Turns the recording into text. Never logs keys or the text itself. */
     fun transcribe(c: Context, f: File, lang: String): Out {
-        var lastErr = "No AI key for voice. Add a Groq or Gemini key in Settings 14."
+        var lastErr = "No AI key for voice. Add a Groq or Gemini key in Settings 12."
         val order = listOf("groq", "gemini")
         for (p in order) {
             val now = System.currentTimeMillis()

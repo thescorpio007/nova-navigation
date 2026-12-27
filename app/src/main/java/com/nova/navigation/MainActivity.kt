@@ -118,12 +118,7 @@ class MainActivity : NovaActivity() {
 
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (r.resultCode == RESULT_OK && !t.isNullOrBlank()) {
-            expand()
-            searchBox.setText(t)
-            searchBox.setSelection(searchBox.text.length)
-            if (TripPlanner.looksLikePlan(t)) planTrip(t) else voiceTop3(t)
-        }
+        if (r.resultCode == RESULT_OK && !t.isNullOrBlank()) onHeard(t)
     }
 
     /** A spoken trip with stops or a petrol station: show the plan and up to 3 ranked petrol proposals. Nothing starts by itself. */
@@ -496,6 +491,7 @@ class MainActivity : NovaActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (VoiceRec.recording) finishVoiceRec(false)
         unlistenHub()
         satBadge?.detach()
         PoiMap.stop()
@@ -691,7 +687,7 @@ class MainActivity : NovaActivity() {
         try {
             val h = root.height
             if (h <= 0 || col.childCount == 0) return
-            val avail = h - dp(40) - dp(160)
+            val avail = h - dp(40) - dp(130)
             val gap = dp(8)
             val n = col.childCount
             val size = ((avail - gap * (n - 1)) / n).coerceIn(dp(34), dp(50))
@@ -952,15 +948,15 @@ class MainActivity : NovaActivity() {
         sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = if (sideMode) Ui.round(pal.card, dp(20).toFloat()) else Ui.topRound(pal.card, dp(24).toFloat())
-            if (sideMode) setPadding(dp(10), dp(8), dp(10), dp(10)) else setPadding(dp(12), dp(2), dp(12), dp(8))
+            if (sideMode) setPadding(dp(10), dp(8), dp(10), dp(8)) else setPadding(dp(12), dp(0), dp(12), dp(4))
             elevation = dp(8).toFloat()
         }
         // handle in the middle; while the panel is open, Back on the left and X on the right
         val head = FrameLayout(this)
-        head.minimumHeight = dp(28)
+        head.minimumHeight = dp(14)
         head.addView(View(this).apply {
             background = Ui.round(pal.line, dp(3).toFloat())
-        }, FrameLayout.LayoutParams(dp(56), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(6), 0, dp(10)) })
+        }, FrameLayout.LayoutParams(dp(56), dp(4), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(4), 0, dp(6)) })
         attachSheetDrag(head)
         fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
             text = label
@@ -973,15 +969,13 @@ class MainActivity : NovaActivity() {
             setOnClickListener { tap() }
             head.addView(this, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or side).apply { setMargins(0, 0, 0, dp(8)) })
         }
-        sheetBack = headBtn("←", Gravity.START) { sheetStepBack() }
-        sheetClose = headBtn("✕", Gravity.END) { searchBox.setText(""); collapse() }
         sheet.addView(head, LinearLayout.LayoutParams(-1, -2))
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.round(pal.chip, dp(28).toFloat())
-            setPadding(dp(12), 0, dp(6), 0)
+            background = Ui.round(pal.chip, dp(22).toFloat())
+            setPadding(dp(14), 0, dp(4), 0)
         }
         if (sideMode) bar.addView(NTextView(this).apply { text = "🔍"; textSize = 18f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         searchBox = NEditText(this).apply {
@@ -992,35 +986,52 @@ class MainActivity : NovaActivity() {
             setHintTextColor(pal.sub)
             background = null
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setOnFocusChangeListener { _, f -> if (f) expand() }
+            // Build 141: Enter runs the search at once and closes the keyboard
+            setOnEditorActionListener { _, a, ev ->
+                if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH || (ev != null && ev.keyCode == android.view.KeyEvent.KEYCODE_ENTER && ev.action == android.view.KeyEvent.ACTION_DOWN)) {
+                    val q = text.toString().trim()
+                    if (q.isNotEmpty()) {
+                        searchRunnable?.let { handler.removeCallbacks(it) }
+                        expand()
+                        runSearch(q)
+                        try { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(windowToken, 0) } catch (_: Throwable) {}
+                        clearFocus()
+                    }
+                    true
+                } else false
+            }
         }
-        bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bar.addView(NTextView(this).apply {
-            text = "AI"
-            textSize = 15f
+        bar.addView(searchBox, LinearLayout.LayoutParams(0, dp(38), 1f))
+        clearBtn = NTextView(this).apply {
+            text = "✕"
+            textSize = 16f
             gravity = Gravity.CENTER
-            setTextColor(Color.BLACK)
-            setTypeface(typeface, Typeface.BOLD)
-            background = Ui.round(pal.accent, dp(18).toFloat())
-            setOnClickListener { openAi() }
-        }, LinearLayout.LayoutParams(dp(36), dp(32)).apply { marginEnd = dp(2) })
-        bar.addView(NTextView(this).apply {
+            setTextColor(pal.sub)
+            visibility = View.GONE
+            contentDescription = T.t("Clear")
+            setOnClickListener { if (searchBox.text.isNotEmpty()) { searchBox.setText(""); searchBox.requestFocus() } else collapse() }
+        }
+        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        micBtn = NTextView(this).apply {
             text = "🎤"
-            textSize = 20f
+            textSize = 18f
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(6), dp(8), dp(6))
             setOnClickListener { startVoiceSearch() }
-        })
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(2)) }
+        }
+        bar.addView(micBtn, LinearLayout.LayoutParams(dp(40), dp(34)))
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(1)) }
         fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
             text = icon
             contentDescription = T.t(label)
-            textSize = 18f
+            textSize = 15f
             maxLines = 1
             setTextColor(pal.text)
             gravity = Gravity.CENTER
-            background = Ui.round(Color.TRANSPARENT, dp(20).toFloat(), pal.line, dp(2))
-            setPadding(dp(2), dp(8), dp(2), dp(8))
+            includeFontPadding = false
+            background = Ui.round(Color.TRANSPARENT, dp(16).toFloat(), pal.line, dp(2))
+            setPadding(0, 0, 0, 0)
             setOnClickListener { tap() }
             if (hold != null) setOnLongClickListener { hold(); true }
         }
@@ -1030,16 +1041,12 @@ class MainActivity : NovaActivity() {
             chip("💼", "Work", { goSaved("work") }, { editSaved("work") }),
             chip("＋", "New", { addFavourite() })
         )
-        if (sideMode) {
-            sheet.addView(bar, LinearLayout.LayoutParams(-1, -2))
-            chipViews.forEachIndexed { i, v -> chips.addView(v, LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (i < 3) marginEnd = dp(6) }) }
-            sheet.addView(chips)
-        } else {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
-            chipViews.forEach { v -> row.addView(v, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(5) }) }
-            sheet.addView(row, LinearLayout.LayoutParams(-1, -2))
-        }
+        // Build 141: one search line, and under it the small shortcut buttons (scrolls sideways when more are added)
+        sheet.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        chipViews.forEachIndexed { i, v -> chips.addView(v, LinearLayout.LayoutParams(dp(36), dp(30)).apply { if (i > 0) marginStart = dp(8) }) }
+        val chipScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        chipScroll.addView(chips)
+        sheet.addView(chipScroll, LinearLayout.LayoutParams(-1, -2))
 
         foldBar = NTextView(this).apply {
             textSize = 16f
@@ -1067,6 +1074,7 @@ class MainActivity : NovaActivity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 searchRunnable?.let { handler.removeCallbacks(it) }
+                updateClear()
                 val q = s?.toString()?.trim().orEmpty()
                 if (q.length < 3) { if (expanded) showRecents(); return }
                 val r = Runnable { runSearch(q) }
@@ -1075,6 +1083,10 @@ class MainActivity : NovaActivity() {
             }
         })
     }
+
+    private var clearBtn: NTextView? = null
+    private var micBtn: NTextView? = null
+    private fun updateClear() { clearBtn?.visibility = if (searchBox.text.isNullOrEmpty() && !expanded) View.GONE else View.VISIBLE }
 
     /** Back arrow and the phone's Back button: clear what was typed first, then close the panel. */
     private fun sheetStepBack() {
@@ -1134,14 +1146,13 @@ class MainActivity : NovaActivity() {
     private fun expand() {
         if (!::sheet.isInitialized) return
         expanded = true
-        sheetBack?.visibility = View.VISIBLE
-        sheetClose?.visibility = View.VISIBLE
         listScroll.visibility = View.VISIBLE
+        updateClear()
         if (listH <= 0) listH = (resources.displayMetrics.heightPixels * 0.42).toInt()
         setListH(listH)
         if (sideMode) {
             (sheet.layoutParams as FrameLayout.LayoutParams).height = -1
-            sheet.setPadding(dp(10), dp(30), dp(10), dp(10))
+            sheet.setPadding(dp(10), dp(14), dp(10), dp(8))
             sheet.requestLayout()
         }
         recenterBtn?.visibility = View.GONE
@@ -1152,21 +1163,81 @@ class MainActivity : NovaActivity() {
     private fun collapse() {
         if (!::sheet.isInitialized) return
         expanded = false
-        sheetBack?.visibility = View.GONE
-        sheetClose?.visibility = View.GONE
         listScroll.visibility = View.GONE
         if (sideMode) {
             (sheet.layoutParams as FrameLayout.LayoutParams).height = -2
-            sheet.setPadding(dp(10), dp(8), dp(10), dp(10))
+            sheet.setPadding(dp(10), dp(8), dp(10), dp(8))
             sheet.requestLayout()
         }
+        updateClear()
         clearSearchPins()
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
         if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE }
     }
 
+    // ---- Build 141: the microphone in the search line records in Nova and the AI understands mixed Arabic, English and French
+    private val micTick = android.os.Handler(android.os.Looper.getMainLooper())
+    private val micTicker = object : Runnable {
+        override fun run() {
+            if (!VoiceRec.recording) return
+            val sec = VoiceRec.seconds()
+            searchBox.hint = T.t("Recording") + " " + (sec / 60) + ":" + "%02d".format(sec % 60) + " · " + T.t("tap ⏹ to send")
+            if (sec >= 60) { finishVoiceRec(true); return }
+            micTick.postDelayed(this, 500)
+        }
+    }
+    private val micPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) beginVoiceRec() else T.toast(this, "The microphone is not allowed. See Settings 15.5.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun onHeard(t: String) {
+        expand()
+        searchBox.setText(t)
+        searchBox.setSelection(searchBox.text.length)
+        if (TripPlanner.looksLikePlan(t)) planTrip(t) else voiceTop3(t)
+    }
+
+    private fun beginVoiceRec() {
+        if (!VoiceRec.start(this)) { T.toast(this, "The microphone could not start. Using the Google voice box.", Toast.LENGTH_LONG).show(); googleVoiceSearch(); return }
+        micBtn?.text = "⏹"; micBtn?.setTextColor(Color.RED)
+        micTick.post(micTicker)
+    }
+
+    private fun resetVoiceUi() { micBtn?.text = "🎤"; micBtn?.setTextColor(pal.text); searchBox.hint = T.t("Where to?") }
+
+    private fun finishVoiceRec(send: Boolean) {
+        micTick.removeCallbacks(micTicker)
+        if (!send) { VoiceRec.cancel(); resetVoiceUi(); return }
+        val f = VoiceRec.stop()
+        resetVoiceUi()
+        if (f == null) { T.toast(this, "Nothing was recorded. Hold the phone closer and try again.", Toast.LENGTH_LONG).show(); return }
+        searchBox.hint = T.t("Understanding your voice…")
+        val lang = when (Prefs.guideLang(this)) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
+        val app = applicationContext
+        Thread {
+            val o = VoiceRec.transcribe(app, f, lang)
+            try { f.delete() } catch (_: Throwable) {}
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                searchBox.hint = T.t("Where to?")
+                if (!o.text.isNullOrBlank()) onHeard(o.text)
+                else {
+                    T.toast(this, (o.error ?: "The voice was not understood.") + " " + T.t("Using the Google voice box."), Toast.LENGTH_LONG).show()
+                    googleVoiceSearch()
+                }
+            }
+        }.start()
+    }
+
     private fun startVoiceSearch() {
+        if (!Prefs.voiceAi(this)) { googleVoiceSearch(); return }
+        if (VoiceRec.recording) { finishVoiceRec(true); return }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
+        beginVoiceRec()
+    }
+
+    private fun googleVoiceSearch() {
         val tag = when (Prefs.guideLang(this)) { "ar" -> "ar"; "fr" -> "fr-FR"; else -> "en-US" }
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

@@ -138,7 +138,7 @@ object TripReview {
             .setNegativeButton("Cancel") { _, _ -> ask(act, list, i + 1) }
             .setPositiveButton("Apply") { _, _ ->
                 val err = Brain.change(act, p.id, p.on, p.num, "AI proposal (you approved)", p.why)
-                T.toast(act, err ?: "Applied. You can undo it in Settings 22.", android.widget.Toast.LENGTH_LONG).show()
+                T.toast(act, err ?: "Applied. You can undo it in Settings 19.", android.widget.Toast.LENGTH_LONG).show()
                 ask(act, list, i + 1)
             }.show()
     }

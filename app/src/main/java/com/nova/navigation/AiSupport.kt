@@ -60,7 +60,7 @@ object AiSupport {
             else "${Providers.name(p)}: ${min(best.durationS)}, ${km(best.distanceM)}" + (best.typicalS?.let { ", usual ${min(it)}" } ?: ""))
         }
         val ok = res.count { !it.isNullOrEmpty() }
-        if (ok == 0) return Prepared(null, "No provider answered. Check the internet and your keys in Settings 1.")
+        if (ok == 0) return Prepared(null, "No provider answered. Check the internet and your keys in Settings 12.")
         val own = if (live != null) Ai.Context.aheadFacts?.invoke()?.let { "\nNova's own estimate for the route being driven: $it" }.orEmpty() else ""
         return Prepared("Destination: $name. Routes from the current position, from each provider:\n" + lines.joinToString("\n") + own +
             "\nAre the providers consistent, which is fastest, and should the driver change anything? $RULE", null)

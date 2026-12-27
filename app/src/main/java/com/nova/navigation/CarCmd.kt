@@ -27,7 +27,7 @@ object CarCmd {
         val cid = java.lang.Long.toString(System.nanoTime(), 36)
         j.put("cid", cid)
         if (!CarLink.sendCommand(j)) {
-            T.toast(a, "No other Nova device is linked now. Check Settings 11.", Toast.LENGTH_LONG).show()
+            T.toast(a, "No other Nova device is linked now. Check Settings 14.", Toast.LENGTH_LONG).show()
             return
         }
         NovaLog.info("CARLINK", "Instruction ${j.optString("cmd")} sent")

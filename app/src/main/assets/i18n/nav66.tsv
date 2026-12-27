@@ -1,7 +1,7 @@
 A position that jumps further than this (the basic limit; it grows with speed and accuracy) is ignored and counted as a correction.	الموقع الذي يقفز أبعد من هذا (الحد الأساسي؛ ويزداد مع السرعة والدقة) يُتجاهل ويُحتسب تصحيحاً.	Une position qui saute plus loin que cette limite (la limite de base ; elle grandit avec la vitesse et la précision) est ignorée et comptée comme une correction.
 A single bad fix or a short wander does not start a new route. Leaving the route must last this long before Nova recalculates.	موقع سيئ واحد أو ابتعاد قصير لا يبدأ مساراً جديداً. يجب أن يستمر الخروج عن المسار هذه المدة قبل أن يعيد Nova الحساب.	Une seule mauvaise position ou un court écart ne lance pas un nouvel itinéraire. La sortie doit durer ce temps avant que Nova recalcule.
 Allowed	المسموح	Autorisé
-Applied. You can undo it in Settings 22.	تم التطبيق. يمكنك التراجع عنه في الإعدادات 22.	Appliqué. Vous pouvez l'annuler dans les Réglages 22.
+Applied. You can undo it in Settings 19.	تم التطبيق. يمكنك التراجع عنه في الإعدادات 19.	Appliqué. Vous pouvez l'annuler dans les Réglages 19.
 Average	المتوسط	Moyenne
 Brain	الدماغ	Cerveau
 Change the number	تغيير الرقم	Changer le nombre
