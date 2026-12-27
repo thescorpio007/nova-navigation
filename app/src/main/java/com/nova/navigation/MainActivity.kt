@@ -536,6 +536,13 @@ class MainActivity : NovaActivity() {
             message("Enter your Mapbox public token in Settings › 17.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
         } else if (GlCheck.blocked(this).also { glNote = it } != null) {
             message(glNote ?: "")
+            if (LiteSwitch.available(this)) {
+                val sw = squareButton("Switch to Nova Lite") { LiteSwitch.offer(this) }
+                sw.textSize = 20f
+                sw.setPadding(dp(24), dp(14), dp(24), dp(14))
+                root.addView(sw, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(90) })
+                root.post { LiteSwitch.askOnce(this) }
+            }
         } else {
             MapboxOptions.accessToken = token
             // build 84: with the Record button on, the map is drawn on a TextureView, so screen pictures of the window show the map (a SurfaceView comes out black)
