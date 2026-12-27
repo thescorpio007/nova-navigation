@@ -5,7 +5,7 @@ Allowed on the paired link	مسموح على الرابط المقترن	Autoris
 Exception to Secure links only (for a car box that cannot use the code)	استثناء من الروابط الآمنة فقط (لصندوق السيارة الذي لا يستطيع استخدام الرمز)	Exception à Liaisons sécurisées uniquement (pour un boîtier voiture qui ne peut pas utiliser le code)
 Accept commands from this phone	قبول الأوامر من هذا الهاتف	Accepter les commandes de ce téléphone
 Map download, trip, stop, shut off (each asks first)	تنزيل خريطة، رحلة، إيقاف، إغلاق (كل أمر يسأل أولًا)	Téléchargement de carte, trajet, arrêt, extinction (chacun demande d'abord)
-Needs Settings 11.13 switched on	يتطلب تشغيل الإعدادات 11.13	Nécessite Réglages 11.13 activé
+Needs Settings 14.13 switched on	يتطلب تشغيل الإعدادات 14.13	Nécessite Réglages 14.13 activé
 Forget this phone	نسيان هذا الهاتف	Oublier ce téléphone
 Forget this phone?	نسيان هذا الهاتف؟	Oublier ce téléphone ?
 Forget	نسيان	Oublier
@@ -30,7 +30,7 @@ Paired link, not encrypted by Nova	رابط مقترن، غير مشفّر من 
 Delay	التأخير	Délai
 Fixes refused as implausible	مواقع مرفوضة لعدم معقوليتها	Positions refusées car invraisemblables
 What Nova works out	ما يستنتجه نوفا	Ce que Nova calcule
-These start when a trip runs with Settings 10.3 on.	تبدأ هذه عند تشغيل رحلة مع تفعيل الإعدادات 10.3.	Ils démarrent quand un trajet est en cours avec Réglages 10.3 activé.
+These start when a trip runs with Settings 13.9 on.	تبدأ هذه عند تشغيل رحلة مع تفعيل الإعدادات 13.9.	Ils démarrent quand un trajet est en cours avec Réglages 13.9 activé.
 Compass heading (car)	اتجاه البوصلة (السيارة)	Cap de la boussole (voiture)
 Magnetic field	المجال المغناطيسي	Champ magnétique
 Barometer trend	اتجاه البارومتر	Tendance du baromètre

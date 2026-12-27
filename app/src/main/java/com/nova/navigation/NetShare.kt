@@ -127,7 +127,7 @@ object NetShare {
     /** Why a phone can or cannot be used: one line per condition, "✓" or "✗". */
     fun readiness(c: Context, p: CarLink.Peer?): List<Pair<Boolean, String>> {
         val l = ArrayList<Pair<Boolean, String>>()
-        l.add(Prefs.netShareOn(c) to "Internet sharing switch (23.4) on this phone")
+        l.add(Prefs.netShareOn(c) to "Internet sharing switch (16.4) on this phone")
         if (p == null) { l.add(false to "A linked phone is connected now (open Nova on both phones, Car link on)"); return l }
         l.add(true to "Connected: ${p.name} (${CarLink.pathOf(p)})")
         l.add((p.key != null) to "Encrypted code link (a plain paired link is refused)")
@@ -140,7 +140,7 @@ object NetShare {
     /** Same checks for a phone from the Linked phones list, connected or not. */
     fun readinessFor(c: Context, ph: LinkedPhones.Phone, p: CarLink.Peer?): List<Pair<Boolean, String>> {
         val l = ArrayList<Pair<Boolean, String>>()
-        l.add(Prefs.netShareOn(c) to "Internet sharing switch (23.4) on this phone")
+        l.add(Prefs.netShareOn(c) to "Internet sharing switch (16.4) on this phone")
         l.add((p != null) to (if (p != null) "Connected: ${ph.name} (${CarLink.pathOf(p)})" else "Not connected now: Nova open on ${ph.name}, Car link on, Bluetooth on (tap Connect now)"))
         if (p != null) l.add((p.bld.isNotEmpty() && (p.bld.toIntOrNull() ?: 0) >= 113) to (if (p.bld.isEmpty()) "Nova on ${ph.name} is an old build: update it (it must be build 113 or newer)" else "Nova on ${ph.name}: build ${p.bld}" + (if ((p.bld.toIntOrNull() ?: 0) < 113) " (update to 113 or newer)" else "")))
         if (p != null) l.add((p.key != null) to "Encrypted code link (a plain paired link is refused)")
@@ -167,7 +167,7 @@ object NetShare {
                 .put("bb", if (body == null) "" else Base64.encodeToString(body, Base64.NO_WRAP)).put("ct", ct ?: "")
             account(p, j.toString().length.toLong(), 0, false)
             if (!CarLink.sendTo(p, j)) return Raw(-1, ByteArray(0), "", 0, "The link to ${p.name} could not send the request")
-            if (!w.latch.await(45, TimeUnit.SECONDS)) return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Internet sharing 23.4 on?)")
+            if (!w.latch.await(45, TimeUnit.SECONDS)) return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Internet sharing 16.4 on?)")
             if (w.err != null) return Raw(-1, ByteArray(0), "", 0, w.err)
             val bytes = w.parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray()
             account(p, 0, bytes.size.toLong(), false)
@@ -222,7 +222,7 @@ object NetShare {
             val t0 = System.currentTimeMillis()
             val r = fetchVia(p, "GET", "https://www.gstatic.com/generate_204", emptyMap(), null, null)
             val ms = System.currentTimeMillis() - t0
-            if (r.err != null) sb.append("\n✗ Test request failed: ").append(r.err).append("\n\nOn ${p.name}: Nova open, Internet sharing 23.4 on, its Linked phones entry for this phone Trusted and \"Share my internet with this phone\" on, and the phone itself has internet.")
+            if (r.err != null) sb.append("\n✗ Test request failed: ").append(r.err).append("\n\nOn ${p.name}: Nova open, Internet sharing 16.4 on, its Linked phones entry for this phone Trusted and \"Share my internet with this phone\" on, and the phone itself has internet.")
             else sb.append("\n✓ Test request worked through ${r.via}: HTTP ${r.code} in $ms ms")
             NovaLog.info("NETSHARE", "Test via ${p.name}: " + (r.err ?: "HTTP ${r.code} in $ms ms"))
             out(sb.toString())

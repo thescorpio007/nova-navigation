@@ -69,7 +69,7 @@ class NovaMapsActivity : NovaActivity() {
         action("📍", T.t("Around me"), T.t("A map around your position (10, 25 or 50 km each side)")) { aroundMe() }
         action("🔎", T.t("Search a place or a country"), T.t("A city, a region or a whole country")) { searchDialog() }
         action("⭐", T.t("Around a saved or recent place"), T.t("Home, Work, favourites and recent destinations")) { aroundSaved() }
-        val sw = Ui.switchRow(this, p, "🔄", "#5C6BC0", "2.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(this)) { Prefs.setNovaMapAuto(this, it) }
+        val sw = Ui.switchRow(this, p, "🔄", "#5C6BC0", "3.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(this)) { Prefs.setNovaMapAuto(this, it) }
         val swCard = Ui.card(this, p); swCard.addView(sw); content.addView(swCard)
         content.addView(NTextView(this).apply {
             text = "A map older than 30 days is refreshed when the phone is on Wi-Fi (never on mobile data). The old file stays in use until the new one is complete."

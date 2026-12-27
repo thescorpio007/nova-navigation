@@ -1,0 +1,23 @@
+Everyday	الأساسيات	Au quotidien
+Phone and connections	الهاتف والاتصالات	Téléphone et connexions
+Advanced	متقدم	Avancé
+Support	الدعم	Assistance
+km	كم	km
+Your position	موقعك	Votre position
+your position	موقعك	votre position
+each side of the road	على كل جانب من الطريق	de chaque côté de la route
+Plan with my stops	خطط الطريق مع محطاتي	Planifier avec mes arrêts
+Show more	عرض المزيد	Afficher plus
+Remove this stop	إزالة هذه المحطة	Retirer cet arrêt
+Plan with this stop	خطط الطريق مع هذه المحطة	Planifier avec cet arrêt
+Plan with all the stops	خطط الطريق مع كل المحطات	Planifier avec tous les arrêts
+Add, choose more	أضف واختر المزيد	Ajouter, en choisir d'autres
+Tap a place to see it, add it as a stop, or plan the route through your stops.	اضغط على مكان لعرضه أو إضافته كمحطة أو تخطيط الطريق عبر محطاتك.	Touchez un lieu pour le voir, l'ajouter comme arrêt ou planifier l'itinéraire par vos arrêts.
+From the map data (OpenStreetMap). Some places may be missing. Times are estimates along the planned route.	من بيانات الخريطة (OpenStreetMap). قد تكون بعض الأماكن غير موجودة. الأوقات تقديرية على طول الطريق المخطط.	D'après les données de la carte (OpenStreetMap). Certains lieux peuvent manquer. Les durées sont des estimations le long de l'itinéraire prévu.
+A trip is running. Open the list in Ask AI instead.	هناك رحلة جارية. افتح القائمة في اسأل الذكاء الاصطناعي بدلاً من ذلك.	Un trajet est en cours. Ouvrez plutôt la liste dans Demander à l'IA.
+The pins could not be drawn. Use the list in Ask AI.	تعذر رسم الدبابيس. استخدم القائمة في اسأل الذكاء الاصطناعي.	Les repères n'ont pas pu être dessinés. Utilisez la liste dans Demander à l'IA.
+Tap a number to see its distance and time and to add it as a stop.	اضغط على رقم لعرض مسافته ووقته ولإضافته كمحطة.	Touchez un numéro pour voir sa distance et sa durée et l'ajouter comme arrêt.
+A trip is running. Stop it first.	هناك رحلة جارية. أوقفها أولاً.	Un trajet est en cours. Arrêtez-le d'abord.
+12.6  Search along my route	12.6  البحث على طول طريقي	12.6  Recherche le long de mon itinéraire
+How far from the road	البعد عن الطريق	Distance de la route
+12.6.1: in Ask AI, say for example: all the mosques on my way from Abu Dhabi to Fujairah (any language). Nova plans the route, finds every such place within this distance of the road in the map data (OpenStreetMap), and shows the distance and the time to reach each one, on the map as numbered pins. A wider road means more places and a longer search. Some places may be missing in the map data.	12.6.1: في اسأل الذكاء الاصطناعي قل مثلاً: كل المساجد على طريقي من أبوظبي إلى الفجيرة (بأي لغة). يخطط Nova الطريق ويجد كل مكان من هذا النوع ضمن هذه المسافة من الطريق في بيانات الخريطة (OpenStreetMap) ويعرض المسافة والوقت للوصول إلى كل مكان، على الخريطة بدبابيس مرقمة. المسافة الأكبر تعني أماكن أكثر وبحثاً أطول. قد تكون بعض الأماكن غير موجودة في بيانات الخريطة.	12.6.1 : dans Demander à l'IA, dites par exemple : toutes les mosquées sur ma route d'Abou Dhabi à Fujairah (dans n'importe quelle langue). Nova planifie l'itinéraire, trouve tous ces lieux à cette distance de la route dans les données de la carte (OpenStreetMap) et affiche la distance et le temps pour atteindre chacun, sur la carte avec des repères numérotés. Une distance plus grande donne plus de lieux et une recherche plus longue. Certains lieux peuvent manquer dans les données de la carte.

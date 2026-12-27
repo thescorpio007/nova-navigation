@@ -86,7 +86,7 @@ class SensorsActivity : NovaActivity() {
                 addView(NTextView(context).apply { text = r; textSize = 13f; setTextColor(p.text); gravity = Gravity.END }, LinearLayout.LayoutParams(0, -2, 1.3f))
             }
             if (!SensorFusion.running) {
-                c.addView(NTextView(this).apply { text = "These start when a trip runs with Settings 10.3 on."; textSize = 13f; setTextColor(p.sub) })
+                c.addView(NTextView(this).apply { text = "These start when a trip runs with Settings 13.9 on."; textSize = 13f; setTextColor(p.sub) })
             } else {
                 val h = SensorFusion.ownHeading
                 c.addView(ln("Compass heading (car)", if (h.isNaN()) "–" else String.format(Locale.US, "%.0f°", h) + " · " + T.t(if (SensorFusion.ownTrusted) "trusted" else "not trusted yet")))

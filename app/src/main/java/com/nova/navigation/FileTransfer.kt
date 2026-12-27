@@ -230,7 +230,7 @@ object FileTransfer {
         val tid = j.optString("tid")
         when (j.optString("ft")) {
             "start" -> {
-                if (!allowed(c, p)) { CarLink.sendTo(p, JSONObject().put("ft", "no").put("tid", tid).put("why", "This phone does not accept files from ${CarLink.myDeviceName()} (switch 23.1 off or phone not trusted).")); return }
+                if (!allowed(c, p)) { CarLink.sendTo(p, JSONObject().put("ft", "no").put("tid", tid).put("why", "This phone does not accept files from ${CarLink.myDeviceName()} (switch 16.1 off or phone not trusted).")); return }
                 val name = safeName(j.optString("name")); val size = j.optLong("size", -1)
                 if (size < 0) { CarLink.sendTo(p, JSONObject().put("ft", "no").put("tid", tid).put("why", "bad size")); return }
                 val dir = File(c.cacheDir, "ft_in"); dir.mkdirs()

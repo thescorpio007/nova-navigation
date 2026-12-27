@@ -9,70 +9,101 @@ import org.json.JSONObject
  * itself and asks the map data for the places within a few km of the route line. The AI is only used to read the spoken request.
  */
 object RouteSearch {
-    private val what = Regex("(mosque|masjid|prayer|petrol|gas station|fuel|hospital|clinic|pharmac|restaurant|cafe|atm|bank|charging|supermarket|toilet|parking|مسجد|مساجد|جامع|بنزين|محطة وقود|مستشفى|صيدلية|مطعم|mosqu|essence|carburant|hôpital|pharmacie)", RegexOption.IGNORE_CASE)
-    private val range = Regex("(\\bfrom\\b.*\\b(to|until|till)\\b|\\bbetween\\b.*\\band\\b|\\bon the way\\b|\\balong\\b|من .* (إلى|الى|لـ)|\\bde\\b.* \\bà\\b|sur la route)", RegexOption.IGNORE_CASE)
+    private val what = Regex("(mosque|masjid|prayer|petrol|gas station|fuel|hospital|clinic|pharmac|restaurant|cafe|atm|bank|charging|supermarket|toilet|parking|car wash|garage|مسجد|مساجد|جامع|بنزين|محطة وقود|مستشفى|صيدلية|مطعم|مقهى|صراف|بنك|شحن|سوبرماركت|بقالة|حمام|دورة مياه|موقف|مواقف|مغسلة|ورشة|mosqu|essence|carburant|hôpital|pharmacie|toilettes|supermarché|distributeur|lavage)", RegexOption.IGNORE_CASE)
+    private val range = Regex("(\\bfrom\\b.*\\b(to|until|till)\\b|\\bbetween\\b.*\\band\\b|\\b(on|in) (the|my) way\\b|\\balong\\b|\\bto\\b.*\\bon the road\\b|من .* (إلى|الى|لـ)|(على|في|ب)\\s*(ال)?طريق|\\bde\\b.* \\bà\\b|sur la route|sur mon chemin)", RegexOption.IGNORE_CASE)
 
     fun looksLike(t: String) = what.containsMatchIn(t) && range.containsMatchIn(t)
 
-    class Hit(val name: String, val lat: Double, val lon: Double, val alongKm: Double, val offKm: Double)
+    private val listWords = Regex("(\\b(all|every|each|list|show me|give me|which|where are)\\b|كل |جميع|اعطيني|اعطني|أعطني|اعرض|\\b(tous|toutes|liste|donne-moi|montre-moi)\\b)", RegexOption.IGNORE_CASE)
 
-    private fun catFor(c: Context, t: String): PoiMap.Cat? {
+    /** A request for every place of a kind along a route (a list) rather than one stop chosen for you (the trip planner). */
+    fun wantsList(t: String) = looksLike(t) && listWords.containsMatchIn(t)
+
+    private fun catFor(t: String): PoiMap.Cat? {
         val l = t.lowercase()
         val key = when {
             Regex("mosque|masjid|prayer|مسجد|مساجد|جامع|mosqu").containsMatchIn(l) -> "mosque"
             Regex("petrol|gas station|fuel|بنزين|محطة وقود|essence|carburant").containsMatchIn(l) -> "fuel"
             Regex("hospital|clinic|مستشفى|hôpital").containsMatchIn(l) -> "hospital"
             Regex("pharmac|صيدلية").containsMatchIn(l) -> "pharmacy"
-            Regex("restaurant|cafe|مطعم").containsMatchIn(l) -> "food"
-            Regex("atm|bank").containsMatchIn(l) -> "atm"
-            Regex("charging").containsMatchIn(l) -> "ev"
-            Regex("supermarket").containsMatchIn(l) -> "market"
-            Regex("toilet").containsMatchIn(l) -> "toilets"
-            Regex("parking").containsMatchIn(l) -> "parking"
+            Regex("restaurant|cafe|مطعم|مقهى").containsMatchIn(l) -> "food"
+            Regex("atm|bank|صراف|بنك|distributeur").containsMatchIn(l) -> "atm"
+            Regex("charging|شحن").containsMatchIn(l) -> "ev"
+            Regex("supermarket|سوبرماركت|بقالة|supermarché").containsMatchIn(l) -> "market"
+            Regex("toilet|حمام|دورة مياه|toilettes").containsMatchIn(l) -> "toilets"
+            Regex("parking|موقف|مواقف").containsMatchIn(l) -> "parking"
+            Regex("car wash|مغسلة|lavage").containsMatchIn(l) -> "carwash"
+            Regex("garage|ورشة").containsMatchIn(l) -> "garage"
             else -> null
         } ?: return null
         return PoiMap.cats.firstOrNull { it.key == key }
     }
 
-    /** Blocking. Returns the answer text or an error text. */
-    fun run(c: Context, text: String): Ai.Outcome {
-        val cat = catFor(c, text) ?: return Ai.Outcome(null, "I could not tell which kind of place you want.")
-        // 1. read the two ends
-        var from = ""; var to = ""
-        val q = "Read this spoken request and reply with JSON only, no other words: {\"from\":\"...\",\"to\":\"...\"}. \"from\" is the place where the route starts " +
-            "(empty when the request does not say, meaning the current position) and \"to\" is where it ends. Use the place names as spoken. Request: \"$text\""
+    class Result(val found: AlongMap.Found?, val error: String?, val allFailed: Boolean = false)
+
+    private fun fail(e: String, all: Boolean = false) = Result(null, e, all)
+
+    /** Blocking. Reads the request, plans the route, and finds every place within the corridor (Settings 12.6). */
+    fun find(c: Context, text: String): Result {
+        // 1. read the request (the AI works in any language; the word lists above are only a quick first check)
+        val keys = PoiMap.cats.joinToString("|") { it.key }
+        val q = "Read this spoken request and reply with JSON only, no other words: {\"from\":\"...\",\"to\":\"...\",\"what\":\"...\"}. " +
+            "\"from\" is the place where the route starts (empty when the request does not say, meaning the current position). \"to\" is where it ends. " +
+            "\"what\" is the kind of place wanted, exactly one of: $keys (use mosque for mosques and prayer places, fuel for petrol stations). " +
+            "Use the place names as spoken. Request: \"$text\""
         val o = Ai.ask(c, q, Prefs.aiProvider(c), "Reply with JSON only. This overrides the length rules.")
-        val ans = o.answer ?: return Ai.Outcome(null, o.error ?: "The assistant could not read the request.", o.allFailed)
+        val ans = o.answer ?: return fail(o.error ?: "The assistant could not read the request.", o.allFailed)
+        var from = ""; var to = ""; var whatKey = ""
         try {
             val j = JSONObject(ans.substring(ans.indexOf('{'), ans.lastIndexOf('}') + 1))
-            from = j.optString("from").trim(); to = j.optString("to").trim()
-        } catch (e: Throwable) { return Ai.Outcome(null, "I could not read the two places in your request.") }
-        if (to.isEmpty()) return Ai.Outcome(null, "I could not find where the route ends.")
+            from = j.optString("from").trim(); to = j.optString("to").trim(); whatKey = j.optString("what").trim().lowercase()
+        } catch (e: Throwable) { return fail("I could not read the two places in your request.") }
+        val cat = PoiMap.cats.firstOrNull { it.key == whatKey } ?: catFor(text) ?: return fail("I could not tell which kind of place you want.")
+        if (to.isEmpty()) return fail("I could not find where the route ends.")
         val lang = Prefs.voiceLang(c)
         val here = LocationHub.lastLoc?.let { Point.fromLngLat(it.longitude, it.latitude) }
         // 2. find both places
-        fun find(name: String, near: Point?): Routing.Place? = Providers.search(c, name, near, lang).first?.firstOrNull()
-        val a: Point = if (from.isEmpty() || from.lowercase() in listOf("here", "my location", "current position")) here
-            ?: return Ai.Outcome(null, "No position yet. Say where the route starts.")
-        else (find(from, here)?.point ?: return Ai.Outcome(null, "No place found for \"$from\"."))
-        val b = find(to, a)?.point ?: return Ai.Outcome(null, "No place found for \"$to\".")
+        fun look(name: String, near: Point?): Routing.Place? = Providers.search(c, name, near, lang).first?.firstOrNull()
+        val here0 = from.isEmpty() || from.lowercase() in listOf("here", "my location", "current position", "my position")
+        var origin: Routing.Place? = null
+        val a: Point
+        if (here0) { a = here ?: return fail("No position yet. Say where the route starts.") }
+        else { origin = look(from, here) ?: return fail("No place found for \"$from\"."); a = origin.point }
+        val dest = look(to, a) ?: return fail("No place found for \"$to\".")
         // 3. the route
-        val r = Providers.routes(c, a, b, lang, null, emptyList()).first?.minByOrNull { it.durationS }
-            ?: return Ai.Outcome(null, "Could not plan the route now. Check the internet and try again.")
-        // 4. the places along it
-        val samples = Overpass.samples(r.points, 7000.0, 80).toMutableList()
+        val r = Providers.routes(c, a, dest.point, lang, null, emptyList()).first?.minByOrNull { it.durationS }
+            ?: return fail("Could not plan the route now. Check the internet and try again.")
+        // 4. every place in the corridor, searched in pieces along the route so a long trip does not overload the map servers
+        val w = Prefs.routeSearchM(c)
+        val rad = maxOf(2500, w + 1500)
+        val spacing = 0.9 * 2.0 * Math.sqrt((rad.toDouble() * rad - w.toDouble() * w))
+        val samples = Overpass.samples(r.points, spacing, 600).toMutableList()
         if (samples.last() != r.points.last()) samples.add(r.points.last())
-        val sb = StringBuilder("[out:json][timeout:60];(")
-        for (qq in cat.q) sb.append("nwr").append(qq).append("(around:2500,").append(Overpass.pts(samples)).append(");")
-        sb.append(");out tags center 500;")
-        val els = Overpass.run("ROUTESEARCH", sb.toString()) ?: return Ai.Outcome(null, "The map data servers are busy. Try again in a moment.")
+        val seen = HashSet<String>()
+        val all = ArrayList<org.json.JSONObject>()
+        var k = 0
+        var chunkNo = 0
+        while (k < samples.size) {
+            val part = samples.subList(k, minOf(samples.size, k + 35))
+            k += 35
+            chunkNo++
+            val sb = StringBuilder("[out:json][timeout:60];(")
+            for (qq in cat.q) sb.append("nwr").append(qq).append("(around:").append(rad).append(",").append(Overpass.pts(part)).append(");")
+            sb.append(");out tags center 3000;")
+            val els = Overpass.run("ROUTESEARCH", sb.toString())
+                ?: return fail("The map data servers are busy. Try again in a moment.")
+            for (i in 0 until els.length()) {
+                val e = els.getJSONObject(i)
+                if (seen.add(e.optString("type") + e.optLong("id"))) all.add(e)
+            }
+        }
         // distance along the route of each point of the route
         val cum = DoubleArray(r.points.size)
         for (i in 1 until r.points.size) cum[i] = cum[i - 1] + NavEngine.dist(r.points[i - 1], r.points[i])
-        val step = maxOf(1, r.points.size / 1500)
-        val hits = ArrayList<Hit>()
-        for (k in 0 until els.length()) {
-            val e = els.getJSONObject(k)
+        val total = maxOf(1.0, cum[cum.size - 1])
+        val step = maxOf(1, r.points.size / 2000)
+        val hits = ArrayList<AlongMap.Hit>()
+        for (e in all) {
             val t = e.optJSONObject("tags") ?: continue
             val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat") ?: continue
             val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon") ?: continue
@@ -80,23 +111,21 @@ object RouteSearch {
             var best = Double.MAX_VALUE; var bi = 0
             var i = 0
             while (i < r.points.size) { val d = NavEngine.dist(r.points[i], p); if (d < best) { best = d; bi = i }; i += step }
-            if (best > 2500) continue
+            if (step > 1) {
+                var j = maxOf(0, bi - step)
+                val end = minOf(r.points.size - 1, bi + step)
+                while (j <= end) { val d = NavEngine.dist(r.points[j], p); if (d < best) { best = d; bi = j }; j++ }
+            }
+            if (best > w) continue
             val name = t.optString("name", t.optString("name:en", t.optString("name:ar", "")))
-            hits.add(Hit(name.ifBlank { cat.title }, lat, lon, cum[bi] / 1000.0, best / 1000.0))
+            val eta = Math.round(r.durationS / 60.0 * (cum[bi] / total)).toInt()
+            hits.add(AlongMap.Hit(name.ifBlank { cat.title }, lat, lon, cum[bi] / 1000.0, best / 1000.0, eta))
         }
         val sorted = hits.sortedBy { it.alongKm }
-        val dedup = ArrayList<Hit>()
+        val dedup = ArrayList<AlongMap.Hit>()
         for (h in sorted) if (dedup.none { Math.abs(it.alongKm - h.alongKm) < 0.15 && it.name == h.name }) dedup.add(h)
-        val total = "%.0f".format(java.util.Locale.US, r.distanceM / 1000.0)
-        if (dedup.isEmpty()) return Ai.Outcome("No ${cat.title.lowercase()} found within 2.5 km of the route (${total} km) in the map data.", null)
-        val sbo = StringBuilder("${cat.emoji} ${cat.title} ${T.t("along the route")}: ${total} km, ${dedup.size} ${T.t("found")} (${T.t("within 2.5 km of the road")}).\n")
-        dedup.take(60).forEachIndexed { i, h ->
-            sbo.append("\n${i + 1}. ${h.name} — km ${"%.0f".format(java.util.Locale.US, h.alongKm)}")
-            if (h.offKm > 0.4) sbo.append(", ${"%.1f".format(java.util.Locale.US, h.offKm)} km ${T.t("off the road")}")
-        }
-        if (dedup.size > 60) sbo.append("\n… ${dedup.size - 60} ${T.t("more")}")
-        sbo.append("\n\n" + T.t("From the map data (OpenStreetMap). Some places may be missing."))
-        NovaLog.info("ROUTESEARCH", "${cat.key}: ${dedup.size} places along ${total} km")
-        return Ai.Outcome(sbo.toString(), null)
+        NovaLog.info("ROUTESEARCH", "${cat.key}: ${dedup.size} places within $w m along ${"%.0f".format(java.util.Locale.US, r.distanceM / 1000.0)} km ($chunkNo map requests)")
+        if (dedup.isEmpty()) return fail("No ${cat.title.lowercase()} found within ${w / 1000.0} km of the route (${"%.0f".format(java.util.Locale.US, r.distanceM / 1000.0)} km) in the map data.")
+        return Result(AlongMap.Found(cat, r.points, dedup, origin, dest, r.distanceM / 1000.0, Math.round(r.durationS / 60.0).toInt(), w), null)
     }
 }

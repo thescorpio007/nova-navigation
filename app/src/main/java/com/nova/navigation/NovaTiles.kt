@@ -120,7 +120,7 @@ object NovaTiles {
         val n = removedOld
         if (n <= 0) return null
         removedOld = 0
-        return "Nova maps saved by builds 126 and 127 were damaged and were removed. Download them again in Settings 2.10."
+        return "Nova maps saved by builds 126 and 127 were damaged and were removed. Download them again in Settings 3.10."
     }
 
     @Synchronized fun list(c: Context): List<MapInfo> {

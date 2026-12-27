@@ -86,7 +86,7 @@ class TripsActivity : NovaActivity() {
         val card = Ui.card(this, p)
         card.setPadding(dp(16), dp(14), dp(16), dp(14))
         card.addView(NTextView(this).apply { text = Trips.summary(counted); textSize = 17f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
-        if (!Prefs.simInTotals(this)) card.addView(NTextView(this).apply { text = "Simulated drives are listed but not counted (Settings 13.3)."; textSize = 13f; setTextColor(p.sub) })
+        if (!Prefs.simInTotals(this)) card.addView(NTextView(this).apply { text = "Simulated drives are listed but not counted (Settings 9.3)."; textSize = 13f; setTextColor(p.sub) })
         content.addView(card)
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(10)) }

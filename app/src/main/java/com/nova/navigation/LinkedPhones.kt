@@ -46,7 +46,7 @@ object LinkedPhones {
             .setMessage(T.t("What do you want to do with this phone?"))
             .setPositiveButton("Unlink and delete this phone") { _, _ ->
                 TBuilder(c).setTitle("Unlink and delete this phone?")
-                    .setMessage(name + ": " + T.t("all its links are closed, it is removed from Linked phones and its code is deleted. To use it again, link it by code (Settings 11.6 and 11.7). The Android Bluetooth pairing stays until you forget it in Android settings."))
+                    .setMessage(name + ": " + T.t("all its links are closed, it is removed from Linked phones and its code is deleted. To use it again, link it by code (Settings 14.6 and 14.7). The Android Bluetooth pairing stays until you forget it in Android settings."))
                     .setNegativeButton("No", null)
                     .setPositiveButton("Yes") { _, _ -> forget(c, addr, name); done() }
                     .show()

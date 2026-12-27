@@ -64,7 +64,7 @@ object UpdateWatcher {
             if (info == null) { nm.cancel(78); return }
             if (Prefs.lastNotifiedBuild(c) == info.build) return
             if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                NovaLog.info("UPDATE", "Build ${info.build} found; notifications are not allowed (Settings 12), shown when Nova opens")
+                NovaLog.info("UPDATE", "Build ${info.build} found; notifications are not allowed (Settings 15), shown when Nova opens")
                 return
             }
             try {

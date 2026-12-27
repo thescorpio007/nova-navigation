@@ -403,7 +403,7 @@ object VpnRelay {
 
     private fun openConn(c: Context, j: JSONObject, p: CarLink.Peer, key: String, id: String) {
         fun no(why: String) { CarLink.sendTo(p, JSONObject().put("ish", "vno").put("id", id).put("why", why)) }
-        if (!allowed(c, p)) { no("${CarLink.myDeviceName()} does not share its internet for all apps with this phone (Settings 23.8 and Linked phones)"); return }
+        if (!allowed(c, p)) { no("${CarLink.myDeviceName()} does not share its internet for all apps with this phone (Settings 16.8 and Linked phones)"); return }
         val port = j.optInt("port")
         val addr = try { InetAddress.getByName(j.optString("ip")) } catch (_: Throwable) { no("bad address"); return }
         if (blocked(addr) || port == 25 || port <= 0 || port > 65535) { no("Local network addresses and port 25 are not shared"); return }

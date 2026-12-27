@@ -508,7 +508,7 @@ object CarLink {
                         Prefs.setRelayShared(c, true)
                     }
                     val c9 = j.optInt("c9", 0)
-                    if (c9 != Prefs.roomC9Applied(c)) { Prefs.setRoomC9Applied(c, c9); Prefs.setConnectorOn(c, c9 == 1); NovaLog.info("RELAY", "Room default for the connector switch 9.0: " + (if (c9 == 1) "on" else "off")) }
+                    if (c9 != Prefs.roomC9Applied(c)) { Prefs.setRoomC9Applied(c, c9); Prefs.setConnectorOn(c, c9 == 1); NovaLog.info("RELAY", "Room default for the connector switch 20.0: " + (if (c9 == 1) "on" else "off")) }
                 }
             }
             "rekey" -> if (p.room || true) {
@@ -620,7 +620,7 @@ object CarLink {
         val room = Room.get(c)
         status = when {
             peers.isNotEmpty() -> "Connected to " + peers.joinToString(", ") { it.name }
-            room == null -> "No room yet. Create a room or join one (11.22)."
+            room == null -> "No room yet. Create a room or join one (14.22)."
             else -> "Searching for the room phones…" + (if (lastError.isNotEmpty()) " ($lastError)" else "")
         }
     }
@@ -712,7 +712,7 @@ object CarLink {
         if (cx != null) {
             if (key != null && addr == LinkedPhones.freshAddr) { LinkedPhones.freshAddr = ""; LinkedPhones.get(cx, addr)?.let { it.lastAt = System.currentTimeMillis(); LinkedPhones.save(cx, it) } }
             if (LinkedPhones.expired(cx, addr)) {
-                NovaLog.warn("CARLINK", "$name refused: not used for 90 days. Link it again by code (Settings 11.6 and 11.7), or mark it Permanent in Linked phones.")
+                NovaLog.warn("CARLINK", "$name refused: not used for 90 days. Link it again by code (Settings 14.6 and 14.7), or mark it Permanent in Linked phones.")
                 try { s.close() } catch (_: Throwable) {}
                 return
             }
@@ -1121,7 +1121,7 @@ object CarLink {
         if (ad == null || !ad.isEnabled) { onFail("Bluetooth is off. Switch it on."); return }
         if (Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onFail("Nearby devices permission is needed."); return }
         val adv = ad.bluetoothLeAdvertiser
-        if (adv == null || !ad.isMultipleAdvertisementSupported) { onFail("This phone cannot send the Bluetooth signal for the code. Use the 6 numbers (11.24 and 11.26) instead."); return }
+        if (adv == null || !ad.isMultipleAdvertisementSupported) { onFail("This phone cannot send the Bluetooth signal for the code. Use the 6 numbers (14.24 and 14.26) instead."); return }
         stopCode()
         val secret = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).setConnectable(false).setTimeout(0).build()
@@ -1134,7 +1134,7 @@ object CarLink {
             }
             override fun onStartFailure(code: Int) {
                 NovaLog.warn("CARLINK", "Code signal failed: error $code")
-                handler.post { onFail("The Bluetooth signal could not start (error $code). Use the 6 numbers (11.24 and 11.26) instead.") }
+                handler.post { onFail("The Bluetooth signal could not start (error $code). Use the 6 numbers (14.24 and 14.26) instead.") }
             }
         }
         advCb = cb
@@ -1159,7 +1159,7 @@ object CarLink {
         if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
         if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
         val scanner = ad.bluetoothLeScanner
-        if (scanner == null) { done(false, "This phone cannot scan for the signal. Use the 6 numbers (11.24 and 11.26) instead."); return }
+        if (scanner == null) { done(false, "This phone cannot scan for the signal. Use the 6 numbers (14.24 and 14.26) instead."); return }
         if (ctx == null || status == "Off") start(cx)
         joinUntil = SystemClock.elapsedRealtime() + 3 * 60_000L
         val g = gen
@@ -1439,7 +1439,7 @@ object CarLink {
             scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
         } catch (e: Throwable) { done(false, "The scan could not start: ${e.message}"); return }
         handler.postDelayed({
-            if (!finished) { finished = true; try { scanner.stopScan(cb) } catch (_: Throwable) {}; done(false, "The other phone was not found in 20 seconds. On it, open 11.20 Show numbers, keep Bluetooth on, and try again.") }
+            if (!finished) { finished = true; try { scanner.stopScan(cb) } catch (_: Throwable) {}; done(false, "The other phone was not found in 20 seconds. On it, open 14.20 Show numbers, keep Bluetooth on, and try again.") }
         }, 20_000L)
     }
 

@@ -110,11 +110,11 @@ object PhoneSensors : SensorEventListener {
         val on = Prefs.motionAssist(c) && SensorAssist.running
         return when (type) {
             Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_LINEAR_ACCELERATION ->
-                if (on) "Used: speed in tunnels" else "Used in tunnels while driving (Settings 8.3)"
+                if (on) "Used: speed in tunnels" else "Used in tunnels while driving (Settings 7.3)"
             Sensor.TYPE_GYROSCOPE ->
-                if (on) "Used: turn count while GPS is lost" else "Used while driving (Settings 8.3)"
+                if (on) "Used: turn count while GPS is lost" else "Used while driving (Settings 7.3)"
             Sensor.TYPE_LIGHT ->
-                if (Prefs.fuseLight(c) && SensorFusion.running) "Used: tunnel entrance and exit hint (with GPS silence)" else "Used while driving (Settings 10.8)"
+                if (Prefs.fuseLight(c) && SensorFusion.running) "Used: tunnel entrance and exit hint (with GPS silence)" else "Used while driving (Settings 13.13)"
             else -> "Not used yet"
         }
     }

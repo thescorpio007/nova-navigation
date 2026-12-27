@@ -337,6 +337,9 @@ object Prefs {
     fun setAiCard(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_card", v).apply()
     fun voiceAi(c: Context) = sp(c).getBoolean("voice_ai", true)
     fun setVoiceAi(c: Context, v: Boolean) = sp(c).edit().putBoolean("voice_ai", v).apply()
+    /** Build 140: how far from the road a place can be and still be listed by "all the mosques on my way" (metres). */
+    fun routeSearchM(c: Context): Int = sp(c).getInt("route_search_m", 1000).let { if (it == 500 || it == 2000 || it == 3000) it else 1000 }
+    fun setRouteSearchM(c: Context, v: Int) = sp(c).edit().putInt("route_search_m", v).apply()
     fun aiSpeak(c: Context) = sp(c).getBoolean("ai_speak", false)
     fun setAiSpeak(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_speak", v).apply()
 

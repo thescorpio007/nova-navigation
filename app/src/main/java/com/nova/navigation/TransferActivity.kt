@@ -69,15 +69,15 @@ class TransferActivity : NovaActivity() {
         val peers = CarLink.transferPeers()
         val ready = peers.filter { FileTransfer.allowed(this, it) }
         val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        card.addView(line(T.t(if (on) "Switch 23.1: on" else "Switch 23.1: off. Nothing is sent or received."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
+        card.addView(line(T.t(if (on) "Switch 16.1: on" else "Switch 16.1: off. Nothing is sent or received."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
         card.addView(line(
-            if (peers.isEmpty() && LinkedPhones.all(this).isEmpty()) T.t("No phone is linked now (Car link, Settings 11).")
+            if (peers.isEmpty() && LinkedPhones.all(this).isEmpty()) T.t("No phone is linked now (Car link, Settings 14).")
             else (LinkedPhones.all(this).filter { ph -> peers.none { it.addr == ph.addr } }.joinToString("\n") { ph -> ph.name + " · " + T.t("not connected now (Nova open on it, Car link on, Bluetooth on)") } +
                 (if (peers.isNotEmpty() && LinkedPhones.all(this).any { ph -> peers.none { it.addr == ph.addr } }) "\n" else "")).let { off -> off + peers.joinToString("\n") { q ->
                 q.name + " · " + T.t(when {
                     q.key == null -> "plain paired link: files refused (link it by code)"
-                    LinkedPhones.get(this, q.addr)?.trusted != true -> "not trusted yet (Linked phones, Settings 11.17)"
-                    !on -> "waiting for switch 23.1"
+                    LinkedPhones.get(this, q.addr)?.trusted != true -> "not trusted yet (Linked phones, Settings 14.17)"
+                    !on -> "waiting for switch 16.1"
                     else -> "ready"
                 }) + " · " + CarLink.pathOf(q)
             } },13f, p.sub))
@@ -91,12 +91,12 @@ class TransferActivity : NovaActivity() {
 
         content.addView(line(T.t("Folder on every phone") + ":\nDownload/NovaNavigation/Transfer/\n  • " + T.t("To other phone") + " → " + T.t("sent by itself") + "\n  • " + T.t("From other phone") + " → " + T.t("files that arrive"), 13f, p.sub))
         if (Build.VERSION.SDK_INT in 30..99 && !android.os.Environment.isExternalStorageManager())
-            content.addView(line(T.t("Files you copy into the folder with a file manager are seen by Nova only with All files access (Settings 12.6). Files chosen with the button below always work."), 12f, 0xFFE0A100.toInt()))
+            content.addView(line(T.t("Files you copy into the folder with a file manager are seen by Nova only with All files access (Settings 15.6). Files chosen with the button below always work."), 12f, 0xFFE0A100.toInt()))
 
         content.addView(NButton(this).apply {
             text = "📤 Send files…"; isAllCaps = false
             setOnClickListener {
-                if (!on) { T.toast(this@TransferActivity, "Switch on 23.1 first.", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                if (!on) { T.toast(this@TransferActivity, "Switch on 16.1 first.", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
                 pick.launch(arrayOf("*/*"))
             }
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })

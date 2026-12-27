@@ -38,11 +38,11 @@ class AskActivity : NovaActivity() {
         }
     }
     private val micPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) beginRecording() else T.toast(this, "The microphone is not allowed. See Settings 12.5.", Toast.LENGTH_LONG).show()
+        if (ok) beginRecording() else T.toast(this, "The microphone is not allowed. See Settings 15.5.", Toast.LENGTH_LONG).show()
     }
 
     private fun spoken(t: String) {
-        if (intent.getBooleanExtra("fromMain", false) && TripPlanner.looksLikePlan(t)) {
+        if (intent.getBooleanExtra("fromMain", false) && TripPlanner.looksLikePlan(t) && !RouteSearch.wantsList(t)) {
             startActivity(Intent(this, MainActivity::class.java).putExtra("plan", t)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
@@ -108,7 +108,7 @@ class AskActivity : NovaActivity() {
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val t = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!t.isNullOrBlank()) {
-            if (intent.getBooleanExtra("fromMain", false) && TripPlanner.looksLikePlan(t)) {
+            if (intent.getBooleanExtra("fromMain", false) && TripPlanner.looksLikePlan(t) && !RouteSearch.wantsList(t)) {
                 startActivity(Intent(this, MainActivity::class.java).putExtra("plan", t)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 finish()
@@ -260,16 +260,25 @@ class AskActivity : NovaActivity() {
         thread {
             var q = shown
             val out: Ai.Outcome
+            var along: AlongMap.Found? = null
             if (task != null) {
                 val pr = AiSupport.prepare(this, task)
                 if (pr.question == null) out = Ai.Outcome(pr.problem, null)
                 else { q = pr.question; out = Ai.ask(this, q, prov) }
-            } else if (RouteSearch.looksLike(q)) out = RouteSearch.run(this, q)
+            } else if (RouteSearch.looksLike(q)) {
+                val rr = try { RouteSearch.find(this, q) } catch (e: Throwable) { NovaLog.error("ROUTESEARCH", "Search along the route failed", e); RouteSearch.Result(null, "The search along the route failed: " + (e.message ?: e.javaClass.simpleName)) }
+                along = rr.found
+                out = Ai.Outcome(null, rr.error, rr.allFailed)
+            }
             else out = Ai.ask(this, q, prov)
             runOnUiThread {
                 busy = false
                 chat.removeView(waiting)
-                if (out.answer != null) {
+                val af = along
+                if (af != null) {
+                    AlongMap.set(af)
+                    alongCard(af)
+                } else if (out.answer != null) {
                     bubble(out.answer, false)
                     if (voiceIsOn()) voice?.speak(out.answer)
                 } else {
@@ -279,6 +288,95 @@ class AskActivity : NovaActivity() {
                 }
             }
         }
+    }
+
+    // ---- Build 140: the result of "all the mosques on my way from A to B": a list with distance and time, and the map
+    private var alongRows = ArrayList<NTextView>()
+    private var alongShown = 0
+    private var alongBox: LinearLayout? = null
+    private var alongMore: NTextView? = null
+    private var alongPlanBtn: NTextView? = null
+
+    private fun alongRowText(i: Int, h: AlongMap.Hit): String =
+        (if (AlongMap.chosen.contains(h)) "✓ " else "") + "${i + 1}. ${h.name}\n" + AlongMap.lineFor(h)
+
+    private fun alongRepaint() {
+        val f = AlongMap.found ?: return
+        alongRows.forEachIndexed { i, tv -> tv.text = alongRowText(i, f.hits[i]) }
+        alongPlanBtn?.visibility = if (AlongMap.chosen.isEmpty()) View.GONE else View.VISIBLE
+        alongPlanBtn?.text = T.t("Plan with my stops") + " (" + AlongMap.chosen.size + ")"
+    }
+
+    private fun alongOpenMain(what: String) {
+        startActivity(Intent(this, MainActivity::class.java).putExtra("along", what)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
+    private fun alongMoreRows(f: AlongMap.Found) {
+        val box = alongBox ?: return
+        val to = minOf(f.hits.size, alongShown + 20)
+        for (i in alongShown until to) {
+            val h = f.hits[i]
+            val tv = NTextView(this).apply {
+                text = alongRowText(i, h); textSize = 15f; setTextColor(p.text)
+                background = Ui.round(p.chip, dp(12).toFloat()); setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { AlongMap.card(this@AskActivity, h, { alongOpenMain("plan") }, { alongRepaint() }) }
+            }
+            alongRows.add(tv)
+            box.addView(tv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+        alongShown = to
+        val more = alongMore
+        if (more != null) {
+            if (alongShown >= f.hits.size) more.visibility = View.GONE
+            else { more.visibility = View.VISIBLE; more.text = T.t("Show more") + " (" + (f.hits.size - alongShown) + ")" }
+        }
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private fun alongCard(f: AlongMap.Found) {
+        alongRows = ArrayList(); alongShown = 0
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.round(p.card, dp(16).toFloat())
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        card.addView(NTextView(this).apply {
+            text = f.cat.emoji + " " + T.t(f.cat.title) + "\n" + (f.origin?.name ?: T.t("Your position")) + " → " + f.dest.name + "\n" +
+                AlongMap.km(f.totalKm) + " " + T.t("km") + " · " + AlongMap.timeText(f.totalMin) + "\n" +
+                f.hits.size + " " + T.t("found") + " · " + (f.widthM / 1000.0) + " " + T.t("km") + " " + T.t("each side of the road")
+            textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD)
+        })
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        btns.addView(NButton(this).apply {
+            text = "Show on the map"; isAllCaps = false; setOnClickListener { alongOpenMain("show") }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(btns)
+        alongPlanBtn = NTextView(this).apply {
+            text = T.t("Plan with my stops") + " (0)"; textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.BLACK); setTypeface(typeface, Typeface.BOLD)
+            background = Ui.round(p.accent, dp(16).toFloat()); setPadding(dp(12), dp(10), dp(12), dp(10)); visibility = View.GONE
+            setOnClickListener { alongOpenMain("plan") }
+        }
+        card.addView(alongPlanBtn, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+        card.addView(NTextView(this).apply {
+            text = "Tap a place to see it, add it as a stop, or plan the route through your stops."
+            textSize = 13f; setTextColor(p.sub)
+        })
+        alongBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(alongBox)
+        alongMore = NTextView(this).apply {
+            textSize = 15f; gravity = Gravity.CENTER; setTextColor(p.text)
+            background = Ui.round(p.chip, dp(12).toFloat()); setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { AlongMap.found?.let { alongMoreRows(it) } }
+        }
+        card.addView(alongMore, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        card.addView(NTextView(this).apply {
+            text = "From the map data (OpenStreetMap). Some places may be missing. Times are estimates along the planned route."
+            textSize = 12f; setTextColor(p.sub); setPadding(0, dp(6), 0, 0)
+        })
+        chat.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        alongMoreRows(f)
+        if (voiceIsOn()) voice?.speak(f.hits.size.toString() + " " + T.t(f.cat.title) + ", " + AlongMap.km(f.totalKm) + " km")
     }
 
     /** No key of the chosen assistant works: ask before using another one. Keep is the default and does nothing. */

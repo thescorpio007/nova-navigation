@@ -14,13 +14,13 @@ class BootReceiver : BroadcastReceiver() {
         val app = c.applicationContext
         try {
             if (!Prefs.autoBoot(app)) return
-            NovaLog.info("BOOT", "The device started: Nova starts by itself (Settings 12.7)")
+            NovaLog.info("BOOT", "The device started: Nova starts by itself (Settings 15.7)")
             Prefs.setShutOff(app, false)
             try { UpdateWatcher.start(app) } catch (_: Throwable) {}
             try { if (Prefs.carLinkOn(app)) CarLink.start(app) } catch (e: Throwable) { NovaLog.warn("BOOT", "Car link not started: ${e.message}") }
             if (Prefs.autoBootOpen(app)) {
                 if (!android.provider.Settings.canDrawOverlays(app)) {
-                    NovaLog.warn("BOOT", "The map was not opened: Display over other apps is not allowed (Settings 12.1)")
+                    NovaLog.warn("BOOT", "The map was not opened: Display over other apps is not allowed (Settings 15.1)")
                     return
                 }
                 val pr = goAsync()

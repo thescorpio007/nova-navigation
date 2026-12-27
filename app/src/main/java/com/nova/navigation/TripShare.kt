@@ -44,7 +44,7 @@ object TripShare {
         val o = JSONObject().put("nova", "trip").put("from", CarLink.myDeviceName()).put("label", label).put("dn", destName)
             .put("dx", dest.longitude()).put("dy", dest.latitude()).put("fn", fromName).put("route", JSONObject(raw))
         val name = ("Trip " + label).replace(Regex("[^\\p{L}\\p{N} ._-]"), " ").replace(Regex(" +"), " ").trim().take(80) + EXT
-        if (!Prefs.ftOn(c)) { NovaLog.info("TRIPS", "Trip not sent to the room: file transfer (Settings 23.1) is off"); return }
+        if (!Prefs.ftOn(c)) { NovaLog.info("TRIPS", "Trip not sent to the room: file transfer (Settings 16.1) is off"); return }
         if (DownloadStore.write(c, FileTransfer.TO, name, o.toString().toByteArray(), "application/octet-stream")) {
             NovaLog.info("TRIPS", "Trip put in the room's outbox: $name")
             CarLink.shareWake()

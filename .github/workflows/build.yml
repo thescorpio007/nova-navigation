@@ -42,5 +42,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
-            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (GPS kept ready after leaving)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: After you leave Nova a small notification keeps the GPS and satellites open for the time in Settings 10.4, so the position is still locked when you return. Back and Leave no longer stops the GPS at once."
+            --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (Settings reordered, search along the route)" \
+            --notes "Build ${NOVA_BUILD_NUMBER}: All settings renumbered and reordered from everyday to advanced (language first, About and updates last; the old number can still be searched). Ask AI: all the mosques, petrol stations and more along a route with distance and time, numbered pins on the map, and Add as a stop."

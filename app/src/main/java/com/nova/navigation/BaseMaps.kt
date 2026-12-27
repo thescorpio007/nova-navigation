@@ -27,8 +27,8 @@ object BaseMaps {
         Base("osm", "OpenStreetMap standard (light use only)"),
         Base("sat_s2y", "Sentinel-2 yearly mosaic (free)"),
         Base("sat_nasa", "NASA daily image (free, coarse)"),
-        Base("sat_s2l", "Sentinel-2 latest (needs your key, 2.15)"),
-        Base("nova_test", "Nova offline map (needs a map from 2.10)")
+        Base("sat_s2l", "Sentinel-2 latest (needs your key, 3.15)"),
+        Base("nova_test", "Nova offline map (needs a map from 3.10)")
     )
 
     private const val SRC_BASE = "nova-base-src"
@@ -145,7 +145,7 @@ object BaseMaps {
             if (base == "sat_s2y" || base == "sat_nasa" || base == "sat_s2l") {
                 val t = satTiles(c, base)
                 if (t == null) {
-                    note = "Sentinel-2 latest needs your Sentinel Hub instance ID (Settings 2.15). Showing the normal map."
+                    note = "Sentinel-2 latest needs your Sentinel Hub instance ID (Settings 3.15). Showing the normal map."
                     NovaLog.warn("MAP", "Satellite source $base chosen without its key: normal map shown")
                 } else {
                     hidden = style.styleLayers.map { it.id }
@@ -157,7 +157,7 @@ object BaseMaps {
                 }
             } else if (base == "tomtom" || base == "osm") {
                 if (base == "tomtom" && key.isEmpty()) {
-                    note = "TomTom base map needs the TomTom key (Settings 1.3). Showing Mapbox."
+                    note = "TomTom base map needs the TomTom key (Settings 17.3). Showing Mapbox."
                     NovaLog.warn("MAP", "TomTom base map chosen without a key: using Mapbox")
                 } else {
                     val url = if (base == "tomtom") tomtomBaseUrl(key, night) else "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -171,7 +171,7 @@ object BaseMaps {
             }
             if (Prefs.ttFlow(c) || Prefs.ttIncidents(c)) {
                 if (key.isEmpty()) {
-                    note = "TomTom traffic layers need the TomTom key (Settings 1.3)."
+                    note = "TomTom traffic layers need the TomTom key (Settings 17.3)."
                 } else {
                     if (Prefs.ttFlow(c)) {
                         val fUrl = flowUrl(c, key)
@@ -273,8 +273,8 @@ object BaseMaps {
             for (id in listOf(SRC_FLOW, SRC_INC)) { try { if (style.styleSourceExists(id)) style.removeStyleSource(id) } catch (_: Throwable) {} }
             if (wasBase && rasterActive) restore(style)
         }
-        NovaLog.warn("MAP", "TomTom allowance used up ($why): TomTom traffic layers" + (if (wasBase) " and base map" else "") + " switched off. Switch them on again in Settings 2.2 and 2.3 when the allowance renews.")
-        note = "TomTom allowance used up. TomTom traffic layers are off" + (if (wasBase) " and the base map is back to Mapbox" else "") + " until you switch them on again (Settings 2.2 and 2.3)."
+        NovaLog.warn("MAP", "TomTom allowance used up ($why): TomTom traffic layers" + (if (wasBase) " and base map" else "") + " switched off. Switch them on again in Settings 3.2 and 3.3 when the allowance renews.")
+        note = "TomTom allowance used up. TomTom traffic layers are off" + (if (wasBase) " and the base map is back to Mapbox" else "") + " until you switch them on again (Settings 3.2 and 3.3)."
     }
 
     /** Tile errors from our own sources: TomTom credit errors switch the TomTom layers off; a layer that keeps failing is hidden (no stretched tiles); a failing base map goes back to Mapbox. */

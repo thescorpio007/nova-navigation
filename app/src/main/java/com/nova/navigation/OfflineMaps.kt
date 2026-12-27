@@ -164,13 +164,13 @@ object OfflineMaps {
         val l = metas(c); l.firstOrNull { it.id == m.id }?.released = System.currentTimeMillis(); saveMetas(c, l)
         NovaLog.info("OFFLINE", "Offline map space was full: released ${m.name} (${m.packs} tiles); the record is kept")
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            try { T.toast(c, T.t("Offline map space was full. Removed the oldest area to make room") + ": " + m.name + ". " + T.t("It stays in the list; download it again in 5.5."), android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
+            try { T.toast(c, T.t("Offline map space was full. Removed the oldest area to make room") + ": " + m.name + ". " + T.t("It stays in the list; download it again in 10.5."), android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
         }
     }
 
     fun overQuotaMessage(c: Context, need: Int): String =
         "This needs about $need of the $QUOTA offline map tiles Mapbox allows, and about ${packsUsed(c)} are already used. " +
-            "Delete an old area (5.5) or choose a smaller area. Roads-only detail does not save tiles."
+            "Delete an old area (10.5) or choose a smaller area. Roads-only detail does not save tiles."
 
     private fun friendly(msg: String?): String {
         val m = msg ?: "unknown"

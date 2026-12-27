@@ -386,7 +386,7 @@ class MainActivity : NovaActivity() {
         try {
             if (BootGuard.takeNotice(this)) {
                 TBuilder(this).setTitle("Nova started with default settings")
-                    .setMessage("Nova crashed twice when it opened, so it started again with default settings (your provider keys were kept). The settings it had are saved: Settings 15.4 puts them back, but that may cause the crash again. The error is in Download/NovaNavigation/Logs.")
+                    .setMessage("Nova crashed twice when it opened, so it started again with default settings (your provider keys were kept). The settings it had are saved: Settings 11.4 puts them back, but that may cause the crash again. The error is in Download/NovaNavigation/Logs.")
                     .setPositiveButton("OK", null).show()
             }
         } catch (_: Throwable) {}
@@ -516,7 +516,7 @@ class MainActivity : NovaActivity() {
             NovaLog.error("MAP", "Could not build the map screen", e)
             root.removeAllViews()
             mapView = null
-            message("The map could not start.\nThe problem was recorded in Settings › 1 · Issues & history.\n\nTap to retry.")
+            message("The map could not start.\nThe problem was recorded in Settings › 22 · Issues & history.\n\nTap to retry.")
             root.setOnClickListener { root.setOnClickListener(null); buildScreen() }
             addMenuButton()
         }
@@ -537,7 +537,7 @@ class MainActivity : NovaActivity() {
 
         val token = Prefs.mapboxToken(this)
         if (token.isEmpty()) {
-            message("Enter your Mapbox public token in Settings › 1.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
+            message("Enter your Mapbox public token in Settings › 17.2 to start the map. Nova needs it for the map engine even when the map picture, search and routes use OpenStreetMap.")
         } else if (GlCheck.blocked(this).also { glNote = it } != null) {
             message(glNote ?: "")
         } else {
@@ -562,7 +562,7 @@ class MainActivity : NovaActivity() {
                 NovaLog.info("MAP", "Style loaded (${if (pal.night) "night" else "day"}, ${BaseMaps.title(this)})")
                 styleReady = true
                 try { NovaTiles.list(this); NovaTiles.takeRemovedNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() } } catch (_: Throwable) {}
-                try { if (Prefs.baseMap(this) == "nova_test" && NovaTiles.hasAny(this) && !NovaTiles.coversHere(this)) T.toast(this, "No saved Nova map covers this place. Download one in Settings 2.10.", Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
+                try { if (Prefs.baseMap(this) == "nova_test" && NovaTiles.hasAny(this) && !NovaTiles.coversHere(this)) T.toast(this, "No saved Nova map covers this place. Download one in Settings 3.10.", Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
                 BaseMaps.apply(this, st, pal.night)
                 BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
                 if (routes.isNotEmpty()) drawRoutes()
@@ -734,6 +734,45 @@ class MainActivity : NovaActivity() {
             intent.removeExtra("plan")
             if (t.isNotBlank()) { expand(); searchBox.setText(t); planTrip(t) }
         }
+        intent.getStringExtra("along")?.let { what ->
+            intent.removeExtra("along")
+            if (what == "plan") applyAlong() else showAlongOnMap()
+        }
+    }
+
+    /** Build 140: the places found by "all the mosques on my way from A to B" as numbered pins with the route. */
+    private fun showAlongOnMap() {
+        val mv = mapView ?: return
+        if (nav != null) { T.toast(this, "A trip is running. Open the list in Ask AI instead.", Toast.LENGTH_LONG).show(); return }
+        if (AlongMap.found == null) return
+        try {
+            resultsBox.removeAllViews()
+            collapse()
+            if (!AlongMap.show(mv)) { T.toast(this, "The pins could not be drawn. Use the list in Ask AI.", Toast.LENGTH_LONG).show(); return }
+            follow = false
+            root.postDelayed({
+                try { MapFit.fit(mv, AlongMap.points() + listOfNotNull(lastPoint), dp(130), dp(150), 60, 16.0) } catch (_: Throwable) {}
+            }, 300)
+            T.toast(this, "Tap a number to see its distance and time and to add it as a stop.", Toast.LENGTH_LONG).show()
+        } catch (e: Throwable) { NovaLog.warn("ALONG", "Could not show the places: ${e.message}") }
+    }
+
+    /** Draws the route from the start to the end of the search through the stops you chose. Nothing starts by itself. */
+    private fun applyAlong() {
+        val f = AlongMap.found ?: return
+        val stops = AlongMap.stopsInOrder().map { Routing.Place(it.name, "", Point.fromLngLat(it.lon, it.lat)) }
+        if (stops.isEmpty()) return
+        if (nav != null) { T.toast(this, "A trip is running. Stop it first.", Toast.LENGTH_LONG).show(); return }
+        try { AlongMap.clearMap(mapView) } catch (_: Throwable) {}
+        resultsBox.removeAllViews()
+        collapse()
+        simMode = false; departAt = null
+        fromPlace = f.origin
+        vias = stops
+        destination = f.dest
+        searchBox.setText(f.dest.name)
+        NovaLog.info("ROUTESEARCH", "Route planned through ${stops.size} stop(s): " + stops.joinToString { it.name })
+        fetchRoutes(false)
     }
 
     private fun zoomMap(d: Double) {
@@ -1382,6 +1421,11 @@ class MainActivity : NovaActivity() {
 
     /** Tapping a route line (not only its label) makes that route the main route. */
     private fun onMapTap(p: Point): Boolean {
+        if (nav == null && AlongMap.active) {
+            val mva = mapView
+            val ah = if (mva != null) AlongMap.hit(mva, p, resources.displayMetrics.density) else null
+            if (ah != null) { AlongMap.card(this, ah, { applyAlong() }, { AlongMap.refresh(mapView) }); return true }
+        }
         if (nav == null && SearchMap.active) {
             val mvv = mapView
             val hit = if (mvv != null) SearchMap.hit(mvv, p, resources.displayMetrics.density) else null
@@ -1496,6 +1540,7 @@ class MainActivity : NovaActivity() {
     private fun clearSearchPins() {
         foldBar?.visibility = View.GONE
         try { SearchMap.clear(mapView) } catch (_: Throwable) {}
+        try { AlongMap.clearMap(mapView) } catch (_: Throwable) {}
     }
 
     private fun note(t: String) = NTextView(this).apply {
@@ -1525,7 +1570,7 @@ class MainActivity : NovaActivity() {
     /** An instruction sent over Car link by the linked phone: download a map area, start a trip, stop, shut off. */
     private fun handleCarCommand(j: org.json.JSONObject, from: String) {
         val cid = j.optString("cid")
-        if (!Prefs.carCmdOn(this)) { CarLink.ack(cid, "no", 0, "Commands are switched off on this device (Settings 11.13)."); return }
+        if (!Prefs.carCmdOn(this)) { CarLink.ack(cid, "no", 0, "Commands are switched off on this device (Settings 14.13)."); return }
         val nm = j.optString("nm", "the place")
         when (j.optString("cmd")) {
             "stop" -> {
@@ -1556,7 +1601,7 @@ class MainActivity : NovaActivity() {
                     .setCancelable(false)
                     .setNegativeButton("Cancel") { _, _ -> CarLink.ack(cid, "no", 0, "Declined on the device.") }
                     .setPositiveButton("Download") { _, _ ->
-                        if (Prefs.mapboxToken(this).isBlank()) { CarLink.ack(cid, "fail", 0, "This device has no Mapbox token (Settings 1)."); return@setPositiveButton }
+                        if (Prefs.mapboxToken(this).isBlank()) { CarLink.ack(cid, "fail", 0, "This device has no Mapbox token (Settings 17)."); return@setPositiveButton }
                         var last = -5
                         OfflineMaps.download(this, nm, centre, km, { pc -> if (pc >= last + 3) { last = pc; CarLink.ack(cid, "progress", pc) } }) { err ->
                             CarLink.ack(cid, if (err == null) "done" else "fail", 100, err ?: "Area saved for offline use.")
@@ -1892,10 +1937,10 @@ class MainActivity : NovaActivity() {
             clearRoute()
         } else if (Prefs.askLeave(this)) {
             val msg = when (Prefs.gpsGraceMin(this)) {
-                0 -> "GPS keeps running while Nova is running (Settings 10.4)."
-                1 -> "GPS keeps running for 1 min after you leave (Settings 10.4), then it stops."
-                30 -> "GPS keeps running for 30 min after you leave (Settings 10.4), then it stops."
-                else -> "GPS keeps running for 5 min after you leave (Settings 10.4), then it stops."
+                0 -> "GPS keeps running while Nova is running (Settings 13.3)."
+                1 -> "GPS keeps running for 1 min after you leave (Settings 13.3), then it stops."
+                30 -> "GPS keeps running for 30 min after you leave (Settings 13.3), then it stops."
+                else -> "GPS keeps running for 5 min after you leave (Settings 13.3), then it stops."
             }
             TBuilder(this)
                 .setTitle("Leave Nova?")

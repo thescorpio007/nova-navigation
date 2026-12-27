@@ -30,9 +30,9 @@ object NetPick {
         val cm = c.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val order = when (mode) { "wifi" -> listOf(NetworkCapabilities.TRANSPORT_WIFI); "bt" -> listOf(NetworkCapabilities.TRANSPORT_BLUETOOTH); else -> listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_BLUETOOTH) }
         val fail = when (mode) {
-            "wifi" -> "No Wi-Fi internet. Connect to Wi-Fi, or change Settings 11.12."
-            "bt" -> "No internet over Bluetooth. On the phone turn on Bluetooth tethering and pair it, or change Settings 11.12."
-            else -> "Neither Wi-Fi nor Bluetooth internet is available. Connect one, or change Settings 11.12."
+            "wifi" -> "No Wi-Fi internet. Connect to Wi-Fi, or change Settings 14.12."
+            "bt" -> "No internet over Bluetooth. On the phone turn on Bluetooth tethering and pair it, or change Settings 14.12."
+            else -> "Neither Wi-Fi nor Bluetooth internet is available. Connect one, or change Settings 14.12."
         }
         next(c, cm, order, 0, fail, done)
     }

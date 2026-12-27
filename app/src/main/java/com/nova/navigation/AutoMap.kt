@@ -69,7 +69,7 @@ object AutoMap {
                 else -> return
             }
             if (!hasNet(c)) { NovaLog.info("AUTOMAP", "Due ($why) but no internet; will retry"); return }
-            if (Prefs.autoMapNet(c) == "wifi" && !onWifi(c)) { NovaLog.info("AUTOMAP", "Due ($why) but not on Wi-Fi (Settings 5.9); will retry"); return }
+            if (Prefs.autoMapNet(c) == "wifi" && !onWifi(c)) { NovaLog.info("AUTOMAP", "Due ($why) but not on Wi-Fi (Settings 10.9); will retry"); return }
             running = true
             NovaLog.info("AUTOMAP", "Start: $why")
             notify(c, T.t("Updating the map") + " 0 %")

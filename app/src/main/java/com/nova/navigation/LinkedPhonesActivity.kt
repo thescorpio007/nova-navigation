@@ -77,17 +77,17 @@ class LinkedPhonesActivity : NovaActivity() {
             })
             c.addView(sw(T.t("Trusted: files in both ways"), T.t("Files move both ways without asking, only over the encrypted code link. Trust only your own phones."), ph.trusted) { v ->
                 if (v && ph.via != "code") {
-                    T.toast(this, "Link this phone by code first (Settings 11.6 and 11.7, or 11.20 and 11.21).", android.widget.Toast.LENGTH_LONG).show(); render()
+                    T.toast(this, "Link this phone by code first (Settings 14.6 and 14.7, or 14.20 and 14.21).", android.widget.Toast.LENGTH_LONG).show(); render()
                 } else if (v) {
                     TBuilder(this).setTitle("Trust this phone?")
-                        .setMessage(ph.name + ": " + T.t("it can send you files and receive yours without asking, in both ways, over the encrypted link (Settings 23.1 must be on). Received files are only saved, never opened. Trust only a phone that is yours."))
+                        .setMessage(ph.name + ": " + T.t("it can send you files and receive yours without asking, in both ways, over the encrypted link (Settings 16.1 must be on). Received files are only saved, never opened. Trust only a phone that is yours."))
                         .setNegativeButton("No") { _, _ -> render() }
                         .setPositiveButton("Yes, trust it") { _, _ -> ph.trusted = true; LinkedPhones.save(this, ph); render() }
                         .setOnCancelListener { render() }
                         .show()
                 } else { ph.trusted = false; LinkedPhones.save(this, ph) }
             })
-            c.addView(sw(T.t("Share my internet with this phone"), T.t("This phone may use my internet for Nova's own requests (search, routes, traffic, AI). Needs Trusted, Settings 23.4 on, and the encrypted code link. Off by default."), ph.netOut) { v ->
+            c.addView(sw(T.t("Share my internet with this phone"), T.t("This phone may use my internet for Nova's own requests (search, routes, traffic, AI). Needs Trusted, Settings 16.4 on, and the encrypted code link. Off by default."), ph.netOut) { v ->
                 if (v && !ph.trusted) {
                     T.toast(this, "Trust this phone first (switch above).", android.widget.Toast.LENGTH_LONG).show(); render()
                 } else if (v) {
@@ -99,19 +99,19 @@ class LinkedPhonesActivity : NovaActivity() {
                         .show()
                 } else { ph.netOut = false; LinkedPhones.save(this, ph) }
             })
-            c.addView(sw(T.t("Use this phone's internet"), T.t("When this phone has no internet, Nova's own requests go through this phone (it must share with me). Needs Trusted and Settings 23.4 on."), ph.netIn) { v ->
+            c.addView(sw(T.t("Use this phone's internet"), T.t("When this phone has no internet, Nova's own requests go through this phone (it must share with me). Needs Trusted and Settings 16.4 on."), ph.netIn) { v ->
                 if (v && !ph.trusted) {
                     T.toast(this, "Trust this phone first (switch above).", android.widget.Toast.LENGTH_LONG).show(); render()
                 } else { ph.netIn = v; LinkedPhones.save(this, ph) }
             })
             c.addView(sw(T.t("Permanent"), T.t("Never expires, even when the 90-day expiry is on"), ph.permanent) { ph.permanent = it; LinkedPhones.save(this, ph) })
             c.addView(sw(T.t("Allowed on the paired link"), T.t("Exception to Secure links only (for a car box that cannot use the code)"), ph.paired) { ph.paired = it; LinkedPhones.save(this, ph) })
-            c.addView(sw(T.t("Accept commands from this phone"), T.t(if (Prefs.carCmdOn(this)) "Map download, trip, stop, shut off (each asks first)" else "Needs Settings 11.13 switched on"), ph.cmd) { ph.cmd = it; LinkedPhones.save(this, ph) })
+            c.addView(sw(T.t("Accept commands from this phone"), T.t(if (Prefs.carCmdOn(this)) "Map download, trip, stop, shut off (each asks first)" else "Needs Settings 14.13 switched on"), ph.cmd) { ph.cmd = it; LinkedPhones.save(this, ph) })
             c.addView(NTextView(this).apply {
                 text = "Forget this phone"; textSize = 15f; setTextColor(0xFFE53935.toInt()); setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(10), 0, dp(4))
                 setOnClickListener {
                     TBuilder(this@LinkedPhonesActivity).setTitle("Forget this phone?")
-                        .setMessage("${ph.name} is removed from this list and its code is deleted. To use it again, link it by code (Settings 11.6 and 11.7).")
+                        .setMessage("${ph.name} is removed from this list and its code is deleted. To use it again, link it by code (Settings 14.6 and 14.7).")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Forget") { _, _ -> LinkedPhones.forget(this@LinkedPhonesActivity, ph.addr); render() }
                         .show()

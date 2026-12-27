@@ -76,7 +76,7 @@ class NetShareActivity : NovaActivity() {
 
     private fun askStartVpn() {
         val prov = NetShare.provider(this)
-        if (prov == null) { result = T.t("No linked phone can give internet now: it must be connected by code, Trusted, with \"Use this phone's internet\" on here, and the other phone must have Settings 23.8 on."); render(); return }
+        if (prov == null) { result = T.t("No linked phone can give internet now: it must be connected by code, Trusted, with \"Use this phone's internet\" on here, and the other phone must have Settings 16.8 on."); render(); return }
         TBuilder(this).setTitle("Use the internet of ${prov.name} for the whole phone?")
             .setMessage("All apps on this phone (browser, YouTube, WhatsApp…) will go through the encrypted Nova link to ${prov.name} and use its data plan. Android will show a key icon while it runs. Nova's own requests are not affected.")
             .setNegativeButton("No", null)
@@ -110,7 +110,7 @@ class NetShareActivity : NovaActivity() {
         val on = Prefs.netShareOn(this)
         val peers = CarLink.transferPeers()
         val top = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        top.addView(line(T.t(if (on) "Switch 23.4: on" else "Switch 23.4: off. Nothing is shared."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
+        top.addView(line(T.t(if (on) "Switch 16.4: on" else "Switch 16.4: off. Nothing is shared."), 15f, if (on) 0xFF2E9E4F.toInt() else 0xFFE5484D.toInt(), true))
         top.addView(line(T.t("Internet now") + ": " + T.t(if (NetShare.hasInternet(this)) "this phone has internet" else "this phone has NO internet (it will borrow from a linked phone)"), 13f, p.sub))
         top.addView(line(T.t("Used from another phone") + ": " + NetShare.usedCount + " · " + T.t("Served to another phone") + ": " + NetShare.servedCount, 13f, p.sub))
         if (NetShare.lastNote.isNotEmpty()) top.addView(line(NetShare.lastNote, 12f, p.sub))
@@ -118,7 +118,7 @@ class NetShareActivity : NovaActivity() {
         content.addView(top)
 
         val linked = LinkedPhones.all(this)
-        if (linked.isEmpty()) content.addView(line(T.t("No phone has been linked yet (Car link, Settings 11)."), 14f, 0xFFE5484D.toInt()))
+        if (linked.isEmpty()) content.addView(line(T.t("No phone has been linked yet (Car link, Settings 14)."), 14f, 0xFFE5484D.toInt()))
         for (ph in linked) {
             val q = peers.firstOrNull { it.addr == ph.addr }
             val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
@@ -149,11 +149,11 @@ class NetShareActivity : NovaActivity() {
         vc.addView(line(if (vOn) T.t("On: all apps use the internet of another phone") + " · " + VpnRelay.flowCount() + " " + T.t("connections") + " · ↓ " + (VpnRelay.received / 1024) + " KB ↑ " + (VpnRelay.sent / 1024) + " KB" else T.t("Off"), 13f, if (vOn) 0xFF2E9E4F.toInt() else p.sub))
         if (NovaVpn.error.isNotEmpty()) vc.addView(line(NovaVpn.error, 12f, 0xFFE5484D.toInt()))
         if (VpnRelay.note.isNotEmpty()) vc.addView(line(VpnRelay.note, 12f, p.sub))
-        vc.addView(line((if (Prefs.vpnServe(this)) "✓ " else "✗ ") + T.t("Settings 23.8: let trusted phones use my internet for all their apps"), 12f, p.sub))
+        vc.addView(line((if (Prefs.vpnServe(this)) "✓ " else "✗ ") + T.t("Settings 16.8: let trusted phones use my internet for all their apps"), 12f, p.sub))
         vc.addView(button(if (vOn) "⏹ " + T.t("Stop whole-phone internet") else "▶ " + T.t("Start whole-phone internet")) {
             if (vOn) { NovaVpn.stop(); h.postDelayed({ render() }, 500) } else askStartVpn()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
-        vc.addView(line(T.t("The other phone must have Settings 23.8 on and this phone must be set \"Use this phone's internet\" in Linked phones. Video and big downloads are slow over Bluetooth; Wi-Fi is much faster."), 12f, p.sub))
+        vc.addView(line(T.t("The other phone must have Settings 16.8 on and this phone must be set \"Use this phone's internet\" in Linked phones. Video and big downloads are slow over Bluetooth; Wi-Fi is much faster."), 12f, p.sub))
         content.addView(vc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         val tc = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
         tc.addView(line("🔵 " + T.t("Bluetooth tethering helper"), 16f, p.text, true))
