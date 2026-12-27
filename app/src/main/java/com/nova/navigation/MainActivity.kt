@@ -342,6 +342,7 @@ class MainActivity : NovaActivity() {
 
     override fun onStart() {
         super.onStart()
+        KeepGpsService.stop(this)
         if (nav != null) return      // a trip is running: keep its screen as it is
         askStorage()
         Theme.apply(this)
@@ -469,12 +470,23 @@ class MainActivity : NovaActivity() {
     /** Build 70: leaving Nova during a trip turns it into a small floating window (picture-in-picture). */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        keepGpsAfterLeaving()
         try {
             if (nav != null && Prefs.pipOn(this) && android.os.Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode) {
                 enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4)).build())
                 NovaLog.info("NAV", "Floating window started")
             }
         } catch (e: Throwable) { NovaLog.warn("NAV", "Floating window not started: ${e.javaClass.simpleName} ${e.message}") }
+    }
+
+    /** Build 139: the GPS stays locked for the time in Settings 10.4 while Nova is out of sight. */
+    private fun keepGpsAfterLeaving() {
+        try {
+            if (nav != null || !hubOn) return
+            val g = Prefs.gpsGraceMin(this)
+            if (g < 0) return
+            KeepGpsService.start(this, g)
+        } catch (_: Throwable) {}
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
@@ -1890,6 +1902,7 @@ class MainActivity : NovaActivity() {
                 .setMessage(msg)
                 .setPositiveButton("Stay", null)
                 .setNegativeButton("Leave") { _, _ ->
+                    keepGpsAfterLeaving()
                     @Suppress("DEPRECATION")
                     super.onBackPressed()
                 }

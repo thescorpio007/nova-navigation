@@ -30,6 +30,7 @@ class NovaApp : Application() {
             NovaLog.info("APP", "Shut off: closing everything")
             Prefs.setShutOff(c, true)
             try { CarLink.stop() } catch (_: Throwable) {}
+            try { KeepGpsService.stop(c) } catch (_: Throwable) {}
             try { LocationHub.stopAll() } catch (_: Throwable) {}
             try { UpdateWatcher.stopAll() } catch (_: Throwable) {}
             try { (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll() } catch (_: Throwable) {}

@@ -156,6 +156,11 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
+            android:name=".KeepGpsService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <service
             android:name=".NavService"
             android:exported="false"
             android:foregroundServiceType="location" />
