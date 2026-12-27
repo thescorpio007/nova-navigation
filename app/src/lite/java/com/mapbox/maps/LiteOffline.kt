@@ -269,7 +269,7 @@ internal object LiteOffline {
                                     fatal.compareAndSet(null, "Mapbox refused the download (HTTP ${resp.code}). Check the Mapbox key in Settings 17.2.")
                                 } else if (resp.code == 429) {
                                     fatal.compareAndSet(null, "Mapbox says there are too many requests (429). Try again later.")
-                                }
+                                } else { bad.get() }
                             }
                         } catch (_: Throwable) {}
                         if (ok || fatal.get() != null) break
