@@ -1878,6 +1878,22 @@ class MainActivity : NovaActivity() {
             sheetStepBack()
         } else if (routes.isNotEmpty() || destination != null || simMode) {
             clearRoute()
+        } else if (Prefs.askLeave(this)) {
+            val msg = when (Prefs.gpsGraceMin(this)) {
+                0 -> "GPS keeps running while Nova is running (Settings 10.4)."
+                1 -> "GPS keeps running for 1 min after you leave (Settings 10.4), then it stops."
+                30 -> "GPS keeps running for 30 min after you leave (Settings 10.4), then it stops."
+                else -> "GPS keeps running for 5 min after you leave (Settings 10.4), then it stops."
+            }
+            TBuilder(this)
+                .setTitle("Leave Nova?")
+                .setMessage(msg)
+                .setPositiveButton("Stay", null)
+                .setNegativeButton("Leave") { _, _ ->
+                    @Suppress("DEPRECATION")
+                    super.onBackPressed()
+                }
+                .show()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()

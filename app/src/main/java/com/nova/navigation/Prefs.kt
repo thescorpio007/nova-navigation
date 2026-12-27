@@ -177,6 +177,8 @@ object Prefs {
     fun tolerance(c: Context) = sp(c).getInt("tolerance", 5)
     fun setTolerance(c: Context, v: Int) = sp(c).edit().putInt("tolerance", v).apply()
     /** Minutes the GPS keeps running after Nova is left (0 = never stop while Nova is running). */
+    fun askLeave(c: Context) = sp(c).getBoolean("ask_leave", true)
+    fun setAskLeave(c: Context, v: Boolean) = sp(c).edit().putBoolean("ask_leave", v).apply()
     fun gpsGraceMin(c: Context) = sp(c).getInt("gps_grace_min", 5)
     fun setGpsGraceMin(c: Context, v: Int) = sp(c).edit().putInt("gps_grace_min", v).apply()
     fun motionAssist(c: Context) = sp(c).getBoolean("motion_assist", true)

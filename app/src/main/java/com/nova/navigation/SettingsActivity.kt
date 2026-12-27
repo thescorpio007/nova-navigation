@@ -1408,6 +1408,7 @@ open class SettingsActivity : NovaActivity() {
                     Ui.switchRow(ctx, p, "🌡", "#26A69A", "10.6", "Barometer: flyovers, ramps and tunnels", Prefs.fuseBaro(ctx)) { Prefs.setFuseBaro(ctx, it) },
                     Ui.switchRow(ctx, p, "🔄", "#26A69A", "10.7", "Gyroscope: steadier arrow in curves", Prefs.fuseGyro(ctx)) { Prefs.setFuseGyro(ctx, it) },
                     Ui.switchRow(ctx, p, "🛰", "#26A69A", "10.9", "Protect against GPS interference", Prefs.gpsGuard(ctx)) { Prefs.setGpsGuard(ctx, it); LocationHub.guardOn = it },
+                    Ui.switchRow(ctx, p, "🚪", "#26A69A", "10.13", "Ask before leaving Nova", Prefs.askLeave(ctx)) { Prefs.setAskLeave(ctx, it) },
                     Ui.switchRow(ctx, p, "🐕", "#26A69A", "10.10", "Location watchdog", Prefs.watchdog(ctx)) { Prefs.setWatchdog(ctx, it) },
                     Ui.row(ctx, p, "⏱", "#26A69A", "10.11", "Wait before the first retry", "${Prefs.watchWait(ctx)} s with no position") {
                         val v = listOf(3, 5, 10, 15, 20, 30)

@@ -162,6 +162,7 @@ object LocationHub {
 
     private var provTxt = "?"
     private var appCtx: Context? = null
+    private var regAt = 0L
     private var lastAnyAt = 0L
     private var lastRereg = 0L
     private var reregN = 0
@@ -195,7 +196,8 @@ object LocationHub {
             for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, "fused", LocationManager.PASSIVE_PROVIDER)) {
                 val l = try { if (m.allProviders.contains(p)) m.getLastKnownLocation(p) else null } catch (_: Throwable) { null } ?: continue
                 val ageS = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1e9
-                if (ageS > 600 || ageS < 0) continue
+                // right after start a position up to 10 minutes old is fine; later only 2 minutes
+                if (ageS > (if (SystemClock.elapsedRealtime() - regAt < 15000) 600 else 120) || ageS < 0) continue
                 if (!l.hasAccuracy() || l.accuracy > 1500f) continue
                 if (best == null || l.elapsedRealtimeNanos > best.elapsedRealtimeNanos) best = l
             }
@@ -337,6 +339,7 @@ object LocationHub {
         val m = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lm = m
         appCtx = c.applicationContext
+        regAt = SystemClock.elapsedRealtime()
         lastAnyAt = SystemClock.elapsedRealtime()
         PositionLog.attach(c)
         try { m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsL, Looper.getMainLooper()) }
