@@ -180,7 +180,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
                     else -> if (sharp) "turn sharp right" else if (slight) "bear right" else "turn right" }
                 else -> act = when (lang) { "ar" -> "تابع مستقيمًا"; "fr" -> "continuez tout droit"; else -> "continue straight" }
             }
-            val tail = if (onto && nm.isNotEmpty()) when (lang) { "ar" -> " إلى $nm"; "fr" -> " sur $nm"; else -> " onto $nm" } else ""
+            val tail = if (onto && nm.isNotEmpty()) when (lang) { "ar" -> (if (act.contains("إلى")) " نحو $nm" else " إلى $nm"); "fr" -> " sur $nm"; else -> " onto $nm" } else ""
             return distPhrase(lang, dist) + (if (lang == "ar") "، " else ", ") + act + tail
         }
 
