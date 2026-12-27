@@ -26,6 +26,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
         val loc = when (lang) { "ar" -> Locale("ar"); "fr" -> Locale.FRENCH; else -> Locale.US }
         val r = tts.setLanguage(loc)
         languageOk = r >= TextToSpeech.LANG_AVAILABLE
+        try { if (lang != "en") Prefs.setTtsMissing(ctx, lang, !languageOk) } catch (_: Throwable) {}
         if (!languageOk) NovaLog.warn("VOICE", "No voice installed for '$lang' (result $r). Install it in Android settings › Text-to-speech.")
         try {
             val vn = Prefs.ttsVoice(ctx, lang)
@@ -82,6 +83,25 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
     }
 
     companion object {
+        /** Once per start: finds out which of Arabic and French this device can speak (silent). */
+        fun probe(c: Context) {
+            try {
+                val app = c.applicationContext
+                var t: TextToSpeech? = null
+                t = TextToSpeech(app, { st ->
+                    val tt = t
+                    if (st == TextToSpeech.SUCCESS && tt != null) {
+                        for ((l, loc) in listOf("ar" to Locale("ar"), "fr" to Locale.FRENCH)) {
+                            val ok = try { tt.isLanguageAvailable(loc) >= TextToSpeech.LANG_AVAILABLE } catch (_: Throwable) { true }
+                            Prefs.setTtsMissing(app, l, !ok)
+                            if (!ok) NovaLog.warn("VOICE", "This device has no '$l' voice: spoken directions use English until one is installed")
+                        }
+                    }
+                    try { tt?.shutdown() } catch (_: Throwable) {}
+                }, Prefs.ttsEngine(app).ifBlank { null })
+            } catch (_: Throwable) {}
+        }
+
         /** Arabic voice and street names: mode all keeps everything, script drops names written in Latin letters, none drops the name after "to". */
         fun arClean(text: String, mode: String): String {
             if (mode == "all") return text

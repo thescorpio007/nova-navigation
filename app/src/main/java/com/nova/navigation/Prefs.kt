@@ -124,6 +124,12 @@ object Prefs {
     fun setVoiceLang(c: Context, v: String) = sp(c).edit().putString("voice_lang", v).apply()
     fun voiceLang(c: Context): String = when (val s = voiceLangRaw(c)) { "en", "ar", "fr" -> s; else -> T.phoneLang() }
 
+    /** Build 150: languages this device has no speech voice for (found by VoiceGuide.probe). Without a voice the engine reads only the numbers. */
+    fun ttsMissing(c: Context, l: String): Boolean = sp(c).getBoolean("tts_missing_$l", false)
+    fun setTtsMissing(c: Context, l: String, v: Boolean) = sp(c).edit().putBoolean("tts_missing_$l", v).apply()
+    /** The language really used for spoken directions: the chosen one, or English when this device cannot speak it. */
+    fun voiceLangSpoken(c: Context): String { val l = voiceLang(c); return if (l != "en" && ttsMissing(c, l)) "en" else l }
+
     fun themeMode(c: Context): String = sp(c).getString("theme", "auto") ?: "auto"
     fun setThemeMode(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
     fun userName(c: Context): String = sp(c).getString("user_name", "") ?: ""

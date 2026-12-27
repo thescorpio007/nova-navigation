@@ -60,7 +60,7 @@ object RouteSearch {
         } catch (e: Throwable) { return fail("I could not read the two places in your request.") }
         val cat = PoiMap.cats.firstOrNull { it.key == whatKey } ?: catFor(text) ?: return fail("I could not tell which kind of place you want.")
         if (to.isEmpty()) return fail("I could not find where the route ends.")
-        val lang = Prefs.voiceLang(c)
+        val lang = Prefs.voiceLangSpoken(c)
         val here = LocationHub.lastLoc?.let { Point.fromLngLat(it.longitude, it.latitude) }
         // 2. find both places
         fun look(name: String, near: Point?): Routing.Place? = Providers.search(c, name, near, lang).first?.firstOrNull()

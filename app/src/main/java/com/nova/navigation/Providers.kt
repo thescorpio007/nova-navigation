@@ -34,6 +34,8 @@ object Providers {
         else -> "$who is not available now (HTTP $code)."
     }
 
+    @Volatile private var osmDownUntil = 0L
+
     private fun order(c: Context): List<String> {
         fun has(p: String) = when (p) {
             Prefs.MAPBOX -> Prefs.mapboxToken(c).isNotEmpty()
@@ -41,7 +43,9 @@ object Providers {
             Prefs.GOOGLE -> Prefs.googleKey(c).isNotEmpty()
             else -> true
         }
-        val all = listOf(Prefs.provider(c), Prefs.MAPBOX, Prefs.TOMTOM, Prefs.GOOGLE, Prefs.OSM).distinct()
+        val all0 = listOf(Prefs.provider(c), Prefs.MAPBOX, Prefs.TOMTOM, Prefs.GOOGLE, Prefs.OSM).distinct()
+        // OpenStreetMap just failed (this device cannot reach it): put it last for 10 minutes instead of losing 8 s on every call
+        val all = if (android.os.SystemClock.elapsedRealtime() < osmDownUntil) all0.filter { it != Prefs.OSM } + Prefs.OSM else all0
         val have = all.filter { has(it) }
         // borrowing another phone's slow link: OpenStreetMap is the slowest and the least complete, keep it only as the last resort
         return if (NetShare.borrowing(c) && have.size > 1) have.filter { it != Prefs.OSM } else have
@@ -171,6 +175,7 @@ object Providers {
             }
             fail = r.second ?: Routing.Failure("No route found.")
             NovaLog.warn("ROUTE", "${name(p)} failed: ${fail.message}")
+            if (p == Prefs.OSM && ord.size > 1) osmDownUntil = android.os.SystemClock.elapsedRealtime() + 600_000L
         }
         return null to (fail ?: Routing.Failure("Routing is not available now."))
     }

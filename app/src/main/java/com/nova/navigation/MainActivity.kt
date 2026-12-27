@@ -1777,7 +1777,7 @@ class MainActivity : NovaActivity() {
         overviewLoading = true
         overviewMessage = "Finding routes…"
         overview.show()
-        val lang = Prefs.voiceLang(this)
+        val lang = Prefs.voiceLangSpoken(this)
         val dep = departAt
         thread {
             val (list, fail) = Providers.smartRoutes(this, from, to.point, lang, dep, vias.map { it.point })
@@ -1990,7 +1990,7 @@ class MainActivity : NovaActivity() {
                 if (fp != null) SimHistory.add(this, fp, d)
             }
             Providers.activeVia = if (simMode) emptyList() else vias.map { it.point }
-            nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.voiceLang(this), Prefs.mapboxToken(this), simMode) {
+            nav = NavSession(this, root, mv, r, d.point, d.name, fromPlace?.name ?: "My location", Prefs.voiceLangSpoken(this), Prefs.mapboxToken(this), simMode) {
                 nav = null
                 Providers.activeVia = emptyList(); vias = emptyList()
                 chrome.forEach { it.visibility = View.VISIBLE }

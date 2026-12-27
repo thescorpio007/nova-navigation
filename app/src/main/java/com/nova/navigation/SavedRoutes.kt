@@ -284,7 +284,7 @@ object SavedRoutes {
                 for (d in dests) {
                     val old = have.firstOrNull { it.kind != "mine" && km(it.dest(), d.point) < 0.15 && km(it.from(), home) < 1.5 }
                     if (old != null && now - old.created < DAY && mapReady(c, old)) continue
-                    val (rs, fail) = Providers.routes(c, home, d.point, Prefs.voiceLang(c))
+                    val (rs, fail) = Providers.routes(c, home, d.point, Prefs.voiceLangSpoken(c))
                     val r = rs?.firstOrNull()
                     if (r == null) { NovaLog.warn("SAVEDROUTE", "Usual route to ${d.name} not made: ${fail?.message}"); continue }
                     save(c, r, d.name, d.point, Saved.home(c)?.name ?: "Home", "usual")

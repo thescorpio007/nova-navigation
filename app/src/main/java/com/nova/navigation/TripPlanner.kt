@@ -61,7 +61,7 @@ object TripPlanner {
 
     /** Blocking. Returns the plan or an error message. */
     fun build(c: Context, tokens: List<String>, here: Point): Pair<Plan?, String?> {
-        val lang = Prefs.voiceLang(c)
+        val lang = Prefs.voiceLangSpoken(c)
         val slot = tokens.indexOfFirst { it == "petrol" }
         val named = ArrayList<Pair<String, Routing.Place?>>()
         var prev = here

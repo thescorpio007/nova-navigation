@@ -288,17 +288,30 @@ internal class LiteCanvas(ctx: Context, private val mv: MapView) : View(ctx) {
 
     private fun addLine(pts: List<Point>): Boolean {
         if (pts.size < 2) return false
+        // Only the part near the screen is added to the path: a route of hundreds of kilometres has coordinates millions of pixels away,
+        // and some chips (the car box) draw nothing at all when a path is that large.
+        val mx = width * 0.6f + 80f
+        val my = height * 0.6f + 80f
+        val minX = -mx; val maxX = width + mx; val minY = -my; val maxY = height + my
         var lx = 0f; var ly = 0f
-        var started = false
+        var have = false          // a previous point exists
+        var open = false          // the path is continued from the previous point
+        var added = false
         for (i in pts.indices) {
             val p = pts[i]
             project(p.longitude(), p.latitude())
-            if (!started) { tmpPath.moveTo(outX, outY); lx = outX; ly = outY; started = true; continue }
+            val x = outX; val y = outY
+            if (!have) { have = true; lx = x; ly = y; continue }
             val last = i == pts.size - 1
-            if (!last && Math.abs(outX - lx) + Math.abs(outY - ly) < 1.5f) continue
-            tmpPath.lineTo(outX, outY); lx = outX; ly = outY
+            // segment from (lx,ly) to (x,y): skip it when both ends are beyond the same side of the screen box
+            val out = (lx < minX && x < minX) || (lx > maxX && x > maxX) || (ly < minY && y < minY) || (ly > maxY && y > maxY)
+            if (out) { open = false; lx = x; ly = y; continue }
+            if (!last && Math.abs(x - lx) + Math.abs(y - ly) < 1.5f) continue
+            if (!open) { tmpPath.moveTo(lx, ly); open = true }
+            tmpPath.lineTo(x, y); added = true
+            lx = x; ly = y
         }
-        return true
+        return added
     }
 
     private fun drawCircles(c: Canvas, l: CircleLayer, st: Style) {
