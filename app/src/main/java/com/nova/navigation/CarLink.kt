@@ -328,16 +328,19 @@ object CarLink {
             val killer = Runnable { try { sock.close() } catch (_: Throwable) {} }
             handler.postDelayed(killer, 7000)
             val rd = BufferedReader(InputStreamReader(sock.inputStream))
-            val ch = JSONObject(rd.readLine() ?: return "no answer").getString("ch")
+            val ch = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Code link: the other phone closed the link while $step"); return "no answer" }).getString("ch")
+            step = "waiting for the answer"
             sock.outputStream.write((JSONObject().put("rs", hex(hmac(secret, ch.toByteArray()))).toString() + "\n").toByteArray()); sock.outputStream.flush()
-            val ok = JSONObject(rd.readLine() ?: return "refused")
+            val ok = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Code link: the other phone closed the link while $step (wrong code?)"); return "refused" })
             handler.removeCallbacks(killer)
-            if (!ok.has("ok")) { try { sock.close() } catch (_: Throwable) {}; return "refused" }
+            if (!ok.has("ok")) { NovaLog.warn("CARLINK", "Code link: the other phone refused the answer"); try { sock.close() } catch (_: Throwable) {}; return "refused" }
+            NovaLog.info("CARLINK", "Code link: accepted")
             shareAdopt(sock, true, g, sessionKey(secret, ch), rd)
             return null
         } catch (e: Throwable) {
+            NovaLog.warn("CARLINK", "Code link failed while $step: ${e.javaClass.simpleName}: ${e.message}")
             try { s?.close() } catch (_: Throwable) {}
-            return e.message ?: "no answer"
+            return (e.message ?: "no answer") + " (" + step + ")"
         }
     }
 
@@ -1226,48 +1229,94 @@ object CarLink {
         if (secret == null) { done(false, "This is not a Nova code."); return }
         if (ad == null || !ad.isEnabled) { done(false, "Bluetooth is off. Switch it on."); return }
         if (!hasScanPermission(cx)) { done(false, "Nearby devices permission is needed."); return }
-        val scanner = ad.bluetoothLeScanner
-        if (scanner == null) { done(false, "This phone cannot scan for the signal. Use the 6 numbers (14.24 and 14.26) instead."); return }
+        val scanner = try { ad.bluetoothLeScanner } catch (_: Throwable) { null }
         if (ctx == null || status == "Off") start(cx)
         joinUntil = SystemClock.elapsedRealtime() + 3 * 60_000L
         val g = gen
-        var finished = false
-        val cb = object : ScanCallback() {
-            override fun onScanResult(type: Int, r: ScanResult) {
-                if (finished) return
-                finished = true
-                try { scanner.stopScan(this) } catch (_: Throwable) {}
-                val dev = r.device
-                NovaLog.info("CARLINK", "Code signal found, connecting")
-                thread {
-                    LinkedPhones.freshAddr = dev.address
-                    val err = connectQr(ad, dev, secret, g)
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val t0 = SystemClock.elapsedRealtime()
+        var scanCbLocal: ScanCallback? = null
+        val lastErr = java.util.concurrent.atomic.AtomicReference("")
+        val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bonded = try { ad.bondedDevices?.toList() ?: emptyList() } catch (_: Throwable) { emptyList() }
+        NovaLog.info("CARLINK", "Code join: scanner=${scanner != null}, paired devices=${bonded.size}")
+        /** Tries one phone. Returns true when linked (and [done] was called). */
+        fun attempt(dev: BluetoothDevice, how: String): Boolean {
+            if (finished.get() || !busy.compareAndSet(false, true)) return false
+            try {
+                LinkedPhones.freshAddr = dev.address
+                val err = connectQr(ad, dev, secret, g)
+                if (err == null) {
+                    if (!finished.compareAndSet(false, true)) return true
+                    try { scanCbLocal?.let { scanner?.stopScan(it) } } catch (_: Throwable) {}
+                    NovaLog.info("CARLINK", "Code join: linked with " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " ($how)")
                     handler.post {
-                        if (err == null) { if (!Room.isMember(cx, dev.address)) remember(cx, dev.address, dev.name ?: dev.address, secret); Prefs.setCarLinkLast(cx, dev.address); done(true, "Connected to ${dev.name ?: dev.address}") }
-                        else done(false, "Could not connect: $err")
+                        if (!Room.isMember(cx, dev.address)) remember(cx, dev.address, dev.name ?: dev.address, secret)
+                        Prefs.setCarLinkLast(cx, dev.address)
+                        done(true, "Connected to ${dev.name ?: dev.address}")
+                    }
+                    return true
+                }
+                lastErr.set(err)
+                return false
+            } finally { busy.set(false) }
+        }
+        // 1) paired phones: try each one directly (the other phone shows the code)
+        thread {
+            for (round in 0 until 30) {
+                if (finished.get() || SystemClock.elapsedRealtime() - t0 > 60_000L) return@thread
+                for (dev in bonded) {
+                    if (finished.get()) return@thread
+                    val major = try { dev.bluetoothClass?.majorDeviceClass } catch (_: Throwable) { null }
+                    if (major != null && major != BluetoothClass.Device.Major.PHONE && major != BluetoothClass.Device.Major.UNCATEGORIZED && major != BluetoothClass.Device.Major.COMPUTER) continue
+                    if (attempt(dev, "paired")) return@thread
+                }
+                try { Thread.sleep(2000) } catch (_: Throwable) {}
+            }
+        }
+        // 2) classic Bluetooth search: the phone that shows the code is visible
+        classicSearch(ad, cx, finished, t0, "Code join") { dev -> attempt(dev, "search") }
+        // 3) the Bluetooth signal of the code
+        if (scanner != null) {
+            val cb = object : ScanCallback() {
+                override fun onScanResult(type: Int, r: ScanResult) {
+                    if (finished.get()) return
+                    val dev = r.device
+                    thread {
+                        NovaLog.info("CARLINK", "Code signal found, connecting")
+                        attempt(dev, "signal")
                     }
                 }
+                override fun onScanFailed(code: Int) { NovaLog.warn("CARLINK", "Code join: the signal scan failed (error $code)") }
             }
-            override fun onScanFailed(code: Int) { if (!finished) { finished = true; handler.post { done(false, "The scan could not start (error $code).") } } }
+            scanCbLocal = cb
+            scanCb = cb
+            try {
+                val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(advUuid(secret))).build()
+                scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+            } catch (e: Throwable) { NovaLog.warn("CARLINK", "Code join: the signal scan could not start: ${e.message}") }
         }
-        scanCb = cb
-        try {
-            val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(advUuid(secret))).build()
-            scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
-        } catch (e: Throwable) { done(false, "The scan could not start: ${e.message}"); return }
         handler.postDelayed({
-            if (!finished) { finished = true; try { scanner.stopScan(cb) } catch (_: Throwable) {}; done(false, "The other phone was not found in 20 seconds. Keep its code on the screen, Bluetooth on, and try again.") }
-        }, 20_000L)
+            if (finished.compareAndSet(false, true)) {
+                try { scanCbLocal?.let { scanner?.stopScan(it) } } catch (_: Throwable) {}
+                val le = lastErr.get()
+                NovaLog.warn("CARLINK", "Code join: not linked in 60 seconds. Last problem: " + (if (le.isEmpty()) "none (no phone answered)" else le))
+                done(false, "Could not connect in 60 seconds. Keep the code on the other phone and Bluetooth on for both." + (if (le.isEmpty()) "" else " Last problem: $le"))
+            }
+        }, 60_000L)
     }
 
     /** Connects to a phone with a secret: answers its challenge. Returns null when linked, else a short reason. */
     @SuppressLint("MissingPermission")
     private fun connectQr(ad: BluetoothAdapter, dev: BluetoothDevice, secret: ByteArray, g: Int): String? {
         var s: BluetoothSocket? = null
+        var step = "connecting"
         try {
             try { ad.cancelDiscovery() } catch (_: Throwable) {}
             s = dev.createInsecureRfcommSocketToServiceRecord(ID_Q)
             s.connect()
+            NovaLog.info("CARLINK", "Code link: connected, answering the challenge")
+            step = "waiting for the challenge"
             val sock = s
             val killer = Runnable { try { sock.close() } catch (_: Throwable) {} }
             handler.postDelayed(killer, 7000)
@@ -1293,6 +1342,7 @@ object CarLink {
                 val srv = ad.listenUsingInsecureRfcommWithServiceRecord("NovaCarLinkQR", ID_Q)
                 while (g == gen) {
                     val s = srv.accept()
+                    NovaLog.info("CARLINK", "Code link: a phone connected")
                     thread { acceptQr(s, g) }
                 }
             } catch (e: Throwable) {
@@ -1336,7 +1386,9 @@ object CarLink {
                 peers.firstOrNull { it.addr == addr && it.key != null }?.let { q -> rekeyLine(c, addr)?.let { sendTo(q, it) } }
             }
             if (hit.second) sendInvite(c, addr)
+            NovaLog.info("CARLINK", "Code link: the other phone is linked")
         } catch (e: Throwable) {
+            NovaLog.warn("CARLINK", "Code link (hosting side) failed: ${e.javaClass.simpleName}: ${e.message}")
             try { s.close() } catch (_: Throwable) {}
         }
     }
@@ -1432,23 +1484,30 @@ object CarLink {
         val killer = Runnable { try { s.close() } catch (_: Throwable) {} }
         handler.postDelayed(killer, 120_000)
         var shown = false
+        var step = "waiting for the first message"
+        fun closed(): Int { NovaLog.warn("CARLINK", "Numbers link (showing side): the other phone closed the link while $step"); return -1 }
         try {
             val rd = BufferedReader(InputStreamReader(s.inputStream))
-            val pka = unb64(JSONObject(rd.readLine() ?: return -1).getString("pk"))
+            val pka = unb64(JSONObject(rd.readLine() ?: return closed()).getString("pk"))
+            step = "sending the key"
             val kp = newEcKey()
             val pkb = kp.public.encoded
             val nb = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
             sendLine(s, JSONObject().put("pk", b64(pkb)).put("c", hex(sha(pkb, pka, nb))))
-            val na = unhex(JSONObject(rd.readLine() ?: return -1).getString("n"))
+            step = "waiting for the other phone's number"
+            val na = unhex(JSONObject(rd.readLine() ?: return closed()).getString("n"))
             if (na.size != 16) { s.close(); return -1 }
+            step = "working out the numbers"
             sendLine(s, JSONObject().put("n", hex(nb)))
             val z = ecShared(kp.private, pka)
             val code = numCheck(pka, pkb, na, nb)
             val key = numKey(z, pka, pkb, na, nb)
             shown = true
             show(code)
-            val fin = JSONObject(rd.readLine() ?: return 0).optString("fin", "")
-            if (fin.isEmpty() || !MessageDigest.isEqual(hmac(key, "fin".toByteArray()), unhex(fin))) { s.close(); return 0 }
+            NovaLog.info("CARLINK", "Numbers link (showing side): the numbers are shown")
+            step = "waiting for the final check"
+            val fin = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Numbers link (showing side): the other phone closed the link after the numbers were shown"); return 0 }).optString("fin", "")
+            if (fin.isEmpty() || !MessageDigest.isEqual(hmac(key, "fin".toByteArray()), unhex(fin))) { NovaLog.warn("CARLINK", "Numbers link (showing side): the final check was wrong (wrong numbers typed)"); s.close(); return 0 }
             sendLine(s, JSONObject().put("ok", 1))
             handler.removeCallbacks(killer)
             val addr = s.remoteDevice.address
@@ -1459,6 +1518,7 @@ object CarLink {
             sendInvite(c, addr)
             return 1
         } catch (e: Throwable) {
+            NovaLog.warn("CARLINK", "Numbers link (showing side) failed while $step: ${e.javaClass.simpleName}: ${e.message}")
             try { s.close() } catch (_: Throwable) {}
             return if (shown) 0 else -1
         } finally {
@@ -1532,60 +1592,17 @@ object CarLink {
             }
         }
 
-        // 1b) build 166: classic Bluetooth search. A phone that shows numbers is visible, so this gives its REAL address (the BLE signal address is not the same).
-        searchSeen = 0
-        thread {
-            val tried = HashSet<String>()
-            val seen = HashSet<String>()
-            try {
-                for (round in 0 until 9) {
-                    if (finished.get() || SystemClock.elapsedRealtime() - t0 > 115_000L) return@thread
-                    val got = java.util.concurrent.CopyOnWriteArrayList<BluetoothDevice>()
-                    val latch = java.util.concurrent.CountDownLatch(1)
-                    val rec = object : BroadcastReceiver() {
-                        override fun onReceive(c2: Context, i: Intent) {
-                            if (i.action == BluetoothDevice.ACTION_FOUND) {
-                                val d: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                                if (d != null) {
-                                    if (seen.add(d.address)) searchSeen = seen.size
-                                    val major = d.bluetoothClass?.majorDeviceClass
-                                    if (major == null || major == BluetoothClass.Device.Major.PHONE || major == BluetoothClass.Device.Major.UNCATEGORIZED) got.add(d)
-                                }
-                            } else latch.countDown()
-                        }
-                    }
-                    val fl = IntentFilter().apply { addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED) }
-                    try {
-                        if (Build.VERSION.SDK_INT >= 33) cx.registerReceiver(rec, fl, Context.RECEIVER_EXPORTED) else cx.registerReceiver(rec, fl)
-                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
-                        if (!ad.startDiscovery()) { NovaLog.warn("CARLINK", "Numbers link: Bluetooth search could not start"); try { cx.unregisterReceiver(rec) } catch (_: Throwable) {}; Thread.sleep(3000); continue }
-                        latch.await(14, java.util.concurrent.TimeUnit.SECONDS)
-                    } catch (e: Throwable) {
-                        NovaLog.warn("CARLINK", "Numbers link: Bluetooth search failed: ${e.message}")
-                    } finally {
-                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
-                        try { cx.unregisterReceiver(rec) } catch (_: Throwable) {}
-                    }
-                    NovaLog.info("CARLINK", "Numbers link: Bluetooth search round ${round + 1}: ${seen.size} phones seen, trying ${got.distinctBy { it.address }.size}")
-                    for (dev in got.distinctBy { it.address }) {
-                        if (finished.get()) return@thread
-                        var sock: BluetoothSocket? = null
-                        try {
-                            val s2 = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
-                            sock = s2
-                            s2.connect()
-                            if (!finished.compareAndSet(false, true)) { try { s2.close() } catch (_: Throwable) {}; return@thread }
-                            searchNote = ""
-                            NovaLog.info("CARLINK", "Numbers link: connected to " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " found by the Bluetooth search")
-                            numType(ad, dev, cx, g, ask, done, s2)
-                            return@thread
-                        } catch (e: Throwable) {
-                            try { sock?.close() } catch (_: Throwable) {}
-                            if (tried.add(dev.address)) NovaLog.info("CARLINK", "Numbers link: " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " is not showing numbers (${e.message})")
-                        }
-                    }
-                }
-            } catch (_: InterruptedException) {}
+        // 1b) build 166/168: classic Bluetooth search. A phone that shows numbers is visible, so this gives its REAL address.
+        classicSearch(ad, cx, finished, t0, "Numbers link") { dev ->
+            val s2 = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
+            try { s2.connect() } catch (e: Throwable) { try { s2.close() } catch (_: Throwable) {}; throw e }
+            if (!finished.compareAndSet(false, true)) { try { s2.close() } catch (_: Throwable) {} }
+            else {
+                searchNote = ""
+                NovaLog.info("CARLINK", "Numbers link: connected to " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " found by the Bluetooth search")
+                numType(ad, dev, cx, g, ask, done, s2)
+            }
+            true
         }
 
         // 2) backup: look for the Bluetooth signal of the other phone
@@ -1623,6 +1640,76 @@ object CarLink {
         }, 120_000L)
     }
 
+    /**
+     * Build 168: classic Bluetooth search shared by the numbers join and the QR join. Each round waits until Android really started and finished its search
+     * (a late "finished" from an earlier round is ignored), then [tryDev] is called for each phone that was seen; it returns true when it connected (it must set [finished] itself),
+     * or throws when that phone is not the right one.
+     */
+    @SuppressLint("MissingPermission")
+    private fun classicSearch(ad: BluetoothAdapter, cx: Context, finished: java.util.concurrent.atomic.AtomicBoolean, t0: Long, label: String, tryDev: (BluetoothDevice) -> Boolean) {
+        searchSeen = 0
+        thread {
+            val tried = HashSet<String>()
+            val seen = HashSet<String>()
+            try {
+                for (round in 0 until 9) {
+                    if (finished.get() || SystemClock.elapsedRealtime() - t0 > 115_000L) return@thread
+                    val got = java.util.concurrent.CopyOnWriteArrayList<BluetoothDevice>()
+                    val started = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    val rec = object : BroadcastReceiver() {
+                        override fun onReceive(c2: Context, i: Intent) {
+                            when (i.action) {
+                                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> started.set(true)
+                                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (started.get()) latch.countDown()
+                                BluetoothDevice.ACTION_FOUND -> {
+                                    val d: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                                    if (d != null) {
+                                        if (seen.add(d.address)) searchSeen = seen.size
+                                        val major = d.bluetoothClass?.majorDeviceClass
+                                        if (major == null || major == BluetoothClass.Device.Major.PHONE || major == BluetoothClass.Device.Major.UNCATEGORIZED) got.add(d)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val fl = IntentFilter().apply { addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED); addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED) }
+                    var ran = false
+                    try {
+                        if (Build.VERSION.SDK_INT >= 33) cx.registerReceiver(rec, fl, Context.RECEIVER_EXPORTED) else cx.registerReceiver(rec, fl)
+                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
+                        Thread.sleep(600)
+                        if (!ad.startDiscovery()) {
+                            NovaLog.warn("CARLINK", "$label: the Bluetooth search could not start (is Location switched on?)")
+                        } else {
+                            var w = 0
+                            while (!started.get() && w < 40) { Thread.sleep(100); w++ }
+                            if (!started.get()) NovaLog.warn("CARLINK", "$label: Android did not start the Bluetooth search (is Location switched on?)")
+                            else { ran = true; latch.await(16, java.util.concurrent.TimeUnit.SECONDS) }
+                        }
+                    } catch (e: InterruptedException) { throw e }
+                    catch (e: Throwable) {
+                        NovaLog.warn("CARLINK", "$label: the Bluetooth search failed: ${e.message}")
+                    } finally {
+                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
+                        try { cx.unregisterReceiver(rec) } catch (_: Throwable) {}
+                    }
+                    val list = got.distinctBy { it.address }
+                    NovaLog.info("CARLINK", "$label: Bluetooth search round ${round + 1}: ${seen.size} phones seen, trying ${list.size}" + (if (ran) "" else " (search did not run)"))
+                    for (dev in list) {
+                        if (finished.get()) return@thread
+                        try {
+                            if (tryDev(dev)) return@thread
+                        } catch (e: Throwable) {
+                            if (tried.add(dev.address)) NovaLog.info("CARLINK", "$label: " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " did not answer (${e.message})")
+                        }
+                    }
+                    if (!ran) Thread.sleep(2500)
+                }
+            } catch (_: InterruptedException) {}
+        }
+    }
+
     /** Build 166: number of phones the Bluetooth search has seen while the typing side is searching. */
     @Volatile var searchSeen: Int = 0
 
@@ -1634,11 +1721,14 @@ object CarLink {
     private fun numType(ad: BluetoothAdapter, dev: BluetoothDevice, c: Context, g: Int, ask: ((String?) -> Unit) -> Unit, done: (Boolean, String) -> Unit, pre: BluetoothSocket?) {
         var s: BluetoothSocket? = null
         var adopted = false
+        var step = "connecting"
         val killer = Runnable { try { s?.close() } catch (_: Throwable) {} }
         try {
             try { ad.cancelDiscovery() } catch (_: Throwable) {}
             val sock = pre ?: dev.createInsecureRfcommSocketToServiceRecord(ID_N).also { it.connect() }
             s = sock
+            NovaLog.info("CARLINK", "Numbers link (typing side): connected, key exchange starts")
+            step = "waiting for the other phone's key"
             handler.postDelayed(killer, 120_000)
             val rd = BufferedReader(InputStreamReader(sock.inputStream))
             val kp = newEcKey()
@@ -1649,6 +1739,7 @@ object CarLink {
             val cm = m2.getString("c")
             val na = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
             sendLine(sock, JSONObject().put("n", hex(na)))
+            step = "waiting for the other phone's number"
             val nb = unhex(JSONObject(rd.readLine() ?: throw Exception("no answer")).getString("n"))
             if (nb.size != 16 || hex(sha(pkb, pka, nb)) != cm) {
                 NovaLog.warn("CARLINK", "Numbers link: the check failed (commitment), connection closed")
@@ -1666,6 +1757,7 @@ object CarLink {
                 handler.post { done(false, "Wrong numbers. Try again. The other phone allows 3 tries.") }; return
             }
             sendLine(sock, JSONObject().put("fin", hex(hmac(key, "fin".toByteArray()))))
+            step = "waiting for the final answer"
             val ok = JSONObject(rd.readLine() ?: throw Exception("refused"))
             if (!ok.has("ok")) { sock.close(); handler.post { done(false, "The other phone refused. Try again.") }; return }
             handler.removeCallbacks(killer)
@@ -1678,8 +1770,9 @@ object CarLink {
             adopted = true
             handler.post { done(true, "Connected to $name") }
         } catch (e: Throwable) {
+            NovaLog.warn("CARLINK", "Numbers link (typing side) failed while $step: ${e.javaClass.simpleName}: ${e.message}")
             try { s?.close() } catch (_: Throwable) {}
-            if (!adopted) handler.post { done(false, "Could not connect: ${e.message ?: "no answer"}") }
+            if (!adopted) handler.post { done(false, "Could not connect (" + step + "): ${e.message ?: "no answer"}") }
         } finally {
             handler.removeCallbacks(killer)
         }

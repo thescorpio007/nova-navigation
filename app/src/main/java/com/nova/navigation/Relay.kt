@@ -91,11 +91,13 @@ object Relay {
     }
 
     /** Hourly and on a problem: cleaned records for Claude to read. */
+    @Volatile var lastOk: Boolean = false
+
     fun pushStatus(c: Context) {
         if (Prefs.relayToken(c).isEmpty() || !Prefs.connectorActive(c)) return
         val d = device()
         put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
-        put(c, "navigation/$d/record.log", Report.nameLine(c) + "\n" + Report.errors(300), "Log $d")
+        lastOk = put(c, "navigation/$d/record.log", Report.nameLine(c) + "\n" + Report.errors(300), "Log $d")
         // Build 164: the owner of the room asks the room phones for their link logs and sends one combined file (no keys, tokens, positions or place names)
         try {
             if (Room.isOwner(c)) {

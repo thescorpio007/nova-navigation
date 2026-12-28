@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: joining a room with 6 numbers now works for phones that are not paired: the phone that shows the numbers asks to be visible by Bluetooth for 2 minutes, the other phone searches Bluetooth and connects to its real address. Link log shows each search round."
+            --notes "Build ${NOVA_BUILD_NUMBER}: room join (6 numbers and QR) logs the exact step where it fails on both phones, QR join tries paired phones first and uses a visible Bluetooth search, Bluetooth search rounds really wait, Send the log now shows a turning circle and the result."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

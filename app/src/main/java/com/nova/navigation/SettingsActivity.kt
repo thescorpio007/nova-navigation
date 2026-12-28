@@ -574,9 +574,9 @@ open class SettingsActivity : NovaActivity() {
         invRows.add(Ui.row(ctx, p, "🔳", "#FF6F00", "14.23", "Add a phone: show a QR code", "The other phone scans it and joins the room") {
             if (!needOn() || !needAdvertise()) return@row
             TBuilder(ctx).setTitle("Show the QR code?")
-                .setMessage("Nova shows a code for 5 minutes and starts a Bluetooth signal. The phone that scans it joins your room" + (if (room == null) " (a room is created now)." else "."))
+                .setMessage("Nova shows a code for 5 minutes and starts a Bluetooth signal. For the first 2 minutes this phone must be visible by Bluetooth: Android asks you once to allow it. The phone that scans the code joins your room" + (if (room == null) " (a room is created now)." else "."))
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Show code") { _, _ -> Room.ensure(ctx); showCodeDialog() }
+                .setPositiveButton("Show code") { _, _ -> Room.ensure(ctx); askVisible { showCodeDialog() } }
                 .show()
         })
         invRows.add(Ui.row(ctx, p, "🔢", "#FF6F00", "14.24", "Add a phone: show 6 numbers", "For a phone without a camera, for example the car box") {
@@ -807,12 +807,14 @@ open class SettingsActivity : NovaActivity() {
     }
 
     /** Build 166: the phone that shows the numbers becomes visible by Bluetooth for 2 minutes (Android asks once), so the typing phone finds its real address. */
-    private fun askVisible() {
+    private var afterVisible: (() -> Unit)? = null
+    private fun askVisible(then: () -> Unit = { showNumbersDialog() }) {
+        afterVisible = then
         try {
             startActivityForResult(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(android.bluetooth.BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 79)
         } catch (e: Throwable) {
             NovaLog.warn("CARLINK", "Numbers link: could not ask to be visible: ${e.message}")
-            showNumbersDialog()
+            afterVisible?.invoke(); afterVisible = null
         }
     }
 
@@ -1693,13 +1695,34 @@ open class SettingsActivity : NovaActivity() {
                     }
                 }
                 Ui.setSub(swRow, if (Prefs.connectorActive(ctx)) "On until ${dfmt.format(java.util.Date(Prefs.connectorUntil(ctx)))}" else "Off")
-                val sendNow = Ui.row(ctx, p, "📤", "#7E57C2", "20.3", "Send the log now", "Nova also sends it by itself every 2 minutes while it is open") {
+                val sendBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+                val pb = android.widget.ProgressBar(ctx).apply { isIndeterminate = true; visibility = View.GONE }
+                var sendRow: LinearLayout? = null
+                sendRow = Ui.row(ctx, p, "📤", "#7E57C2", "20.3", "Send the log now", "Nova also sends it by itself every 2 minutes while it is open") {
+                    if (!sendBusy.compareAndSet(false, true)) return@row
+                    val rw = sendRow!!
+                    Ui.setSub(rw, T.t("Sending…"))
+                    pb.visibility = View.VISIBLE
+                    rw.alpha = 0.7f
+                    rw.isPressed = true
                     Thread {
+                        val t0 = System.currentTimeMillis()
                         val ok = Prefs.relayToken(ctx).isNotEmpty() && Prefs.connectorActive(ctx)
-                        if (ok) Relay.pushStatus(ctx)
-                        runOnUiThread { T.toast(ctx, if (ok) "Log sent." else "The connector is off. Switch it on in 20.0 first.", Toast.LENGTH_LONG).show() }
+                        var sent = false
+                        if (ok) { Relay.lastOk = false; Relay.pushStatus(ctx); sent = Relay.lastOk }
+                        val left = 1500L - (System.currentTimeMillis() - t0)
+                        if (left > 0) try { Thread.sleep(left) } catch (_: Throwable) {}
+                        runOnUiThread {
+                            pb.visibility = View.GONE; rw.alpha = 1f; rw.isPressed = false
+                            val hm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+                            Ui.setSub(rw, if (!ok) T.t("The connector is off. Switch it on in 20.0 first.") else if (sent) "✓ " + T.t("Sent") + " " + hm else "✗ " + T.t("Could not send. See the Nova log."))
+                            T.toast(ctx, if (!ok) "The connector is off. Switch it on in 20.0 first." else if (sent) "Log sent." else "Could not send the log. See the Nova log.", Toast.LENGTH_LONG).show()
+                            sendBusy.set(false)
+                        }
                     }.start()
                 }
+                sendRow!!.addView(pb, LinearLayout.LayoutParams(Ui.dp(ctx, 28), Ui.dp(ctx, 28)))
+                val sendNow: LinearLayout = sendRow!!
                 addCard(listOf(swRow, sendNow))
                 addNote("20.0  The connector switches itself off 24 hours after you switch it on. While it is off, Nova sends nothing to the relay and checks nothing.")
                 addNote("20.1  Connector token (GitHub, relay repo only)")
@@ -1752,7 +1775,7 @@ open class SettingsActivity : NovaActivity() {
         if (requestCode == 79) {
             NovaLog.info("CARLINK", "Numbers link: visible by Bluetooth for 2 minutes: " + (if (resultCode == RESULT_CANCELED) "refused" else "allowed"))
             if (resultCode == RESULT_CANCELED) T.toast(this, "Not visible. The other phone can only find this one if the two phones are already paired.", Toast.LENGTH_LONG).show()
-            showNumbersDialog()
+            afterVisible?.invoke(); afterVisible = null
             return
         }
         if (requestCode == 78) {
