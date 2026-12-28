@@ -22,7 +22,7 @@ enum class NetworkRestriction { NONE, DISALLOW_ALL, DISALLOW_EXPENSIVE }
 
 class TileRegionError(val message: String)
 
-class TileRegionLoadProgress(val completedResourceCount: Long, val requiredResourceCount: Long)
+class TileRegionLoadProgress(val completedResourceCount: Long, val requiredResourceCount: Long, val completedResourceSize: Long = 0L)
 
 class TileRegion(val id: String, val completedResourceSize: Long)
 
