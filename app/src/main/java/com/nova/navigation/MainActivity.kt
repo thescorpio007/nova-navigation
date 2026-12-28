@@ -442,6 +442,8 @@ class MainActivity : NovaActivity() {
             BaseMaps.apply(this, st, pal.night)
             BaseMaps.takeNote()?.let { n -> T.toast(this, n, Toast.LENGTH_LONG).show() }
             if (routes.isNotEmpty()) drawRoutes()
+            try { nav?.onStyleReloaded() } catch (e: Throwable) { NovaLog.warn("NAV", "Trip layers not redrawn: ${e.message}") }
+            if (nav == null) BaseMaps.takeBanner()?.let { n -> T.toast(this, n, Toast.LENGTH_SHORT).show() }
             try { PoiMap.start(this, mv); PoiMap.changed(); RoadEventsMap.start(this, mv); RoadEventsMap.changed() } catch (_: Throwable) {}
         }
     }
@@ -2121,14 +2123,20 @@ class MainActivity : NovaActivity() {
                 val l = LocationHub.lastLoc
                 val fresh = l != null && System.currentTimeMillis() - l.time < 10 * 60_000L
                 AutoMap.check(applicationContext, if (fresh) Point.fromLngLat(l!!.longitude, l.latitude) else null, nav != null || simMode)
-                if (nav == null && !simMode) NovaTiles.autoUpdateAsync(applicationContext)
+                if (nav == null && !simMode) { NovaTiles.autoUpdateAsync(applicationContext); NovaAuto.onNetwork(applicationContext) }
             } catch (_: Throwable) {}
             handler.postDelayed(this, 5 * 60_000L)
         }
     }
 
     private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
-    private val netTask = Runnable { try { if (NovaTiles.hasAny(this)) reloadMapIfChanged() } catch (_: Throwable) {} }
+    private val netTask = Runnable {
+        try { reloadMapIfChanged() } catch (_: Throwable) {}
+        try { if (nav == null && !simMode) NovaAuto.onNetwork(applicationContext) } catch (_: Throwable) {}
+    }
+
+    /** Build 160: the simulation switches (no internet, no Wi-Fi) ask for the same check a real network change makes. */
+    fun pokeNet() { runOnUiThread { handler.removeCallbacks(netTask); handler.postDelayed(netTask, 300L) } }
 
     /** Build 126: when the internet comes or goes, the map is looked at again so the Nova offline map can take over (and hand back). */
     private fun watchNet() {

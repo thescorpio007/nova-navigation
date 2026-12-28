@@ -36,13 +36,17 @@ object AutoMap {
     }
 
     private fun onWifi(c: Context): Boolean = try {
+        if (SimNet.noInternet || SimNet.noWifi) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
     } catch (_: Throwable) { false }
 
     private fun hasNet(c: Context): Boolean = try {
+        if (SimNet.noInternet) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        }
     } catch (_: Throwable) { false }
 
     private fun notify(c: Context, text: String) {

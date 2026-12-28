@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: voice understands Arabic, French and English mixed (no forced language); Nova learns the places you choose (Settings 5.15); every search starts in the country of the GPS; Car link notification opens the map."
+            --notes "Build ${NOVA_BUILD_NUMBER}: the map switches to the Nova offline map when the internet drops and back when it returns (small notice); route maps and the country map download by themselves on Wi-Fi; every map refreshes weekly on Wi-Fi; trips finished on mobile data are saved later on Wi-Fi; simulation switches: no internet, no Wi-Fi, no GPS."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

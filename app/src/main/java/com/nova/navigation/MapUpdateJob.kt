@@ -8,11 +8,11 @@ import android.content.ComponentName
 import android.content.Context
 import kotlin.concurrent.thread
 
-/** Android runs this about twice a day, only on unmetered Wi-Fi: Nova offline maps older than 30 days are refreshed (Settings 2.11). */
+/** Android runs this about twice a day, only on unmetered Wi-Fi: Nova offline maps older than 7 days are refreshed, with the country map and the route maps (Settings 3.11). */
 class MapUpdateJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         thread(name = "NovaMapJob") {
-            try { NovaTiles.autoUpdateRun(applicationContext) } catch (_: Throwable) {} finally { jobFinished(p, false) }
+            try { NovaAuto.weeklyRun(applicationContext) } catch (_: Throwable) {} finally { jobFinished(p, false) }
         }
         return true
     }

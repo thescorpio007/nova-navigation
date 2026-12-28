@@ -72,7 +72,7 @@ class NovaMapsActivity : NovaActivity() {
         val sw = Ui.switchRow(this, p, "🔄", "#5C6BC0", "3.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(this)) { Prefs.setNovaMapAuto(this, it) }
         val swCard = Ui.card(this, p); swCard.addView(sw); content.addView(swCard)
         content.addView(NTextView(this).apply {
-            text = "A map older than 30 days is refreshed when the phone is on Wi-Fi (never on mobile data). The old file stays in use until the new one is complete."
+            text = "A map older than 7 days is refreshed when the phone is on Wi-Fi (never on mobile data). The old file stays in use until the new one is complete."
             textSize = 12f; setTextColor(p.sub); setPadding(dp(8), dp(0), dp(8), dp(6))
         })
         content.addView(Ui.header(this, p, T.t("Saved maps")))

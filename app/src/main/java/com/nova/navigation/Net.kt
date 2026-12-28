@@ -19,6 +19,7 @@ object Net {
 
     /** One try only, longer wait; for servers where the caller has other servers to fall back on. */
     fun getJsonOnce(tag: String, url: String): Result {
+        if (SimNet.noInternet) return Result(-1, null, "No internet (simulated)")
         val c0 = CarLink.ctx
         val via = if (c0 != null && NetShare.shouldPrefer(c0)) NetShare.fetch("GET", url, emptyMap(), null) else null
         if (via != null) return via
@@ -56,6 +57,7 @@ object Net {
     private fun bodyOf(r: Request): String? = r.body?.let { b -> val buf = okio.Buffer(); b.writeTo(buf); buf.readUtf8() }
 
     private fun run(tag: String, make: () -> Request): Result {
+        if (SimNet.noInternet) return Result(-1, null, "No internet (simulated)")
         var last: Result = Result(-1, null, "no attempt")
         val c0 = CarLink.ctx
         if (c0 != null && NetShare.shouldPrefer(c0)) { val rq = make(); NetShare.fetch(rq.method, rq.url.toString(), hdrs(rq), bodyOf(rq))?.let { return it } }

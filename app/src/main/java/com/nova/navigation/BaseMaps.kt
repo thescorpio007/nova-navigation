@@ -98,15 +98,48 @@ object BaseMaps {
 
     /** Style the map loads first. */
     @Volatile private var novaAuto = false   // the Nova map is shown because there is no internet
+    @Volatile private var blankAuto = false  // build 160: no internet and no saved map here: routes on an empty background
+
+    // build 160: one short sentence when the map switches by itself (a toast on the main screen, the bottom strip while driving)
+    @Volatile private var banner: String? = null
+    @Volatile var bannerAt = 0L
+    private var lastMode = ""
+    fun takeBanner(): String? { val b = banner; banner = null; return b }
+    private fun setMode(m: String) {
+        if (m == lastMode) return
+        val prev = lastMode; lastMode = m
+        banner = when {
+            m == "nova" -> "No internet: the Nova offline map is on"
+            m == "blank" -> "No internet and no saved map here: the route is drawn without a map"
+            prev.isNotEmpty() -> "Internet is back: the normal map is on"
+            else -> null
+        }
+        bannerAt = System.currentTimeMillis()
+        banner?.let { NovaLog.info("MAP", it) }
+    }
+
+    /** No internet, no saved Nova map for this place and no Mapbox area to fall back on (satellite is left alone). */
+    fun offlineBlank(c: Context): Boolean = try {
+        val id = Prefs.baseMap(c)
+        if (NovaTiles.online(c) || isSat(id) || id == "nova_test" || NovaTiles.offlineSwitch(c)) false
+        else if (id == "osm" || id == "tomtom") true
+        else OfflineMaps.metas(c).isEmpty()
+    } catch (_: Throwable) { false }
+
+    private fun blankStyle(night: Boolean) =
+        "{\"version\":8,\"name\":\"nova-blank\",\"sources\":{},\"layers\":[{\"id\":\"nova-bg\",\"type\":\"background\",\"paint\":{\"background-color\":\"" + (if (night) "#10151C" else "#ECE8E0") + "\"}}]}"
 
     fun styleUri(c: Context, night: Boolean): String {
         novaAuto = false
+        blankAuto = false
         val id = Prefs.baseMap(c)
-        if (id == "nova_test") return NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS)
+        if (id == "nova_test") { setMode(""); return NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS) }
         if (!isSat(id) && NovaTiles.offlineSwitch(c)) {
             val st = NovaTiles.styleJson(c, night)
-            if (st != null) { novaAuto = true; NovaLog.info("MAP", "No internet: showing the Nova offline map"); return st }
+            if (st != null) { novaAuto = true; setMode("nova"); NovaLog.info("MAP", "No internet: showing the Nova offline map"); return st }
         }
+        if (offlineBlank(c)) { blankAuto = true; setMode("blank"); return blankStyle(night) }
+        setMode("")
         return when (id) {
             "mb_satellite" -> Style.SATELLITE
             "mb_satstreets" -> Style.SATELLITE_STREETS
@@ -117,7 +150,7 @@ object BaseMaps {
 
     /** A short text of the choices, used to see whether the map must be reloaded. */
     fun signature(c: Context, night: Boolean) =
-        "${Prefs.baseMap(c)}|$night|${NovaTiles.offlineSwitch(c)}|${NovaTiles.list(c).size}|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
+        "${Prefs.baseMap(c)}|$night|${NovaTiles.offlineSwitch(c)}|${offlineBlank(c)}|${NovaTiles.list(c).size}|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
 
     private fun tomtomBaseUrl(key: String, night: Boolean) =
         "https://api.tomtom.com/map/1/tile/basic/${if (night) "night" else "main"}/{z}/{x}/{y}.png?key=$key"
@@ -137,6 +170,7 @@ object BaseMaps {
         ttCut = false
         lastNight = night
         hidden = emptyList()
+        if (blankAuto) return
         if (Prefs.baseMap(c) == "nova_test" || novaAuto) { if (novaAuto) return } else localize(c, style)
         val base = Prefs.baseMap(c)
         val key = Prefs.tomtomKey(c)

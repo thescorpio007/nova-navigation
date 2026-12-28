@@ -41,17 +41,21 @@ object SavedRoutes {
     // ---------------------------------------------------------------- network
 
     fun online(c: Context): Boolean = try {
+        if (SimNet.noInternet) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val n = cm.activeNetwork
         val cap = if (n != null) cm.getNetworkCapabilities(n) else null
         cap != null && cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
     } catch (_: Throwable) { true }
 
     fun onWifi(c: Context): Boolean = try {
+        if (SimNet.noInternet || SimNet.noWifi) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val n = cm.activeNetwork
         val cap = if (n != null) cm.getNetworkCapabilities(n) else null
         cap != null && cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
     } catch (_: Throwable) { false }
 
     // ---------------------------------------------------------------- files
@@ -102,6 +106,7 @@ object SavedRoutes {
         val l = list(c)
         val it = l.firstOrNull { x -> x.id == id } ?: return
         try { routeFile(c, id).delete() } catch (_: Throwable) {}
+        NovaAuto.removeRouteMap(c, id)
         if (it.mapId.isNotEmpty()) main.post { try { OfflineMaps.remove(c, it.mapId) } catch (_: Throwable) {} }
         writeList(c, l.filter { x -> x.id != id })
         NovaLog.info("SAVEDROUTE", "Deleted saved route to ${it.destName}")
@@ -200,7 +205,7 @@ object SavedRoutes {
     private fun save(c: Context, r: Routing.RouteInfo, destName: String, dest: Point, fromName: String, kind: String) {
         if (!Prefs.saveRoutes(c)) return
         if (r.points.size < 2) return
-        if (!onWifi(c)) { NovaLog.info("SAVEDROUTE", "Not saved: not on Wi-Fi (mobile data is never used for this)"); return }
+        // build 160: the route itself is always kept (it needs no data); its map waits for Wi-Fi
         val from = r.points.first()
         val l = list(c)
         val old = l.firstOrNull { it.kind != "mine" && km(it.dest(), dest) < 0.15 && km(it.from(), from) < 1.5 }
@@ -211,12 +216,14 @@ object SavedRoutes {
         writeList(c, l.filter { it.id != id } + item)
         NovaLog.info("SAVEDROUTE", (if (old != null) "Refreshed" else "Saved") + " route to $destName (${"%.1f".format(Locale.US, r.distanceM / 1000.0)} km, ${r.provider.ifEmpty { "?" }}, ${if (kind == "usual") "usual" else "trip"})")
         ensureMap(c, id)
+        try { NovaAuto.routeMapAsync(c, id, r.points, destName) } catch (_: Throwable) {}
     }
 
     /** Downloads the 2 km strip when the route has none (or its map is gone). Checks the 750-tile limit first. */
     private val mapBusy = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun ensureMap(c: Context, id: String) {
+        if (!onWifi(c)) return                // build 160: the map strip is fetched on Wi-Fi only; the route is kept meanwhile
         if (!mapBusy.add(id)) return          // build 94: one download per route at a time
         val item = list(c).firstOrNull { x -> x.id == id } ?: run { mapBusy.remove(id); return }
         if (mapReady(c, item)) { mapBusy.remove(id); return }
@@ -268,6 +275,7 @@ object SavedRoutes {
     fun fillMissing(c: Context) {
         if (!Prefs.saveRoutes(c) || !onWifi(c)) return
         for (it in list(c)) if (!mapReady(c, it)) ensureMap(c, it.id)
+        try { NovaAuto.fillRouteMaps(c) } catch (_: Throwable) {}
     }
 
     /** Usual routes from Home: called from the main screen while no trip runs. At most once an hour. */

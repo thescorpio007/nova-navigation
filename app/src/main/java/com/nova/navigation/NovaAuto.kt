@@ -1,0 +1,204 @@
+package com.nova.navigation
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.StatFs
+import com.mapbox.geojson.Point
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Build 160: automatic Nova offline maps on Wi-Fi (never mobile data):
+ *  - a map strip around every saved route ("Route <id>"),
+ *  - the whole country where the GPS is ("<Country> (auto)"),
+ *  - a weekly refresh of every Nova map, the Mapbox areas and the saved trips' maps.
+ */
+object NovaAuto {
+    private const val WEEK = 7L * 24 * 3600 * 1000
+    private const val ROUTE_CAP = 150_000_000L
+    private const val COUNTRY_CAP = 400_000_000L
+    private const val MAX_ROUTE_MAPS = 10
+    @Volatile private var running = false
+    /** True while a trip or a simulation runs: nothing is downloaded then. */
+    @Volatile var tripActive = false
+
+    private fun p(c: Context) = c.getSharedPreferences("nova_auto", Context.MODE_PRIVATE)
+
+    private fun onWifi(c: Context): Boolean = try { UpdateFlow.onWifi(c) } catch (_: Throwable) { false }
+
+    private fun notifyDone(c: Context, text: String) {
+        try {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("novamap", "Nova offline maps", NotificationManager.IMPORTANCE_LOW))
+            val n = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
+                .setContentTitle(T.t("Nova offline maps")).setContentText(text)
+                .setOnlyAlertOnce(true).setTimeoutAfter(8000).build()
+            nm.notify(81, n)
+        } catch (_: Throwable) {}
+    }
+
+    private fun freeOk(c: Context, need: Long): Boolean = try {
+        val st = StatFs(NovaTiles.dir(c).path)
+        st.availableBytes > need * 2 + 500_000_000L
+    } catch (_: Throwable) { true }
+
+    /** Blocking: plans a box and downloads it, trying smaller zoom levels until it fits [cap]. Returns null when saved, else the reason. */
+    private fun fetchBox(c: Context, name: String, kind: String, w: Double, s: Double, e: Double, n: Double, topZ: Int, cap: Long): String? {
+        var z = topZ
+        var last: String? = "not started"
+        while (z >= 10) {
+            val latch = CountDownLatch(1)
+            var plan: NovaTiles.Plan? = null
+            var err: String? = null
+            NovaTiles.plan(c, name, kind, w, s, e, n, z, { }) { pl, er -> plan = pl; err = er; latch.countDown() }
+            latch.await(20, TimeUnit.MINUTES)
+            val pl = plan
+            if (pl == null) { last = err ?: "no plan"; if (err?.contains("already running") == true) return last; break }
+            if (pl.bytes > cap) { NovaLog.info("NOVAAUTO", "$name at zoom $z is ${NovaTiles.mb(pl.bytes)}, too big; trying a lower zoom"); z--; last = "too big"; continue }
+            if (!freeOk(c, pl.bytes)) return "not enough free space for ${NovaTiles.mb(pl.bytes)}"
+            val l2 = CountDownLatch(1)
+            var res: String? = "x"
+            NovaTiles.execute(c, pl, { }) { er -> res = er; l2.countDown() }
+            l2.await(3, TimeUnit.HOURS)
+            return res
+        }
+        return last
+    }
+
+    // ------------------------------------------------------------ routes
+
+    private fun routeName(id: String) = "Route $id"
+
+    /** A map strip (10 or 15 km around the route) for a saved route. Wi-Fi only, in a thread. */
+    fun routeMapAsync(c: Context, id: String, points: List<Point>, destName: String) {
+        val app = c.applicationContext
+        thread(name = "NovaAutoRoute") {
+            try { routeMap(app, id, points, destName) } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Route map failed: ${e.message}") }
+        }
+    }
+
+    private fun routeMap(c: Context, id: String, points: List<Point>, destName: String) {
+        if (!Prefs.novaMapAuto(c) || points.size < 2) return
+        if (!onWifi(c)) { NovaLog.info("NOVAAUTO", "Route map for $destName waits for Wi-Fi"); return }
+        val name = routeName(id)
+        if (NovaTiles.list(c).any { it.name == name }) return
+        val lonMin = points.minOf { it.longitude() }; val lonMax = points.maxOf { it.longitude() }
+        val latMin = points.minOf { it.latitude() }; val latMax = points.maxOf { it.latitude() }
+        val routeKm = points.zipWithNext { a, b -> dist(a, b) }.sum() / 1000.0
+        val m = if (routeKm > 50) 10.0 else 15.0
+        val dLat = m / 111.0
+        val dLon = m / (111.0 * Math.cos(Math.toRadians((latMin + latMax) / 2)).coerceAtLeast(0.2))
+        val w = lonMin - dLon; val s = latMin - dLat; val e = lonMax + dLon; val n = latMax + dLat
+        // already inside one saved Nova map (a country or an earlier route)?
+        if (NovaTiles.list(c).any { it.w <= w && it.s <= s && it.e >= e && it.n >= n && it.maxz >= 14 }) { NovaLog.info("NOVAAUTO", "Route to $destName is already inside a saved Nova map"); return }
+        trimRouteMaps(c)
+        val err = fetchBox(c, name, "route", w, s, e, n, 15, ROUTE_CAP)
+        if (err == null) { NovaLog.info("NOVAAUTO", "Route map saved for $destName"); notifyDone(c, T.t("Route map saved") + ": " + destName) }
+        else NovaLog.warn("NOVAAUTO", "Route map for $destName not saved: $err")
+    }
+
+    private fun dist(a: Point, b: Point): Double {
+        val dLat = Math.toRadians(b.latitude() - a.latitude()); val dLon = Math.toRadians(b.longitude() - a.longitude())
+        val x = Math.sin(dLat / 2).let { it * it } + Math.cos(Math.toRadians(a.latitude())) * Math.cos(Math.toRadians(b.latitude())) * Math.sin(dLon / 2).let { it * it }
+        return 12742000.0 * Math.asin(Math.sqrt(x))
+    }
+
+    /** At most [MAX_ROUTE_MAPS] route maps; the oldest goes first. */
+    private fun trimRouteMaps(c: Context) {
+        val rm = NovaTiles.list(c).filter { it.kind == "route" }.sortedBy { it.updated }
+        if (rm.size >= MAX_ROUTE_MAPS) for (m in rm.take(rm.size - MAX_ROUTE_MAPS + 1)) { NovaLog.info("NOVAAUTO", "Removing the oldest route map: ${m.name}"); NovaTiles.delete(c, m) }
+    }
+
+    fun removeRouteMap(c: Context, id: String) {
+        try { NovaTiles.list(c).firstOrNull { it.name == routeName(id) }?.let { NovaTiles.delete(c, it) } } catch (_: Throwable) {}
+    }
+
+    /** Saved routes that have no Nova map yet get it now (Wi-Fi only). */
+    fun fillRouteMaps(c: Context) {
+        if (!Prefs.novaMapAuto(c) || !onWifi(c)) return
+        for (it in SavedRoutes.list(c)) {
+            if (NovaTiles.list(c).any { m -> m.name == routeName(it.id) }) continue
+            val r = SavedRoutes.get(c, it.id) ?: continue
+            routeMap(c, it.id, r.points, it.destName)
+        }
+    }
+
+    // ------------------------------------------------------------ country
+
+    /** The whole country where the GPS is, once, on Wi-Fi. A small notice tells when it is saved. */
+    fun ensureCountry(c: Context) {
+        try {
+            if (!Prefs.novaMapAuto(c) || !onWifi(c) || SimNet.any) return
+            val now = System.currentTimeMillis()
+            if (now - p(c).getLong("country_try", 0L) < 6L * 3600_000L) return
+            val code = CountryGuard.home(c, null) ?: return
+            val label = CountryGuard.label(code)
+            val name = "$label (auto)"
+            if (NovaTiles.list(c).any { it.name == name || (it.kind == "country" && it.name.startsWith(label)) }) return
+            if (NovaTiles.busy) return
+            p(c).edit().putLong("country_try", now).apply()
+            NovaLog.info("NOVAAUTO", "No saved Nova map of $label: downloading it on Wi-Fi")
+            val latch = CountDownLatch(1)
+            var found: OfflineMaps.Country? = null
+            OfflineMaps.searchCountry(label, "en") { l, _ ->
+                found = l.firstOrNull { it.name.equals(label, true) } ?: l.firstOrNull()
+                latch.countDown()
+            }
+            latch.await(60, TimeUnit.SECONDS)
+            val ct = found ?: run { NovaLog.warn("NOVAAUTO", "Country box for $label not found"); return }
+            val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 14, COUNTRY_CAP)
+            if (err == null) { p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + label) }
+            else NovaLog.warn("NOVAAUTO", "Country map of $label not saved: $err")
+        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country map failed: ${e.message}") }
+    }
+
+    // ------------------------------------------------------------ weekly
+
+    /** Blocking, on Wi-Fi only: everything that is due. Called by the job and while Nova is open. */
+    fun weeklyRun(c: Context) {
+        if (running) return
+        running = true
+        try {
+            if (SimNet.any || tripActive) return
+            if (!onWifi(c)) return
+            NovaLog.info("WEEKLY", "Run started")
+            try { SavedRoutes.fillMissing(c) } catch (_: Throwable) {}
+            try { fillRouteMaps(c) } catch (_: Throwable) {}
+            try { ensureCountry(c) } catch (_: Throwable) {}
+            try { NovaTiles.autoUpdateRun(c) } catch (_: Throwable) {}
+            try { mapboxWeekly(c) } catch (e: Throwable) { NovaLog.warn("WEEKLY", "Mapbox areas: ${e.message}") }
+            p(c).edit().putLong("weekly_at", System.currentTimeMillis()).apply()
+            NovaLog.info("WEEKLY", "Run finished")
+        } finally { running = false }
+    }
+
+    private fun mapboxWeekly(c: Context) {
+        if (Prefs.mapboxToken(c).isBlank()) return
+        val due = OfflineMaps.metas(c).filter { it.released == 0L && System.currentTimeMillis() - it.updated > WEEK && it.name != "Around me (auto)" }
+        for (m in due) {
+            if (!onWifi(c) || SimNet.any) return
+            NovaLog.info("WEEKLY", "Updating the Mapbox area ${m.name}")
+            val latch = CountDownLatch(1)
+            var res: String? = "x"
+            Handler(Looper.getMainLooper()).post {
+                try { OfflineMaps.update(c, m, { }, { h -> h }) { err -> res = err; latch.countDown() } }
+                catch (e: Throwable) { res = e.message; latch.countDown() }
+            }
+            latch.await(40, TimeUnit.MINUTES)
+            if (res != null) NovaLog.warn("WEEKLY", "Mapbox area ${m.name} stopped: $res") else NovaLog.info("WEEKLY", "Mapbox area ${m.name} updated")
+        }
+    }
+
+    /** The internet or Wi-Fi came: do what waited (not during a trip). */
+    fun onNetwork(c: Context) {
+        val app = c.applicationContext
+        thread(name = "NovaAutoNet") { try { weeklyRun(app) } catch (_: Throwable) {} }
+    }
+}

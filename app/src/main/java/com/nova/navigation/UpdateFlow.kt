@@ -60,10 +60,12 @@ object UpdateFlow {
     }
 
     fun onWifi(c: android.content.Context): Boolean = try {
+        if (SimNet.noInternet || SimNet.noWifi) false else run {
         val cm = c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
             caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        }
     } catch (_: Throwable) { false }
 
     /** Hourly: on Wi-Fi download the newer build and check it; then only the Install question is left. Never on mobile data. */

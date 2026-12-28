@@ -50,7 +50,7 @@ object NovaTiles {
     private const val TILE_CAP = 800_000L
     private const val CHUNK_GAP = 32_768L
     private const val CHUNK_MAX = 4_000_000L
-    const val MAX_AGE = 30L * 24 * 3600 * 1000
+    const val MAX_AGE = 7L * 24 * 3600 * 1000
     private const val WIFI_ONLY_ABOVE = 20_000_000L
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -152,9 +152,11 @@ object NovaTiles {
     }
 
     fun online(c: Context): Boolean = try {
+        if (SimNet.noInternet) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
     } catch (_: Throwable) { true }
 
     /** True when there is no working internet and a saved Nova map covers the place: the Nova map is used by itself. */
@@ -525,7 +527,7 @@ object NovaTiles {
         } catch (_: Throwable) {}
     }
 
-    /** Blocking: refreshes the maps older than 30 days, one after the other, only while the phone is on unmetered Wi-Fi. Call from a thread. */
+    /** Blocking: refreshes the maps older than 7 days, one after the other, only while the phone is on unmetered Wi-Fi. Call from a thread. */
     fun autoUpdateRun(c: Context) {
         try {
             if (!Prefs.novaMapAuto(c) || autoRunning || busy) return
@@ -535,7 +537,7 @@ object NovaTiles {
             autoRunning = true
             for (m in due) {
                 if (!UpdateFlow.onWifi(c) || !Prefs.novaMapAuto(c)) break
-                NovaLog.info("NOVAMAP", "Automatic update of ${m.name} (older than 30 days, on Wi-Fi)")
+                NovaLog.info("NOVAMAP", "Automatic update of ${m.name} (older than 7 days, on Wi-Fi)")
                 val latch = CountDownLatch(1)
                 var res: String? = "x"
                 updateMap(c, m, { }) { err -> res = err; latch.countDown() }

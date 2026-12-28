@@ -612,6 +612,7 @@ class NavSession(
 
     @SuppressLint("MissingPermission")
     fun start() {
+        NovaAuto.tripActive = true
         if (!sim) try { SavedRoutes.saveAsync(act, route0, destName, dest, fromName) } catch (_: Throwable) {}
         Supervisor.reset()
         if (!sim) saveResume()
@@ -639,34 +640,7 @@ class NavSession(
                 "Next: ${bannerText.text} in ${Units.distance(engine.remainingInStep())}." + (if (nxt != null) "" else "")
         }
         mv.location.updateSettings { enabled = false }   // our own snapped car marker replaces the default puck
-        val style = mv.mapboxMap.style
-        try {
-            style?.addStyleImage("nova-cam", 1f, iconImage(58, "#FF6F00", "\uD83D\uDCF7", false, 0.42f, 0.05f), false, emptyList(), emptyList(), null)
-            style?.addStyleImage("nova-light", 1f, iconImage(64, "#2E7D32", "\uD83D\uDEA6"), false, emptyList(), emptyList(), null)
-            style?.addSource(geoJsonSource(LIGHT_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
-            style?.addLayer(symbolLayer(LIGHT_LAYER, LIGHT_SRC) {
-                iconImage("nova-light")
-                iconAllowOverlap(true)
-                iconIgnorePlacement(true)
-            })
-            style?.addSource(geoJsonSource(CAM_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
-            style?.addLayer(symbolLayer(CAM_LAYER, CAM_SRC) {
-                iconImage("nova-cam")
-                iconAllowOverlap(true)
-                iconIgnorePlacement(true)
-            })
-            style?.addSource(geoJsonSource(RING_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
-            style?.addLayer(circleLayer(RING_LAYER, RING_SRC) {
-                circleRadius(16.0)
-                circleOpacity(0.0)
-                circleStrokeColor("#00B0FF")
-                circleStrokeWidth(4.0)
-                circleStrokeOpacity(1.0)
-            })
-            style?.addSource(geoJsonSource(POS_SRC) { geometry(engine.currentFix().snapped) })
-        } catch (e: Throwable) {
-            NovaLog.error("NAV", "Could not add the position marker", e)
-        }
+        addOverlayLayers()
         try {
             mv.gestures.addOnMoveListener(moveListener)
             // build 76: a tap on the map closes the simulation test panel
@@ -700,6 +674,51 @@ class NavSession(
         if (smoothOn) handler.postDelayed(smoothTicker, 33)
     }
 
+    /** The camera, traffic-light, ring and position sources and layers. Called at the start and again after the map style was reloaded. */
+    private fun addOverlayLayers() {
+        val style = mv.mapboxMap.style
+        try {
+            style?.addStyleImage("nova-cam", 1f, iconImage(58, "#FF6F00", "\uD83D\uDCF7", false, 0.42f, 0.05f), false, emptyList(), emptyList(), null)
+            style?.addStyleImage("nova-light", 1f, iconImage(64, "#2E7D32", "\uD83D\uDEA6"), false, emptyList(), emptyList(), null)
+            style?.addSource(geoJsonSource(LIGHT_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
+            style?.addLayer(symbolLayer(LIGHT_LAYER, LIGHT_SRC) {
+                iconImage("nova-light")
+                iconAllowOverlap(true)
+                iconIgnorePlacement(true)
+            })
+            style?.addSource(geoJsonSource(CAM_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
+            style?.addLayer(symbolLayer(CAM_LAYER, CAM_SRC) {
+                iconImage("nova-cam")
+                iconAllowOverlap(true)
+                iconIgnorePlacement(true)
+            })
+            style?.addSource(geoJsonSource(RING_SRC) { featureCollection(FeatureCollection.fromFeatures(emptyList<Feature>())) })
+            style?.addLayer(circleLayer(RING_LAYER, RING_SRC) {
+                circleRadius(16.0)
+                circleOpacity(0.0)
+                circleStrokeColor("#00B0FF")
+                circleStrokeWidth(4.0)
+                circleStrokeOpacity(1.0)
+            })
+            style?.addSource(geoJsonSource(POS_SRC) { geometry(engine.currentFix().snapped) })
+        } catch (e: Throwable) {
+            NovaLog.error("NAV", "Could not add the position marker", e)
+        }
+    }
+
+    /** Build 160: the map style was loaded again (the Nova offline map took over or gave back, or the satellite button): draw the trip layers again. */
+    fun onStyleReloaded() {
+        if (ended) return
+        try {
+            addOverlayLayers()
+            drawRoute()
+            passedAt = -1000.0
+            updatePassed()
+            if (simJamAlong > 0.0) try { drawRoute() } catch (_: Throwable) {}
+            NovaLog.info("NAV", "Trip layers redrawn after the map changed")
+        } catch (e: Throwable) { NovaLog.warn("NAV", "Redraw after the map changed failed: ${e.message}") }
+    }
+
     private val resumeStartedAt = SystemClock.elapsedRealtime()
     private var resumeSavedAt = 0L
 
@@ -712,6 +731,8 @@ class NavSession(
     fun end(arrived: Boolean, keepTrip: Boolean = false) {
         if (ended) return
         ended = true
+        NovaAuto.tripActive = false
+        if (sim) SimNet.reset()
         if (!sim && !keepTrip) TripResume.clear(act)
         RoadEvents.engine = null
         NavService.stop(act)
@@ -1052,7 +1073,7 @@ class NavSession(
     /** The fake GPS fix: where the virtual car really is, with the noise or jump the person asked for. */
     private fun emitFix() {
         val now = SystemClock.elapsedRealtime()
-        if (now < gpsCutUntil) return
+        if (now < gpsCutUntil || SimNet.noGps) return
         val truth = if (simOff) (vFree ?: engine.pointAt(vAlong)) else engine.pointAt(vAlong)
         val bearing = if (simOff) vHead else engine.fixAtAlong(vAlong).bearing
         var p = truth
@@ -1744,6 +1765,22 @@ class NavSession(
             }
             chip(l, "Jump 40 m") { _ -> simJumpM = 40.0; simInject("jump", "A 40 m GPS jump") }
             chip(l, "Jump 150 m") { _ -> simJumpM = 150.0; simInject("jump", "A 150 m GPS jump") }
+        }
+        row("NETWORK (test)") { l ->
+            fun poke() { try { (act as? MainActivity)?.pokeNet() } catch (_: Throwable) {} }
+            val ni = chip(l, "No internet") { tv ->
+                SimNet.noInternet = !SimNet.noInternet; paint(tv, SimNet.noInternet)
+                simInject("noint", "Internet ${if (SimNet.noInternet) "cut (simulated)" else "back"}"); poke()
+            }
+            val nw = chip(l, "No Wi-Fi") { tv ->
+                SimNet.noWifi = !SimNet.noWifi; paint(tv, SimNet.noWifi)
+                simInject("nowifi", "Wi-Fi ${if (SimNet.noWifi) "off (simulated): mobile data only" else "back"}"); poke()
+            }
+            val ng = chip(l, "No GPS") { tv ->
+                SimNet.noGps = !SimNet.noGps; paint(tv, SimNet.noGps)
+                simInject("nogps", "GPS ${if (SimNet.noGps) "off (simulated)" else "back"}")
+            }
+            paint(ni, SimNet.noInternet); paint(nw, SimNet.noWifi); paint(ng, SimNet.noGps)
         }
         row("ROUTE AND TRAFFIC") { l ->
             chip(l, "Wrong turn") { _ ->
@@ -3225,6 +3262,11 @@ class NavSession(
                 else signalSign.visibility = View.GONE
             } else signalSign.visibility = View.GONE
         } catch (_: Throwable) {}
+        // build 160: when the map switches by itself, one short blue line (8 s)
+        if (stripText == null) {
+            BaseMaps.takeBanner()?.let { mapNote = it; mapNoteAt = SystemClock.elapsedRealtime() }
+            if (mapNote != null && SystemClock.elapsedRealtime() - mapNoteAt < 8000L) { stripText = "🗺 " + T.t(mapNote!!); stripBg = "#1565C0"; stripInk = Color.WHITE }
+        }
         if (stripText == null && Prefs.trafficLights(act) && speed > 3.0) {
             val warnD = max(80.0, speed * 10.0)
             val li = lightAl.indexOfFirst { it - along in 0.0..warnD }
@@ -3272,6 +3314,8 @@ class NavSession(
         }
     }
     private var lastBarH = 0
+    private var mapNote: String? = null
+    private var mapNoteAt = 0L
 
     /** Camera and traffic-light icons on the map: only those still ahead (a little behind is kept so they do not blink away). */
     private fun syncIcons(force: Boolean) {
