@@ -53,8 +53,18 @@ object Backup {
         return j
     }
 
-    fun build(c: Context, pw: String): ByteArray {
-        val j = buildJson(c)
+    fun keysFileName(): String = "NovaNavigation-Keys-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".novanav"
+
+    /** Build 156: only the keys (map providers, AI providers, Claude connector key). No settings, places or trips. Never sent through the connector. */
+    fun buildKeysJson(c: Context): JSONObject {
+        val all = Prefs.exportAll(c)
+        return JSONObject().put("app", "nova-navigation").put("build", BuildInfo.label(c)).put("kind", "keys")
+            .put("data", JSONObject().put("prefs", JSONObject()).put("secure", all.getJSONObject("secure")))
+            .put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+    }
+
+    fun build(c: Context, pw: String, keysOnly: Boolean = false): ByteArray {
+        val j = if (keysOnly) buildKeysJson(c) else buildJson(c)
         val raw = ByteArrayOutputStream()
         GZIPOutputStream(raw).use { it.write(j.toString().toByteArray()) }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }

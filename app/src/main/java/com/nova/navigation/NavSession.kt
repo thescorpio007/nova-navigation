@@ -206,6 +206,12 @@ class NavSession(
     private lateinit var roundabout: RoundaboutView
     private lateinit var bottom: LinearLayout
     private lateinit var rightColView: LinearLayout
+    private var shareBtn: View? = null
+
+    /** Build 156: asks which family phones get the route being driven. */
+    fun shareRoute() {
+        try { RouteShare.pick(act, engine.route, fromName, destName, dest) } catch (e: Throwable) { NovaLog.warn("ROUTESHARE", "Share route failed: ${e.message}") }
+    }
     private var satBadge: SatBadge? = null
     private var robotBtn: View? = null
     private var searchBtn: View? = null
@@ -349,6 +355,10 @@ class NavSession(
             count -= 1
             size = (avail - gap * (count - 1)) / count
         }
+        // Build 156: Share and End are never hidden; on a very short screen the compass, then the AI button, give way
+        compassView.visibility = View.VISIBLE; robotBtn?.visibility = View.VISIBLE
+        if (size < dp(34)) { compassView.visibility = View.GONE; count -= 1; size = (avail - gap * (count - 1)) / count }
+        if (size < dp(34)) { robotBtn?.visibility = View.GONE; count -= 1; size = (avail - gap * (count - 1)) / count }
         size = size.coerceIn(dp(34), dp(50))
         var changed = false
         for (i in 0 until rightColView.childCount) {
@@ -1481,6 +1491,9 @@ class NavSession(
             textSize = 24f
             setOnClickListener { act.startActivity(android.content.Intent(act, SettingsSheetActivity::class.java)) }
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
+        // Build 156: Share route, one place above the red End button; never hidden
+        shareBtn = circleText("📤", pal.card).apply { setOnClickListener { shareRoute() } }
+        rightCol.addView(shareBtn!!, rightCol.childCount - 2, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
         val lift = if (sim) 176 else 116
         liftPx = dp(lift)
         backBtn = NTextView(act).apply {

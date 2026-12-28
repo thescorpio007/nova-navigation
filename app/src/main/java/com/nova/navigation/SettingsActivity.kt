@@ -77,6 +77,16 @@ open class SettingsActivity : NovaActivity() {
         super.onCreate(savedInstanceState)
         Theme.apply(this)
         p = Theme.pal(this)
+        // Build 156: on a wide screen Settings is a panel on the left, 30 % of the width; the map stays visible on the rest
+        try {
+            val dm = resources.displayMetrics
+            if (this !is SettingsSheetActivity && dm.widthPixels > dm.heightPixels * 1.15) {
+                val w = (dm.widthPixels * 0.30).toInt().coerceIn((dm.density * 300).toInt(), (dm.density * 460).toInt())
+                window.setLayout(w, android.view.WindowManager.LayoutParams.MATCH_PARENT)
+                window.setGravity(android.view.Gravity.START)
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            }
+        } catch (_: Throwable) {}
         page = intent.getStringExtra("page")
         val g = groups.firstOrNull { it.id == page }
         val aiSub = page?.startsWith("ai:") == true
@@ -324,16 +334,16 @@ open class SettingsActivity : NovaActivity() {
             .show()
     }
 
-    private fun createBackup(pw: String) {
+    private fun createBackup(pw: String, keysOnly: Boolean = false) {
         try {
-            val bytes = Backup.build(this, pw)
-            val name = Backup.fileName()
+            val bytes = Backup.build(this, pw, keysOnly)
+            val name = if (keysOnly) Backup.keysFileName() else Backup.fileName()
             val dir = java.io.File(getExternalFilesDir(null), "backups").apply { mkdirs() }
             val f = java.io.File(dir, name)
             f.writeBytes(bytes)
-            lastBackup = f
+            if (!keysOnly) lastBackup = f
             val ok = DownloadStore.write(this, "Backups", name, bytes, "application/octet-stream")
-            NovaLog.info("BACKUP", "Backup created")
+            NovaLog.info("BACKUP", if (keysOnly) "Keys-only backup created" else "Backup created")
             T.toast(this, if (ok) "Saved in Download/NovaNavigation/Backups ✔" else "Could not save to Downloads. Use Share.", Toast.LENGTH_LONG).show()
         } catch (e: Throwable) {
             NovaLog.error("BACKUP", "Backup failed", e)
@@ -341,8 +351,9 @@ open class SettingsActivity : NovaActivity() {
         }
     }
 
-    private fun shareLastBackup() {
-        val f = lastBackup ?: java.io.File(getExternalFilesDir(null), "backups").listFiles()?.maxByOrNull { it.lastModified() }
+    private fun shareLastBackup(keysOnly: Boolean = false) {
+        val f = if (keysOnly) java.io.File(getExternalFilesDir(null), "backups").listFiles()?.filter { it.name.startsWith("NovaNavigation-Keys-") }?.maxByOrNull { it.lastModified() }
+                else lastBackup ?: java.io.File(getExternalFilesDir(null), "backups").listFiles()?.maxByOrNull { it.lastModified() }
         if (f == null) { T.toast(this, "Create a backup first.", Toast.LENGTH_LONG).show(); return }
         try {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
@@ -1394,7 +1405,11 @@ open class SettingsActivity : NovaActivity() {
                         runOnUiThread { TBuilder(ctx).setTitle("What is in my backup").setMessage(text).setPositiveButton("OK", null).show() }
                     }
                 }
-                addCard(listOf(make, share, restore, undoRow, contents))
+                val keysMake = Ui.row(ctx, p, "🔑", "#D9534F", "11.6", "Keys-only backup", "Only the map keys, AI keys and the Claude connector key, locked with your password")
+                keysMake.setOnClickListener { askPassword(true) { pw -> createBackup(pw, keysOnly = true) } }
+                val keysShare = Ui.row(ctx, p, "📤", "#D9534F", "11.7", "Share the last keys-only backup", "Send it with any app, yourself only")
+                keysShare.setOnClickListener { shareLastBackup(keysOnly = true) }
+                addCard(listOf(make, share, restore, undoRow, contents, keysMake, keysShare))
                 addNote("The file is saved in Download/NovaNavigation/Backups and only this app, with your password, can open it. There is no way to recover the password, so keep it safe. A backup is made only when you press the button. Restoring replaces every setting, key, saved place and trip here; saved routes from the backup are added to yours. 11.5 lists what the file holds. Offline map pictures cannot be copied: after a restore Nova offers to download your own map areas again on Wi-Fi.")
             }
             "vehicle" -> buildVehicle()

@@ -144,6 +144,7 @@ object SettingsDump {
         try {
             DownloadStore.write(c, "Reports", "settings.csv", csv(c).toByteArray(), "text/csv")
             changesCsv(c)?.let { DownloadStore.write(c, "Reports", CHANGES, it.toByteArray(), "text/csv") }
+            SummaryFile.export(c)
         } catch (e: Throwable) { NovaLog.warn("SETTING", "Settings files not written: ${e.message}") }
     }
 }

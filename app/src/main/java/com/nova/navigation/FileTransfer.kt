@@ -44,7 +44,7 @@ object FileTransfer {
     private val sending = ConcurrentHashMap<String, Boolean>()
     private val manual = CopyOnWriteArrayList<Item>()
 
-    private class Incoming(val name: String, val size: Long, val sha: String, val part: File, val out: FileOutputStream, var got: Long, val from: String, var cnt: Int = 0)
+    private class Incoming(val name: String, val size: Long, val sha: String, val part: File, val out: FileOutputStream, var got: Long, val from: String, var cnt: Int = 0) { var addr = "" }
 
     private fun note(text: String) {
         events.add(Event(System.currentTimeMillis(), text))
@@ -157,6 +157,7 @@ object FileTransfer {
                     val set = sentSet(c, p.addr)
                     val todo = listOut(c).filter { key(it) !in set }.filter { System.currentTimeMillis() - it.mod > 3000 }
                     for (it in todo) { if (!sendOne(c, p, it, key(it))) break }
+                    RouteShare.pump(c, p) { item -> sendOne(c, p, item, null) }
                     if (!NovaFlavor.LITE) pushUpdate(c, p)
                     val mq = manual.toList()
                     for (it in mq) { if (sendOne(c, p, it, null)) manual.remove(it) else break }
@@ -257,7 +258,7 @@ object FileTransfer {
                 if (part.exists() && got == 0L) part.delete()
                 incoming[tid]?.let { try { it.out.close() } catch (_: Throwable) {} }
                 val out = FileOutputStream(part, true)
-                incoming[tid] = Incoming(name, size, j.optString("sha"), part, out, got, p.name)
+                incoming[tid] = Incoming(name, size, j.optString("sha"), part, out, got, p.name).also { it.addr = p.addr }
                 busy = "Receiving $name"
                 CarLink.sendTo(p, JSONObject().put("ft", "ok").put("tid", tid).put("off", got))
             }
@@ -295,6 +296,10 @@ object FileTransfer {
                                 if (nb <= myB) { ok = false; why = "not newer"; dest.delete() }
                                 else if (!Updater.sameApp(c, dest)) { ok = false; why = "not Nova signed with the same key"; dest.delete() }
                                 else { ok = true; UpdateFlow.offerLocal(c, nb, dest, inc.from) }
+                            } else if (inc.name.endsWith(RouteShare.EXT)) {
+                                ok = RouteShare.received(c, inc.part.readBytes(), inc.from, inc.addr)
+                                if (!ok) why = "not a route file"
+                                inc.part.delete()
                             } else if (inc.name.endsWith(TripShare.EXT)) {
                                 ok = TripShare.received(c, inc.part.readBytes(), inc.from)
                                 if (!ok) why = "not a trip file"
@@ -315,6 +320,7 @@ object FileTransfer {
                 CarLink.sendTo(p, JSONObject().put("ft", "done").put("tid", tid).put("ok", ok).put("why", why))
                 }
             }
+            "rr" -> RouteShare.onReply(c, j, p)
             "ok", "no", "ack", "done" -> replies[tid]?.offer(j)
         }
     }

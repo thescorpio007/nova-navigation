@@ -11,6 +11,7 @@ class NovaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        try { registerActivityLifecycleCallbacks(QuietKeyboard) } catch (_: Throwable) {}
         try { BootGuard.check(this) } catch (_: Throwable) {}
         try { Prefs.sanitize(this) } catch (_: Throwable) {}
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
@@ -45,4 +46,41 @@ class NovaApp : Application() {
             Handler(Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 600)
         }
     }
+}
+
+
+/**
+ * Build 156: the keyboard never opens by itself in any Nova screen. It opens only when the person taps inside a text field.
+ * Each screen starts with the keyboard hidden and no text field holding the cursor.
+ */
+object QuietKeyboard : android.app.Application.ActivityLifecycleCallbacks {
+    override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {
+        try {
+            val w = a.window
+            val adjust = w.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            w.setSoftInputMode(adjust or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        } catch (_: Throwable) {}
+    }
+    override fun onActivityResumed(a: android.app.Activity) {
+        val d = a.window?.decorView ?: return
+        val quiet = Runnable {
+            try {
+                if (a.isFinishing) return@Runnable
+                val f = a.currentFocus
+                if (f is android.widget.EditText) {
+                    f.clearFocus()
+                    d.isFocusableInTouchMode = true
+                    d.requestFocus()
+                    (a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(f.windowToken, 0)
+                }
+            } catch (_: Throwable) {}
+        }
+        d.postDelayed(quiet, 150)
+        d.postDelayed(quiet, 700)
+    }
+    override fun onActivityStarted(a: android.app.Activity) {}
+    override fun onActivityPaused(a: android.app.Activity) {}
+    override fun onActivityStopped(a: android.app.Activity) {}
+    override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+    override fun onActivityDestroyed(a: android.app.Activity) {}
 }

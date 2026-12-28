@@ -100,6 +100,7 @@ object Relay {
         try {
             put(c, "navigation/$d/settings.csv", SettingsDump.csv(c), "Settings $d")
             SettingsDump.changesCsv(c)?.let { put(c, "navigation/$d/settings-changes.csv", it, "Setting changes $d") }
+            put(c, "navigation/$d/summary.csv", SummaryFile.csv(c), "Summary $d")
         } catch (_: Throwable) {}
         // Build 106: after a crash, the crash note and the whole log go up once while the connector is on
         val crash = NovaLog.pendingCrash()

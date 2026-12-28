@@ -367,6 +367,7 @@ class MainActivity : NovaActivity() {
         lastWatch = 0L
         UpdateWatcher.foreground = this
         handler.postDelayed({ try { TripShare.askPending(this) } catch (_: Throwable) {} }, 2500)
+        handler.postDelayed({ try { RouteShare.askPending(this) } catch (_: Throwable) {} }, 3300)
         handler.removeCallbacks(autoMapTask)
         handler.postDelayed(autoMapTask, 20_000)
         if (intent?.getBooleanExtra("update", false) == true) {
@@ -395,6 +396,22 @@ class MainActivity : NovaActivity() {
                 SavedRoutes.refreshUsual(this)
             }
         } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Resume hook failed: ${e.message}") }
+    }
+
+    /** Build 156: a route shared by a family phone was accepted: its route screen opens with Start ready. */
+    fun openSharedRoute(id: String) {
+        if (nav != null) return
+        SavedRoutes.pendingStart = null
+        showSavedRoute(id)
+    }
+
+    /** Build 156: Share route (menu and navigation button). */
+    fun shareRouteNow() {
+        val n = nav
+        if (n != null) { n.shareRoute(); return }
+        val r = routes.getOrNull(selected); val d = destination
+        if (r == null || d == null) { T.toast(this, "Plan a route first, then share it.", Toast.LENGTH_LONG).show(); return }
+        RouteShare.pick(this, r, fromPlace?.name ?: "", d.name, d.point)
     }
 
     /** Build 84: a saved route is shown ready to go (Go now); it is driven exactly as saved, so it works with no data. */
@@ -918,6 +935,7 @@ class MainActivity : NovaActivity() {
             }, LinearLayout.LayoutParams(-1, dp(rowDp.toInt())))
         }
         item("⚙", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        item("📤", "Share route") { shareRouteNow() }
         item("🎬", "Simulation") { enterSimulation() }
         item("🛣", "Saved routes") { startActivity(Intent(this, SavedRoutesActivity::class.java)) }
         item("🕘", "Trips & reports") { startActivity(Intent(this, TripsActivity::class.java)) }
