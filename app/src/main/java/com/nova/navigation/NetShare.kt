@@ -165,12 +165,24 @@ object NetShare {
         val id = java.util.UUID.randomUUID().toString().take(8)
         val w = Wait(); waits[id] = w
         try {
+            // build 164: Wi-Fi first, always: if there is no Wi-Fi path yet it is tried now (up to 4 s); Bluetooth only when no Wi-Fi path can open
+            if (p.wifi == null) {
+                CarLink.tryWifi(p)
+                var n = 0
+                val maxN = CarLink.wifiSteps(p)
+                while (p.wifi == null && n < maxN) { try { Thread.sleep(250) } catch (_: Throwable) {}; n++; if (n % 8 == 0) CarLink.tryWifi(p) }
+                if (p.wifi == null) LinkLog.add("NET", "No Wi-Fi path to ${p.name}: request goes over Bluetooth")
+            }
             val j = JSONObject().put("ish", "req").put("id", id).put("m", method).put("u", url)
                 .put("h", JSONObject(headers))
                 .put("bb", if (body == null) "" else Base64.encodeToString(body, Base64.NO_WRAP)).put("ct", ct ?: "").put("z", 1)
             account(p, j.toString().length.toLong(), 0, false)
             if (!CarLink.sendTo(p, j)) return Raw(-1, ByteArray(0), "", 0, "The link to ${p.name} could not send the request")
-            if (!w.latch.await(45, TimeUnit.SECONDS)) return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Internet sharing 16.4 on?)")
+            if (!w.latch.await(45, TimeUnit.SECONDS)) {
+                LinkLog.add("NET", "No answer from ${p.name} within 45 s over ${CarLink.pathOf(p)}")
+                CarLink.dropWifi(p, "no answer to an internet request")
+                return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Share my internet 16.4 on?)")
+            }
             if (w.err != null) return Raw(-1, ByteArray(0), "", 0, w.err)
             var bytes = w.parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray()
             if (w.z) bytes = try { java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(bytes)).use { it.readBytes() } } catch (e: Throwable) { return Raw(-1, ByteArray(0), "", 0, "The compressed answer from ${p.name} was damaged") }

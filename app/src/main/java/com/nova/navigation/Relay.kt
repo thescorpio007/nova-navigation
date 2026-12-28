@@ -96,6 +96,15 @@ object Relay {
         val d = device()
         put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
         put(c, "navigation/$d/record.log", Report.nameLine(c) + "\n" + Report.errors(300), "Log $d")
+        // Build 164: the owner of the room asks the room phones for their link logs and sends one combined file (no keys, tokens, positions or place names)
+        try {
+            if (Room.isOwner(c)) {
+                CarLink.requestLinkReports(c)
+                put(c, "navigation/$d/link-report.txt", LinkLog.combined(c), "Link report $d")
+            } else if (Room.get(c) != null) {
+                put(c, "navigation/$d/link-log.txt", Report.nameLine(c) + "\n" + LinkLog.reportText(c), "Link log $d")
+            }
+        } catch (_: Throwable) {}
         // Build 152: every setting and every change of a setting (no keys, tokens, passwords, positions or trips)
         try {
             put(c, "navigation/$d/settings.csv", SettingsDump.csv(c), "Settings $d")

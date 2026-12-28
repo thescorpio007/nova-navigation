@@ -99,7 +99,7 @@ open class SettingsActivity : NovaActivity() {
         rootCol.addView(topBar(
             when {
                 aiSub -> "12.2.${Ai.providers.indexOfFirst { it.first == aiId } + 1} · ${Ai.label(aiId)}"
-                g != null -> "${g.num} · ${g.title}"
+                g != null -> "${g.num} · " + (secsOf(page).firstOrNull { it.id == intent.getStringExtra("sub") }?.title ?: g.title)
                 else -> "Settings"
             }, g != null || aiSub))
 
@@ -140,7 +140,10 @@ open class SettingsActivity : NovaActivity() {
             setPadding(Ui.dp(this@SettingsActivity, 14), 0, Ui.dp(this@SettingsActivity, 14), 0)
             setOnClickListener { f() }
         }
-        bar.addView(icon("←") { finish() })
+        bar.addView(icon("←") {
+            if (intent.getBooleanExtra("direct", false) && secsOf(page).isNotEmpty()) startActivity(Intent(this, this::class.java).putExtra("page", page))
+            finish()
+        })
         bar.addView(NTextView(this).apply { text = title; textSize = 22f; setTextColor(p.text); setTypeface(typeface, android.graphics.Typeface.BOLD) },
             LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(icon("✕") {
@@ -149,7 +152,41 @@ open class SettingsActivity : NovaActivity() {
         return bar
     }
 
-    private fun open(id: String, focus: String? = null) = startActivity(Intent(this, this::class.java).putExtra("page", id).apply { if (focus != null) putExtra("focus", focus) })
+    /** Build 164: pages 14 (Car link) and 16 (Nova Share) are split into sections; each section opens from its own button. Row numbers never change. */
+    class Sec(val id: String, val icon: String, val title: String, val sub: String, val rows: List<String>)
+
+    private val carSecs = listOf(
+        Sec("me", "📱", "This phone", "Car link switch, status, send and use GPS, leave the room", listOf("14.1", "14.4", "14.27", "14.28", "14.29")),
+        Sec("invite", "➕", "Invite others", "Create the room, QR code, 6 numbers, remove a phone, close the room", listOf("14.22", "14.23", "14.24", "14.33", "14.34", "14.30")),
+        Sec("join", "🔑", "Join a room", "Scan a QR code or type 6 numbers shown on a phone of the room", listOf("14.25", "14.26")),
+        Sec("phones", "📡", "Phones in the room", "Who is connected and over which path", listOf("14.31", "14.32")),
+        Sec("box", "🚗", "Car box mode", "Screen direction, size, map download, commands for the box", listOf("14.9", "14.10", "14.11", "14.12", "14.13", "14.14", "14.15", "14.16"))
+    )
+    private val shareSecs = listOf(
+        Sec("files", "📁", "Files", "Send and receive files, Wi-Fi first, Share to Nova", listOf("16.1", "16.2", "16.3")),
+        Sec("internet", "🌐", "Internet", "Share my internet, use internet through Nova, status and test", listOf("16.4", "16.5", "16.6", "16.8", "16.9")),
+        Sec("trusted", "🛡", "Trusted phones", "Which phones may send files and share internet", listOf("16.7", "16.10"))
+    )
+    private fun secsOf(pg: String?): List<Sec> = when (pg) { "carlink" -> carSecs; "sharing" -> shareSecs; else -> emptyList() }
+    private fun secFor(pg: String, num: String): String? {
+        if (pg == "carlink" && num == "14.22") return if (Room.get(this)?.mine == false) "me" else "invite"
+        return secsOf(pg).firstOrNull { num in it.rows }?.id
+    }
+    private fun sectionMenu(pg: String) {
+        val col = groups.firstOrNull { it.id == pg }?.color ?: "#29B6D6"
+        addCard(secsOf(pg).map { sc ->
+            Ui.row(this, p, sc.icon, col, "", sc.title, T.t(sc.sub) + "\n" + sc.rows.joinToString(" · ")) {
+                startActivity(Intent(this, this::class.java).putExtra("page", pg).putExtra("sub", sc.id))
+            }
+        })
+    }
+
+    private fun open(id: String, focus: String? = null) = startActivity(Intent(this, this::class.java).putExtra("page", id).apply {
+        if (focus != null) {
+            putExtra("focus", focus)
+            secFor(id, focus)?.let { putExtra("sub", it); putExtra("direct", true) }
+        }
+    })
 
     /** Build 161: after a search result was tapped, the row is scrolled into view and lit for a moment. */
     private fun findRowView(v: View, key: List<Int>): View? {
@@ -459,8 +496,12 @@ open class SettingsActivity : NovaActivity() {
     /** Settings 12: the strong permissions, each with its status and a button to the matching Android screen. */
     private fun graceLabel(m: Int) = when (m) { 0 -> "Never stop while Nova is running"; 1 -> "1 minute"; else -> "$m minutes" }
 
+    private val OWNER_NOTE = "Owner (build 119): the phone that created the room is its owner. Only the owner can remove a phone (14.33) or close the room for everyone (14.30); every phone can rename the room (the latest name wins on every phone), add phones and leave. Removing a phone changes the room key. A room made before build 119 has no owner: leave it and create a new one on the phone that should own it. Room (build 116): a room is a private group of your phones with one shared secret key. Create it on one phone (14.22), then add each other phone once with a QR code (14.23 and 14.25) or 6 numbers (14.24 and 14.26). After that every phone connects to every other phone by itself over Bluetooth, with no master and no slave, and every phone sees the GPS of all of them in the GPS status page. Phones in the room never need Android pairing and the link is always encrypted. If a phone is lost or not trusted, close the room (14.30) and make a new one. Files, internet sharing and the whole-phone VPN are not in Car link any more: they are in Nova Share (Settings 23). Phones that were linked before build 116 must join the room once; the old plain link is removed."
+
     private fun buildCarLink() {
         val ctx = this
+        val sub = intent.getStringExtra("sub")
+        if (sub == null) { sectionMenu("carlink"); return }
         val on = Prefs.carLinkOn(ctx)
         val r1 = Ui.row(ctx, p, "🚘", "#FF6F00", "14.1", "Car link", if (on) "On" else "Off (tap to switch on)") {
             if (!on) {
@@ -479,12 +520,13 @@ open class SettingsActivity : NovaActivity() {
         val names = CarLink.connectedNames()
         val stRow = Ui.row(ctx, p, "📶", "#FF6F00", "14.4", "Status", CarLink.status + "\n(tap to refresh)") { CarLink.wake(); recreate() }
         rows.add(stRow)
-        addCard(rows)
-
-        content.addView(Ui.header(ctx, p, "Room"))
+        val invRows = arrayListOf<View>()
+        val joinRows = arrayListOf<View>()
         val roomRows = arrayListOf<View>()
+        if (sub == "me") rows.add(Ui.switchRow(ctx, p, "📤", "#FF6F00", "14.27", "Send my GPS to the room", Prefs.carSend(ctx)) { Prefs.setCarSend(ctx, it) })
+        if (sub == "me") rows.add(Ui.switchRow(ctx, p, "📥", "#FF6F00", "14.28", "Use the room's GPS when it is better", Prefs.carUse(ctx)) { Prefs.setCarUse(ctx, it) })
         if (room == null) {
-            roomRows.add(Ui.row(ctx, p, "🏠", "#FF6F00", "14.22", "Create a room", "A private room for your phones. Then add the other phones to it.") {
+            val createRow = (Ui.row(ctx, p, "🏠", "#FF6F00", "14.22", "Create a room", "A private room for your phones. Then add the other phones to it.") {
                 val et = NEditText(ctx).apply { setText("My phones"); setSingleLine(true); setSelectAllOnFocus(true) }
                 val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0) }
                 box.addView(et)
@@ -493,9 +535,11 @@ open class SettingsActivity : NovaActivity() {
                     .setPositiveButton("Create") { _, _ -> Room.create(ctx, et.text.toString()); if (Prefs.carLinkOn(ctx)) CarLink.start(ctx); recreate() }
                     .show()
             })
+            invRows.add(createRow)
+            joinRows.add(createRow)
         } else {
             val ownerLabel = if (room.mine) T.t("You are the owner of this room") else T.t("The owner is") + " " + (room.members.firstOrNull { it.addr == room.owner }?.name?.ifEmpty { room.owner } ?: T.t("not known (room made before build 119)"))
-            roomRows.add(Ui.row(ctx, p, "🏠", "#FF6F00", "14.22", room.name, "${room.members.size + 1} " + T.t("phones in the room, this one included") + "\n" + ownerLabel + " (" + T.t("tap to open") + ")") {
+            val roomRow = (Ui.row(ctx, p, "🏠", "#FF6F00", "14.22", room.name, "${room.members.size + 1} " + T.t("phones in the room, this one included") + "\n" + ownerLabel + " (" + T.t("tap to open") + ")") {
                 val st = CarLink.roomState(ctx)
                 val lines = ArrayList<String>()
                 lines.add("• " + T.t("This phone") + (if (room.mine) " (" + T.t("owner") + ")" else ""))
@@ -517,6 +561,7 @@ open class SettingsActivity : NovaActivity() {
                     }
                 b.show()
             })
+            if (room.mine) invRows.add(roomRow) else rows.add(roomRow)
         }
         fun needOn(): Boolean { if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (14.1).", Toast.LENGTH_LONG).show(); return false }; return true }
         fun needAdvertise(): Boolean {
@@ -525,7 +570,7 @@ open class SettingsActivity : NovaActivity() {
             }
             return true
         }
-        roomRows.add(Ui.row(ctx, p, "🔳", "#FF6F00", "14.23", "Add a phone: show a QR code", "The other phone scans it and joins the room") {
+        invRows.add(Ui.row(ctx, p, "🔳", "#FF6F00", "14.23", "Add a phone: show a QR code", "The other phone scans it and joins the room") {
             if (!needOn() || !needAdvertise()) return@row
             TBuilder(ctx).setTitle("Show the QR code?")
                 .setMessage("Nova shows a code for 5 minutes and starts a Bluetooth signal. The phone that scans it joins your room" + (if (room == null) " (a room is created now)." else "."))
@@ -533,7 +578,7 @@ open class SettingsActivity : NovaActivity() {
                 .setPositiveButton("Show code") { _, _ -> Room.ensure(ctx); showCodeDialog() }
                 .show()
         })
-        roomRows.add(Ui.row(ctx, p, "🔢", "#FF6F00", "14.24", "Add a phone: show 6 numbers", "For a phone without a camera, for example the car box") {
+        invRows.add(Ui.row(ctx, p, "🔢", "#FF6F00", "14.24", "Add a phone: show 6 numbers", "For a phone without a camera, for example the car box") {
             if (!needOn() || !needAdvertise()) return@row
             TBuilder(ctx).setTitle("Show 6 numbers?")
                 .setMessage("Nova shows 6 numbers for 5 minutes. On the other phone open 14.26 and type them, and type what you see here.")
@@ -541,7 +586,7 @@ open class SettingsActivity : NovaActivity() {
                 .setPositiveButton("Show numbers") { _, _ -> Room.ensure(ctx); showNumbersDialog() }
                 .show()
         })
-        roomRows.add(Ui.row(ctx, p, "📷", "#FF6F00", "14.25", "Join a room: scan a QR code", "Scan the code shown on a phone of the room") {
+        joinRows.add(Ui.row(ctx, p, "📷", "#FF6F00", "14.25", "Join a room: scan a QR code", "Scan the code shown on a phone of the room") {
             if (!needOn()) return@row
             if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
             TBuilder(ctx).setTitle("Join a room?")
@@ -550,7 +595,7 @@ open class SettingsActivity : NovaActivity() {
                 .setPositiveButton("Scan") { _, _ -> scanCodeNow() }
                 .show()
         })
-        roomRows.add(Ui.row(ctx, p, "⌨️", "#FF6F00", "14.26", "Join a room: type 6 numbers", "A phone of the room shows 6 numbers; type them here") {
+        joinRows.add(Ui.row(ctx, p, "⌨️", "#FF6F00", "14.26", "Join a room: type 6 numbers", "A phone of the room shows 6 numbers; type them here") {
             if (!needOn()) return@row
             if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
             TBuilder(ctx).setTitle("Join a room?")
@@ -559,17 +604,15 @@ open class SettingsActivity : NovaActivity() {
                 .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
                 .show()
         })
-        roomRows.add(Ui.switchRow(ctx, p, "📤", "#FF6F00", "14.27", "Send my GPS to the room", Prefs.carSend(ctx)) { Prefs.setCarSend(ctx, it) })
-        roomRows.add(Ui.switchRow(ctx, p, "📥", "#FF6F00", "14.28", "Use the room's GPS when it is better", Prefs.carUse(ctx)) { Prefs.setCarUse(ctx, it) })
         if (room != null) {
-            roomRows.add(Ui.row(ctx, p, "🚪", "#FF6F00", "14.29", "Leave the room", "Any phone can leave; the others stay") {
+            rows.add(Ui.row(ctx, p, "🚪", "#FF6F00", "14.29", "Leave the room", "Any phone can leave; the others stay") {
                 TBuilder(ctx).setTitle("Leave the room ${room.name}?")
                     .setMessage("This phone forgets the room key and disconnects from the room phones. It needs a new QR code or 6 numbers to come back.")
                     .setNegativeButton("No", null)
                     .setPositiveButton("Yes, leave") { _, _ -> Room.leave(ctx); CarLink.stop(); if (Prefs.carLinkOn(ctx)) CarLink.start(ctx); recreate() }
                     .show()
             })
-            if (room.mine) roomRows.add(Ui.row(ctx, p, "👤", "#FF6F00", "14.33", "Remove a phone from the room", "Only the owner can; the phone is cut off and the room key changes") {
+            if (room.mine) invRows.add(Ui.row(ctx, p, "👤", "#FF6F00", "14.33", "Remove a phone from the room", "Only the owner can; the phone is cut off and the room key changes") {
                 if (room.members.isEmpty()) { T.toast(ctx, "No other phone in the room.", Toast.LENGTH_LONG).show(); return@row }
                 choose("Remove which phone?", room.members.map { it.name.ifEmpty { it.addr } }, -1) { i ->
                     val m = room.members[i]
@@ -580,8 +623,8 @@ open class SettingsActivity : NovaActivity() {
                         .show()
                 }
             })
-            if (room.mine) roomRows.add(Ui.switchRow(ctx, p, "🤖", "#FF6F00", "14.34", "Claude connector (20.0) on the room phones starts as On", Prefs.roomConnectorDefault(ctx)) { Prefs.setRoomConnectorDefault(ctx, it); CarLink.sendTokenToRoom(ctx) })
-            if (room.mine) roomRows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "14.30", "Close the room for everyone", "Every connected phone leaves it; make a new room to start again") {
+            if (room.mine) invRows.add(Ui.switchRow(ctx, p, "🤖", "#FF6F00", "14.34", "Claude connector (20.0) on the room phones starts as On", Prefs.roomConnectorDefault(ctx)) { Prefs.setRoomConnectorDefault(ctx, it); CarLink.sendTokenToRoom(ctx) })
+            if (room.mine) invRows.add(Ui.row(ctx, p, "🗑", "#FF6F00", "14.30", "Close the room for everyone", "Every connected phone leaves it; make a new room to start again") {
                 TBuilder(ctx).setTitle("Close the room ${room.name} for everyone?")
                     .setMessage("Every phone that is connected now leaves the room. A phone that is not connected now leaves it when you leave. Use this to remove a phone you do not trust any more, then create a new room.")
                     .setNegativeButton("No", null)
@@ -591,9 +634,21 @@ open class SettingsActivity : NovaActivity() {
                     .show()
             })
         }
-        addCard(roomRows)
+        if (sub == "me") addCard(rows)
+        if (sub == "invite") {
+            if (room != null && !room.mine) addNote("Only the owner of the room can invite phones, remove a phone or close the room. Ask the owner, or leave the room in 'This phone' (14.29) and make your own.")
+            else {
+                addCard(invRows)
+                addNote(OWNER_NOTE)
+            }
+        }
+        if (sub == "join") {
+            addCard(joinRows)
+            addNote("Join a room: a phone of the room shows a QR code (14.23) or 6 numbers (14.24). Scan it here (14.25) or type the numbers (14.26). Joining another room replaces the room on this phone. After that Nova connects to every phone of the room by itself.")
+        }
 
-        if (room != null) {
+        if (sub == "phones" && room == null) addNote("This phone is not in a room yet. Create one in 'Invite others' or join one in 'Join a room'.")
+        if (sub == "phones" && room != null) {
             content.addView(Ui.header(ctx, p, "Phones in the room"))
             val memRows = arrayListOf<View>()
             val me = Ui.row(ctx, p, "📱", "#FF6F00", "14.31", "This phone", "")
@@ -626,6 +681,7 @@ open class SettingsActivity : NovaActivity() {
             h.post(tick)
         }
 
+        if (sub != "box") return
         content.addView(Ui.header(ctx, p, "Car box"))
         val ors = listOf("auto", "landscape", "portrait")
         val orLabels = listOf("Automatic", "Landscape", "Portrait")
@@ -684,7 +740,6 @@ open class SettingsActivity : NovaActivity() {
             Ui.switchRow(ctx, p, "📲", "#FF6F00", "14.13", "Accept instructions from the linked device", Prefs.carCmdOn(ctx)) { Prefs.setCarCmdOn(ctx, it) },
             dlSend, stopSend, offSend
         ))
-        addNote("Owner (build 119): the phone that created the room is its owner. Only the owner can remove a phone (14.33) or close the room for everyone (14.30); every phone can rename the room (the latest name wins on every phone), add phones and leave. Removing a phone changes the room key. A room made before build 119 has no owner: leave it and create a new one on the phone that should own it. Room (build 116): a room is a private group of your phones with one shared secret key. Create it on one phone (14.22), then add each other phone once with a QR code (14.23 and 14.25) or 6 numbers (14.24 and 14.26). After that every phone connects to every other phone by itself over Bluetooth, with no master and no slave, and every phone sees the GPS of all of them in the GPS status page. Phones in the room never need Android pairing and the link is always encrypted. If a phone is lost or not trusted, close the room (14.30) and make a new one. Files, internet sharing and the whole-phone VPN are not in Car link any more: they are in Nova Share (Settings 23). Phones that were linked before build 116 must join the room once; the old plain link is removed.")
         addNote("Car box (Nova installed on an Android head unit): 14.9 and 14.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger). 14.11 makes the box use the phone's position while it arrives. 14.12 chooses the internet the map download may use. 14.13 to 14.16: a phone of the room can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth.")
     }
 
@@ -1609,12 +1664,37 @@ open class SettingsActivity : NovaActivity() {
     }
 
     /** Settings 23 (build 111): files and internet between trusted linked phones, shown below Car link. */
+    private val FILES_NOTE = "Files (build 164): put files in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Only trusted phones of your room, only over the encrypted code link. Path rule: Wi-Fi is checked before every send and used whenever it works; Bluetooth is used only when there is no Wi-Fi path at all. If Wi-Fi stops during a file, Nova waits and tries Wi-Fi again; it does not switch to Bluetooth while Wi-Fi is possible. Bluetooth stays the link for GPS and instructions. 'Share to Nova' in the Android Share menu sends a file or link to a room phone."
+    private val NET_NOTE = "Internet (build 164): two buttons and nothing else is needed. On the phone that HAS internet press 'Share my internet' and tick the trusted room phones that may use it. On the phone WITHOUT internet press 'Use internet through Nova'. Both buttons start Off and each phone decides for itself; a member can stop at any time. Path rule: Wi-Fi first, checked before every request; Bluetooth only when there is no Wi-Fi path. Never Bluetooth while Wi-Fi works. Only Nova's own https requests and, in whole-phone mode, the apps of the phone that uses it pass; local-network addresses and port 25 are refused. It uses the data plan of the sharing phone. A phone that already has its own internet does not take any from Nova while 16.11 is on (the default)."
+    private val TRUST_NOTE = "Trusted phones: Nova Share works only with phones of your Car link room (14.22) that you trusted with one tap (16.10). 16.7 shows each phone and lets you change trusted and the per-phone internet switches."
+
+    private fun syncShareOn(ctx: android.content.Context) {
+        val a = LinkedPhones.all(ctx)
+        Prefs.setNetShareOn(ctx, a.any { it.netOut || it.netIn })
+    }
+
+    private fun startNovaVpn() {
+        val i = try { android.net.VpnService.prepare(this) } catch (_: Throwable) { null }
+        if (i != null) { try { startActivityForResult(i, 78) } catch (e: Throwable) { T.toast(this, "VPN: " + e.message, Toast.LENGTH_LONG).show() } }
+        else { CarLink.shareWake(); try { startService(Intent(this, NovaVpn::class.java)) } catch (e: Throwable) { T.toast(this, "VPN: " + e.message, Toast.LENGTH_LONG).show() } }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 78) {
+            if (resultCode == RESULT_OK) { CarLink.shareWake(); try { startService(Intent(this, NovaVpn::class.java)) } catch (_: Throwable) {} }
+            else { T.toast(this, "Android did not give the permission for the virtual network.", Toast.LENGTH_LONG).show(); Prefs.setUseNova(this, false); LinkedPhones.all(this).forEach { it.netIn = false; LinkedPhones.save(this, it) }; syncShareOn(this); recreate() }
+        }
+    }
+
     private fun buildSharing() {
+        val sub = intent.getStringExtra("sub")
+        if (sub == null) { sectionMenu("sharing"); return }
         val ctx = this
         val room = Room.get(ctx)
         val roomPhones = if (room == null) emptyList() else room.members.mapNotNull { m -> LinkedPhones.get(ctx, m.addr) ?: LinkedPhones.Phone(m.addr, m.name.ifEmpty { m.addr }, "code", 0L, 0L, false, false, false) }
         val untrusted = roomPhones.filter { !it.trusted }
-        addCard(listOf(Ui.row(ctx, p, "🤝", "#FF6F00", "16.10", "Trust the phones of my room",
+        val trustRow = (Ui.row(ctx, p, "🤝", "#FF6F00", "16.10", "Trust the phones of my room",
             if (room == null) "No room yet. Create or join a room in Car link (14.22) first." else if (roomPhones.isEmpty()) "The room has no other phone yet" else if (untrusted.isEmpty()) "All ${roomPhones.size} room phones are trusted (tap to see)" else "${untrusted.size} " + T.t("phone(s) not trusted yet (tap to trust)")) {
             if (room == null) { T.toast(ctx, "Create or join a room first (Car link 14.22).", Toast.LENGTH_LONG).show(); return@row }
             if (untrusted.isEmpty()) { T.toast(ctx, "All phones of the room are trusted. Change one in Linked phones.", Toast.LENGTH_LONG).show(); return@row }
@@ -1623,9 +1703,8 @@ open class SettingsActivity : NovaActivity() {
                 .setNegativeButton("No", null)
                 .setPositiveButton("Yes, trust them") { _, _ -> untrusted.forEach { ph -> ph.trusted = true; LinkedPhones.save(ctx, ph) }; recreate() }
                 .show()
-        }))
-        addCard(listOf(
-            Ui.switchRow(ctx, p, "📂", "#FF6F00", "16.1", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
+        })
+        val ftRow = Ui.switchRow(ctx, p, "📂", "#FF6F00", "16.1", "File transfer with trusted phones", Prefs.ftOn(ctx)) { v ->
                 if (v) {
                     TBuilder(ctx).setTitle("Switch file transfer on?")
                         .setMessage("Files in Download/NovaNavigation/Transfer/To other phone are sent by themselves to every trusted phone that is linked by code, and files from a trusted phone are saved in From other phone. Trust a phone in Linked phones.")
@@ -1634,43 +1713,91 @@ open class SettingsActivity : NovaActivity() {
                         .setOnCancelListener { recreate() }
                         .show()
                 } else Prefs.setFtOn(ctx, false)
-            },
-            Ui.row(ctx, p, "🗂️", "#FF6F00", "16.2", "Transfer folder", "Status, Send files, what moved") {
-                startActivity(Intent(ctx, TransferActivity::class.java))
-            },
-            Ui.switchRow(ctx, p, "📶", "#FF6F00", "16.3", "Use Wi-Fi for files when both phones share a network", Prefs.ftWifi(ctx)) { Prefs.setFtWifi(ctx, it) },
-            Ui.switchRow(ctx, p, "🌐", "#FF6F00", "16.4", "Internet sharing through Nova", Prefs.netShareOn(ctx)) { on ->
-                if (on) {
-                    TBuilder(ctx).setTitle("Turn on internet sharing?")
-                        .setMessage("Nova's own web requests can pass between trusted linked phones, in both ways, but only for phones you switch on in Linked phones: \"Share my internet with this phone\" and \"Use this phone's internet\". Only the encrypted code link is used (Wi-Fi when both share a network, else Bluetooth). It uses the data plan of the phone that shares.")
-                        .setNegativeButton("No") { _, _ -> recreate() }
-                        .setPositiveButton("Yes, turn on") { _, _ -> Prefs.setNetShareOn(ctx, true) }
-                        .setOnCancelListener { recreate() }
-                        .show()
-                } else Prefs.setNetShareOn(ctx, false)
-            },
-            Ui.row(ctx, p, "🧪", "#FF6F00", "16.5", "Internet sharing: status and test", "Per phone: what is missing, test request, hotspot and tethering") {
-                startActivity(Intent(ctx, NetShareActivity::class.java))
-            },
-            Ui.switchRow(ctx, p, "⚡", "#FF6F00", "16.6", "Use the other phone's internet first (even when this phone has internet)", Prefs.netShareForce(ctx)) { Prefs.setNetShareForce(ctx, it) },
-            Ui.row(ctx, p, "📱", "#FF6F00", "16.7", "Linked phones", "Trusted, share my internet, use this phone's internet, per phone") {
-                startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
-            },
-            Ui.switchRow(ctx, p, "🌍", "#FF6F00", "16.8", "Let trusted phones use my internet for all their apps (VPN)", Prefs.vpnServe(ctx)) { on ->
-                if (on) {
-                    TBuilder(ctx).setTitle("Share my internet for all apps?")
-                        .setMessage("A trusted phone that you marked \"Share my internet with this phone\" can open ordinary connections (browser, apps) through this phone, over the encrypted code link. Local-network addresses and port 25 are refused. It uses this phone's data plan. Needs 16.4 on.")
-                        .setNegativeButton("No") { _, _ -> recreate() }
-                        .setPositiveButton("Yes, turn on") { _, _ -> Prefs.setVpnServe(ctx, true) }
-                        .setOnCancelListener { recreate() }
-                        .show()
-                } else Prefs.setVpnServe(ctx, false)
-            },
-            Ui.row(ctx, p, "🔵", "#FF6F00", "16.9", "Whole-phone internet and Bluetooth tethering helper", "Start or stop the VPN, let Nova switch tethering on") {
-                startActivity(Intent(ctx, NetShareActivity::class.java))
             }
-        ))
-        addNote("Nova Share (build 117): it works only between phones of your Car link room (14.22) that you trusted with one tap (16.10). Files, internet sharing and the VPN use their own Bluetooth connection (build 118), separate from the GPS link, proved with the room key and opened only while Nova Share is switched on or asked for; Wi-Fi is the fast path when both phones share a network. The GPS link never carries files or internet, so a big transfer cannot slow the GPS. 16.1 to 16.7 (build 111): files and internet between your own phones, in both ways, only over the encrypted code link (room: Settings 14.23 to 14.26) and only for phones you mark Trusted in Linked phones (16.7). Files: put them in Download/NovaNavigation/Transfer/To other phone; what arrives is saved in From other phone and never opened. Internet: per phone you switch on \"Share my internet with this phone\" on the phone that has internet and \"Use this phone's internet\" on the phone that has none; Nova's own requests (search, routes, traffic, AI, update check, key tests, links) then go through it. Map pictures drawn by the map engine, other apps and big downloads do not pass. 16.5 shows what is missing and runs a real test. For the whole phone (build 115): on the phone that has no internet press Start in 16.9 (Nova VPN: every app goes through the encrypted link; the other phone needs 16.8 on); or use Bluetooth tethering, which the Nova helper in 16.9 can switch on for you after you allow it once in Android Accessibility. Wi-Fi is used when both phones share a network (16.3), else Bluetooth; Bluetooth is slow.")
+        val tfRow = Ui.row(ctx, p, "🗂️", "#FF6F00", "16.2", "Transfer folder", "Status, Send files, what moved") {
+                startActivity(Intent(ctx, TransferActivity::class.java))
+            }
+        val wfRow = Ui.switchRow(ctx, p, "📶", "#FF6F00", "16.3", "Use Wi-Fi for files when both phones share a network", Prefs.ftWifi(ctx)) { Prefs.setFtWifi(ctx, it) }
+        val linkedRow = Ui.row(ctx, p, "📱", "#FF6F00", "16.7", "Linked phones", "Trusted, share my internet, use this phone's internet, per phone") {
+                startActivity(Intent(ctx, LinkedPhonesActivity::class.java))
+            }
+        if (sub == "files") {
+            addCard(listOf(ftRow, tfRow, wfRow))
+            addNote(FILES_NOTE)
+        }
+        if (sub == "trusted") {
+            addCard(listOf(trustRow, linkedRow))
+            addNote(TRUST_NOTE)
+        }
+        if (sub == "internet") buildInternetSection(roomPhones)
+    }
+
+    /** Build 164: Internet section of Nova Share: one button on the phone that has internet, one on the phone that has none, status, advanced (collapsed). */
+    private fun buildInternetSection(roomPhones: List<LinkedPhones.Phone>) {
+        val ctx = this
+        val col = "#FF6F00"
+        val trusted = roomPhones.filter { it.trusted }
+        val sharing = roomPhones.any { it.netOut } && Prefs.vpnServe(ctx)
+        val using = Prefs.useNova(ctx)
+        val shareRow = Ui.switchRow(ctx, p, "📤", "#FF6F00", "16.4", "Share my internet (this phone HAS internet)", sharing) { on ->
+            if (on) {
+                if (trusted.isEmpty()) { T.toast(ctx, "No trusted phone in the room yet. Trust the room phones first (16.10 in Trusted phones).", Toast.LENGTH_LONG).show(); recreate(); return@switchRow }
+                val names = trusted.map { it.name.ifEmpty { it.addr } }.toTypedArray()
+                val ticked = BooleanArray(names.size) { trusted[it].netOut }
+                TBuilder(ctx).setTitle("Which phones may use my internet?")
+                    .setMultiChoiceItems(names, ticked) { _, i, v -> ticked[i] = v }
+                    .setNegativeButton("Cancel") { _, _ -> recreate() }
+                    .setPositiveButton("Share with the ticked phones") { _, _ ->
+                        if (ticked.none { it }) { T.toast(ctx, "No phone ticked: nothing is shared.", Toast.LENGTH_LONG).show(); recreate(); return@setPositiveButton }
+                        trusted.forEachIndexed { i, ph -> ph.netOut = ticked[i]; LinkedPhones.save(ctx, ph) }
+                        Prefs.setVpnServe(ctx, true); syncShareOn(ctx); CarLink.shareWake(); recreate()
+                    }
+                    .setOnCancelListener { recreate() }
+                    .show()
+            } else {
+                roomPhones.filter { it.netOut }.forEach { it.netOut = false; LinkedPhones.save(ctx, it) }
+                Prefs.setVpnServe(ctx, false); syncShareOn(ctx); recreate()
+            }
+        }
+        val useRow = Ui.switchRow(ctx, p, "📥", "#FF6F00", "16.8", "Use internet through Nova (this phone has NO internet)", using) { on ->
+            if (on) {
+                if (trusted.isEmpty()) { T.toast(ctx, "No trusted phone in the room yet. Trust the room phones first (16.10 in Trusted phones).", Toast.LENGTH_LONG).show(); recreate(); return@switchRow }
+                TBuilder(ctx).setTitle("Use internet through Nova?")
+                    .setMessage("This phone accepts internet from the trusted phones of your room that share it, over Wi-Fi when there is a Wi-Fi path and over Bluetooth only when there is none. In whole-phone mode all apps of this phone use it and Android shows a key icon. It uses the data plan of the sharing phone. You can stop it here at any time.")
+                    .setNegativeButton("No") { _, _ -> recreate() }
+                    .setPositiveButton("Yes, use it") { _, _ ->
+                        trusted.forEach { it.netIn = true; LinkedPhones.save(ctx, it) }
+                        Prefs.setUseNova(ctx, true); syncShareOn(ctx)
+                        if (Prefs.useNovaOnlyNoNet(ctx) && NetShare.hasInternet(ctx)) {
+                            T.toast(ctx, "This phone has its own internet, so Nova does not take any now. It is used only when this phone has none (16.11).", Toast.LENGTH_LONG).show()
+                            recreate()
+                        } else { startNovaVpn(); recreate() }
+                    }
+                    .setOnCancelListener { recreate() }
+                    .show()
+            } else {
+                roomPhones.filter { it.netIn }.forEach { it.netIn = false; LinkedPhones.save(ctx, it) }
+                Prefs.setUseNova(ctx, false); try { NovaVpn.stop() } catch (_: Throwable) {}
+                syncShareOn(ctx); recreate()
+            }
+        }
+        addCard(listOf(shareRow, useRow))
+        addNote("Path: Wi-Fi first, Bluetooth only when there is no Wi-Fi path. Each phone decides for itself; both buttons start Off.")
+        addCard(listOf(Ui.row(ctx, p, "🧪", "#FF6F00", "16.5", "Internet sharing: status and test", "Per phone: what is missing, test request, hotspot and tethering") {
+                startActivity(Intent(ctx, NetShareActivity::class.java))
+            }))
+        val onlyNoNet = Ui.switchRow(ctx, p, "🛟", "#FF6F00", "16.11", "Take internet from Nova only when this phone has none of its own", Prefs.useNovaOnlyNoNet(ctx)) { Prefs.setUseNovaOnlyNoNet(ctx, it) }
+        val adv = Ui.card(ctx, p)
+        Ui.fill(ctx, p, adv, listOf(Ui.switchRow(ctx, p, "⚡", "#FF6F00", "16.6", "Use the other phone's internet first (even when this phone has internet)", Prefs.netShareForce(ctx)) { Prefs.setNetShareForce(ctx, it) }, onlyNoNet, Ui.row(ctx, p, "🔵", "#FF6F00", "16.9", "Whole-phone internet and Bluetooth tethering helper", "Start or stop the VPN, let Nova switch tethering on") {
+                startActivity(Intent(ctx, NetShareActivity::class.java))
+            }))
+        adv.visibility = if (intent.getStringExtra("focus") in listOf("16.6", "16.9", "16.11")) View.VISIBLE else View.GONE
+        addCard(listOf(Ui.row(ctx, p, "⚙️", col, "", "Advanced", "Use the other phone's internet first, take internet only when none, tethering helper and VPN") {
+            adv.visibility = if (adv.visibility == View.GONE) View.VISIBLE else View.GONE
+        }))
+        content.addView(adv)
+        addNote("Per-phone exceptions are in Trusted phones (16.7).")
+        addNote(NET_NOTE)
     }
 
     private fun openRecords(act: androidx.appcompat.app.AppCompatActivity) = Recorder.openList(act)

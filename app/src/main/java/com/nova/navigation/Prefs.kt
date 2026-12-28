@@ -578,6 +578,12 @@ object Prefs {
     fun setNetShareForce(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share_force", v).apply()
     fun vpnServe(c: Context) = sp(c).getBoolean("vpn_serve", false)
     fun setVpnServe(c: Context, v: Boolean) = sp(c).edit().putBoolean("vpn_serve", v).apply()
+    /** Build 164: this phone uses internet through Nova (Settings 16.8); off until pressed. */
+    fun useNova(c: Context) = sp(c).getBoolean("use_nova", false)
+    fun setUseNova(c: Context, v: Boolean) = sp(c).edit().putBoolean("use_nova", v).apply()
+    /** Build 164: take internet from Nova only when this phone has none of its own (16.11), on by default. */
+    fun useNovaOnlyNoNet(c: Context) = sp(c).getBoolean("use_nova_only_no_net", true)
+    fun setUseNovaOnlyNoNet(c: Context, v: Boolean) = sp(c).edit().putBoolean("use_nova_only_no_net", v).apply()
     fun netShareOn(c: Context) = sp(c).getBoolean("net_share", false)
     fun setNetShareOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share", v).apply()
     fun ftWifi(c: Context) = sp(c).getBoolean("ft_wifi", true)

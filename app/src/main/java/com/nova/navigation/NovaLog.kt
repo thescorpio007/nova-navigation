@@ -21,6 +21,7 @@ object NovaLog {
 
     fun init(context: Context) {
         app = context.applicationContext
+        LinkLog.init(app)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
@@ -79,6 +80,7 @@ object NovaLog {
             val sb = StringBuilder("$ts [$level] $msg\n")
             if (e != null) sb.append(android.util.Log.getStackTraceString(e)).append('\n')
             f.appendText(sb.toString())
+            LinkLog.fromNovaLog(level, msg)
         } catch (_: Throwable) {
             // logging must never crash the app
         }

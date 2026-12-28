@@ -157,10 +157,19 @@ object CarLink {
     }
     fun isConnected(p: Peer): Boolean = sharePeers.contains(p) || peers.contains(p) || p.wifi != null
 
+    /** Build 164: when a Wi-Fi path was lost, per phone address: for the next 2 minutes a send waits up to 30 s for Wi-Fi to come back instead of using Bluetooth. */
+    val wifiLostAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Number of 250 ms steps a send may wait for a Wi-Fi path before Bluetooth is used (only when there is no Wi-Fi path). */
+    fun wifiSteps(p: Peer): Int {
+        val lost = wifiLostAt[p.addr] ?: return 16
+        return if (SystemClock.elapsedRealtime() - lost < 120_000L) 120 else 16
+    }
+
     /** Build 162: the Wi-Fi path did not answer: it is dropped at once, the next try goes over Bluetooth and Wi-Fi is opened again. */
     fun dropWifi(p: Peer, why: String) {
         val w = p.wifi ?: return
-        NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} dropped: $why; Bluetooth is used until Wi-Fi is open again")
+        NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} dropped: $why; Nova waits and retries Wi-Fi; Bluetooth is used only when no Wi-Fi path can open")
+        wifiLostAt[p.addr] = SystemClock.elapsedRealtime()
         p.wifi = null
         try { w.sock.close() } catch (_: Throwable) {}
         wifiOnly.remove(p)
@@ -190,8 +199,12 @@ object CarLink {
                 lastSentAt = SystemClock.elapsedRealtime()
                 return true
             } catch (e: Throwable) {
-                NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} failed (${e.message}): using Bluetooth")
+                NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} failed (${e.message}): Nova retries Wi-Fi; Bluetooth only if no Wi-Fi path can open")
                 p.wifi = null; try { w.sock.close() } catch (_: Throwable) {}
+                wifiLostAt[p.addr] = SystemClock.elapsedRealtime()
+                try { tryWifi(p) } catch (_: Throwable) {}
+                // build 164: the line is not sent over Bluetooth now; the caller waits for Wi-Fi (up to 30 s) and sends it again
+                if (Prefs.ftWifi(ctx ?: return false)) return false
             }
         }
         return try {
@@ -506,6 +519,14 @@ object CarLink {
                     wake()
                 }
             }
+            "lreq" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.owner == p.addr) sendTo(p, JSONObject().put("rm", "lrep").put("b", LinkLog.pack(LinkLog.reportText(c))))
+            }
+            "lrep" -> if (p.room) {
+                val r = Room.get(c) ?: return
+                if (r.mine) LinkLog.putReport(p.addr, p.name, LinkLog.unpack(j.optString("b")))
+            }
             "add", "mem" -> if (p.room) {
                 val r = Room.get(c) ?: return
                 if (r.id != j.optString("id")) return
@@ -573,6 +594,13 @@ object CarLink {
             MemberState(rm?.name?.ifEmpty { m.name } ?: m.name.ifEmpty { m.addr }, m.addr, p != null, if (p == null) "" else pathOf(p), age,
                 rm?.used ?: 0, rm?.seen ?: 0, rm?.acc ?: -1f, rm?.spd ?: -1f, rm?.src ?: "", rm?.age ?: -1.0, rm?.delayMs ?: -1, p?.bld ?: "")
         }
+    }
+
+    /** Build 164: the owner asks every connected room phone for its link log (the answers arrive as "lrep" lines). */
+    fun requestLinkReports(c: Context) {
+        val r = Room.get(c) ?: return
+        if (!r.mine) return
+        for (p in peers.toList()) if (p.room && p.key != null && r.members.any { it.addr == p.addr }) sendTo(p, JSONObject().put("rm", "lreq"))
     }
 
     fun wake() { nextTry.clear(); fails.clear(); wakeSem.release() }
@@ -786,7 +814,11 @@ object CarLink {
                     receive(line, p)
                 }
             } catch (e: Throwable) {
-                if (g == gen) NovaLog.warn("CARLINK", "Link to $name ended: ${e.message}")
+                if (g == gen) {
+                    val m = e.message ?: ""
+                    val hint = if (m.contains("closed", true) || m.contains("-1") || m.contains("timeout", true) || m.contains("reset", true)) " (the other phone is probably out of Bluetooth range, or Bluetooth or Nova was closed there)" else ""
+                    NovaLog.warn("CARLINK", "Link to $name ended: $m$hint")
+                }
             } finally {
                 peers.remove(p)
                 try { s.close() } catch (_: Throwable) {}

@@ -219,9 +219,11 @@ object FileTransfer {
             if (p.wifi == null) {
                 CarLink.tryWifi(p)
                 var w = 0
-                while (p.wifi == null && w < 16) { try { Thread.sleep(250) } catch (_: Throwable) {}; w++ }
-                if (p.wifi == null) note("No Wi-Fi path to ${p.name}: using Bluetooth")
+                val maxW = CarLink.wifiSteps(p)
+                while (p.wifi == null && w < maxW) { try { Thread.sleep(250) } catch (_: Throwable) {}; w++; if (w % 8 == 0) CarLink.tryWifi(p) }
+                if (p.wifi == null) note("No Wi-Fi path to ${p.name}: using Bluetooth (there is no Wi-Fi path)")
             }
+            var usedWifi = p.wifi != null
             if (!CarLink.sendTo(p, JSONObject().put("ft", "start").put("tid", tid).put("name", name).put("size", it.size).put("sha", hash))) return false
             val ok = awaitReply(tid, 20) ?: run { note("No answer from ${p.name} for $name over ${CarLink.pathOf(p)}"); CarLink.dropWifi(p, "no answer"); return false }
             if (ok.optString("ft") == "no") {
@@ -237,6 +239,15 @@ object FileTransfer {
                 var sinceAck = 0
                 while (off < it.size) {
                     if (!CarLink.isConnected(p)) { note("Link to ${p.name} lost during $name; it continues when the link is back"); return false }
+                    if (p.wifi != null) usedWifi = true
+                    else if (usedWifi) {
+                        // build 164: Wi-Fi stopped in the middle of a file: wait and retry Wi-Fi only; Bluetooth is used only when no Wi-Fi path comes back
+                        note("Wi-Fi to ${p.name} stopped during $name: waiting for Wi-Fi (Bluetooth is not used while Wi-Fi is possible)")
+                        var w2 = 0
+                        while (p.wifi == null && w2 < 120) { if (w2 % 8 == 0) CarLink.tryWifi(p); try { Thread.sleep(250) } catch (_: Throwable) {}; w2++ }
+                        note(if (p.wifi != null) "Wi-Fi to ${p.name} is back: $name continues over Wi-Fi" else "Wi-Fi to ${p.name} did not come back in 30 s: $name continues over Bluetooth")
+                        if (p.wifi == null) usedWifi = false
+                    }
                     val n = ins.read(buf, 0, if (p.wifi != null) WIFI_CHUNK else CHUNK); if (n <= 0) break
                     if (!CarLink.sendTo(p, JSONObject().put("ft", "d").put("tid", tid).put("o", off).put("b", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)))) return false
                     off += n; sinceAck++
