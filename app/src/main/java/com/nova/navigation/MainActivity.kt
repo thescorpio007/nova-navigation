@@ -1127,7 +1127,6 @@ class MainActivity : NovaActivity() {
     /** Build 155: wide screen, panel open: the search bar takes the full panel width and the four shortcut buttons are in a row below it. */
     private fun layoutSplit(open: Boolean) {
         val row = splitRowV ?: return; val bar = splitBar ?: return; val chips = splitChips ?: return
-        if (!sideMode) return
         val vertical = open
         row.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         bar.layoutParams = if (vertical) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
@@ -1224,8 +1223,8 @@ class MainActivity : NovaActivity() {
             (sheet.layoutParams as FrameLayout.LayoutParams).height = -1
             sheet.setPadding(dp(10), dp(14), dp(10), dp(8))
             sheet.requestLayout()
-            layoutSplit(true)
         }
+        layoutSplit(true)   // build 158: phones too: the address bar takes the full width, the shortcut buttons go below it
         // Build 155: on a wide screen the panel only covers the left side: the buttons on the right stay
         if (!sideMode) { recenterBtn?.visibility = View.GONE; mapCol?.visibility = View.GONE }
         if (searchBox.text.toString().trim().length < 3) showRecents()
@@ -1239,8 +1238,8 @@ class MainActivity : NovaActivity() {
             (sheet.layoutParams as FrameLayout.LayoutParams).height = -2
             sheet.setPadding(dp(10), dp(8), dp(10), dp(8))
             sheet.requestLayout()
-            layoutSplit(false)
         }
+        layoutSplit(false)
         updateClear()
         clearSearchPins()
         searchBox.clearFocus()
