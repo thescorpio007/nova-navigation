@@ -1571,12 +1571,13 @@ object CarLink {
                         if (finished.get()) return@thread
                         var sock: BluetoothSocket? = null
                         try {
-                            sock = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
-                            sock.connect()
-                            if (!finished.compareAndSet(false, true)) { try { sock.close() } catch (_: Throwable) {}; return@thread }
+                            val s2 = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
+                            sock = s2
+                            s2.connect()
+                            if (!finished.compareAndSet(false, true)) { try { s2.close() } catch (_: Throwable) {}; return@thread }
                             searchNote = ""
                             NovaLog.info("CARLINK", "Numbers link: connected to " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " found by the Bluetooth search")
-                            numType(ad, dev, cx, g, ask, done, sock)
+                            numType(ad, dev, cx, g, ask, done, s2)
                             return@thread
                         } catch (e: Throwable) {
                             try { sock?.close() } catch (_: Throwable) {}
