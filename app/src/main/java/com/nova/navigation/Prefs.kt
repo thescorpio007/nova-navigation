@@ -574,6 +574,9 @@ object Prefs {
     /** Build 107: file transfer on this phone (Settings 23.1), off until switched on. */
     fun ftOn(c: Context) = sp(c).getBoolean("ft_on", false)
     fun setFtOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("ft_on", v).apply()
+    /** Build 172: the offline Nova map is always drawn in day colours (default on). */
+    fun offlineDay(c: Context) = sp(c).getBoolean("offline_day", true)
+    fun setOfflineDay(c: Context, v: Boolean) = sp(c).edit().putBoolean("offline_day", v).apply()
     fun netShareForce(c: Context) = sp(c).getBoolean("net_share_force", false)
     fun setNetShareForce(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share_force", v).apply()
     fun vpnServe(c: Context) = sp(c).getBoolean("vpn_serve", false)

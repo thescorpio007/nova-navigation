@@ -192,6 +192,13 @@ object Providers {
 
     fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null, only: List<String>? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val via = via0 ?: activeVia
+        // Build 172: no internet: Nova makes the route itself from the saved maps
+        if (via.isEmpty() && only == null && !NovaTiles.online(c) && NovaTiles.hasAny(c)) {
+            val o = NovaRouter.routes(c, from, to, lang, avoid(c))
+            if (!o.first.isNullOrEmpty()) { note = "No internet: this route is made by Nova from the saved map (no live traffic)"; return o }
+            NovaLog.warn("ROUTE", "Offline route not made: ${o.second?.message}")
+            return o
+        }
         var fail: Routing.Failure? = null
         val ord = only ?: order(c)
         for ((i, p) in ord.withIndex()) {
@@ -281,6 +288,7 @@ object Providers {
         if (via.isNotEmpty()) return base.first?.let { it.take(max) to null } ?: base
         val list = base.first
         if (list.isNullOrEmpty()) return base
+        if (list[0].provider == "nova") return list.take(max) to null
         val token = Prefs.mapboxToken(c)
         val viaMapbox = Prefs.routeVariants(c) && token.isNotBlank() && on.firstOrNull() == Prefs.MAPBOX && note == null
         val all = ArrayList<Routing.RouteInfo>(list)
@@ -326,6 +334,17 @@ object Providers {
             hwRes?.let { all.addAll(it) }
             // The traffic-free routes carry no traffic time; keep the fastest among the traffic-aware ones.
             fastest = (list + listOfNotNull(noToll, lessHw)).minByOrNull { it.durationS } ?: list[0]
+        }
+        // Build 172: "Fastest" is the quickest route of ALL providers, not only of the first one that answered
+        run {
+            val cand = ArrayList<Routing.RouteInfo>()
+            synchronized(pooled) { pooled.forEach { cand.add(it.second) } }
+            synchronized(corr) { cand.addAll(corr) }
+            val q = cand.minByOrNull { it.durationS }
+            if (q != null && q.durationS < fastest.durationS - 30) {
+                NovaLog.info("ROUTE", "Fastest is ${if (q.provider.isEmpty()) "another provider" else name(q.provider)}: ${Math.round(q.durationS / 60.0)} min instead of ${Math.round(fastest.durationS / 60.0)} min")
+                fastest = q
+            }
         }
         val kept = ArrayList<Routing.RouteInfo>()
         fun add(r: Routing.RouteInfo?, tag: String) {

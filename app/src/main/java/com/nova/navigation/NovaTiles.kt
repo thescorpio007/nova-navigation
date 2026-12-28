@@ -831,7 +831,8 @@ object NovaTiles {
         return try {
             val p = ensureServer(c)
             val maxz = maps.maxOf { it.maxz }.coerceIn(5, 15)
-            val layers = c.assets.open("novamap/layers_" + (if (night) "dark" else "light") + ".json").bufferedReader().use { it.readText() }
+            val dark = night && !Prefs.offlineDay(c)
+            val layers = c.assets.open("novamap/layers_" + (if (dark) "dark" else "light") + ".json").bufferedReader().use { it.readText() }
             "{\"version\":8,\"name\":\"Nova offline map\",\"sources\":{\"protomaps\":{\"type\":\"vector\",\"tiles\":[\"http://127.0.0.1:$p/t/{z}/{x}/{y}.mvt\"],\"minzoom\":0,\"maxzoom\":$maxz,\"attribution\":\"OpenStreetMap contributors\"}}," +
                 "\"glyphs\":\"http://127.0.0.1:$p/f/{fontstack}/{range}.pbf\",\"layers\":" + layers + "}"
         } catch (e: Throwable) {

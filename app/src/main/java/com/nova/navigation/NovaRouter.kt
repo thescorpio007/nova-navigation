@@ -1,0 +1,571 @@
+package com.nova.navigation
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import com.mapbox.geojson.Point
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.PriorityQueue
+import java.util.zip.GZIPInputStream
+import kotlin.math.*
+
+/**
+ * Build 172: Nova's own road router for when there is no internet. It reads the roads out of the saved Nova maps
+ * (the same vector tiles that draw the map), builds a road network for the corridor between start and target,
+ * and finds the quickest route by time with A*. Roads get a typical speed for their class (motorway, main road, street...).
+ * Honest limits: no live traffic, and one-way streets, banned turns and speed limits are only used when the map tiles carry them.
+ */
+object NovaRouter {
+    private const val Z_LO = 12
+    private const val INF = Float.POSITIVE_INFINITY
+    @Volatile private var keysLogged = false
+
+    // ------------------------------------------------------------------ small containers
+    private class IA(cap: Int = 1024) {
+        var a = IntArray(cap); var n = 0
+        fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
+    }
+    private class FA(cap: Int = 1024) {
+        var a = FloatArray(cap); var n = 0
+        fun add(v: Float) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
+    }
+    private class LongMap {
+        var cap = 1 shl 16
+        var keys = LongArray(cap) { Long.MIN_VALUE }
+        var vals = IntArray(cap)
+        var size = 0
+        private fun idx(k: Long, m: Int): Int { var h = k * -7046029254386353131L; h = h xor (h ushr 32); return h.toInt() and (m - 1) }
+        fun get(k: Long): Int {
+            var i = idx(k, cap)
+            while (true) { val kk = keys[i]; if (kk == Long.MIN_VALUE) return -1; if (kk == k) return vals[i]; i = (i + 1) and (cap - 1) }
+        }
+        fun put(k: Long, v: Int) {
+            if (size * 2 >= cap) grow()
+            var i = idx(k, cap)
+            while (true) {
+                val kk = keys[i]
+                if (kk == Long.MIN_VALUE) { keys[i] = k; vals[i] = v; size++; return }
+                if (kk == k) { vals[i] = v; return }
+                i = (i + 1) and (cap - 1)
+            }
+        }
+        private fun grow() {
+            val ok = keys; val ov = vals
+            cap *= 2; keys = LongArray(cap) { Long.MIN_VALUE }; vals = IntArray(cap); size = 0
+            for (i in ok.indices) if (ok[i] != Long.MIN_VALUE) put(ok[i], ov[i])
+        }
+    }
+
+    // ------------------------------------------------------------------ the graph
+    private class Graph {
+        val map = LongMap()
+        val lon = IA(); val lat = IA(); val head = IA()
+        val eto = IA(); val enext = IA(); val ecost = FA(); val elen = FA(); val ename = IA(); val ecls = IA()
+        val names = ArrayList<String>(); val nameIdx = HashMap<String, Int>()
+        val joinNode = IA(); val joinName = IA()
+        fun newNode(lo: Int, la: Int): Int { val i = lon.n; lon.add(lo); lat.add(la); head.add(-1); return i }
+        fun node(lo: Double, la: Double): Int {
+            val qx = Math.round(lo * 1e5); val qy = Math.round(la * 1e5)
+            val key = (qx + 20_000_000L) * 40_000_000L + (qy + 10_000_000L)
+            var i = map.get(key)
+            if (i < 0) { i = newNode(qx.toInt(), qy.toInt()); map.put(key, i) }
+            return i
+        }
+        fun nameOf(s: String): Int { val e = nameIdx[s]; if (e != null) return e; names.add(s); nameIdx[s] = names.size - 1; return names.size - 1 }
+        fun dist(a: Int, b: Int): Double = distE5(lon.a[a], lat.a[a], lon.a[b], lat.a[b])
+        private fun one(a: Int, b: Int, len: Float, cost: Float, name: Int, cls: Int) {
+            eto.add(b); enext.add(head.a[a]); head.a[a] = eto.n - 1
+            ecost.add(cost); elen.add(len); ename.add(name); ecls.add(cls)
+        }
+        /** Edges are added in pairs: id e (a to b) and e xor 1 (b to a). A forbidden direction costs infinity. */
+        fun edge(a: Int, b: Int, len: Float, secs: Float, name: Int, cls: Int, fwd: Boolean, back: Boolean) {
+            one(a, b, len, if (fwd) secs else INF, name, cls)
+            one(b, a, len, if (back) secs else INF, name, cls)
+        }
+    }
+
+    private fun distE5(lo1: Int, la1: Int, lo2: Int, la2: Int): Double {
+        val dx = (lo1 - lo2) * 1e-5 * 111320.0 * cos(Math.toRadians(la1 * 1e-5))
+        val dy = (la1 - la2) * 1e-5 * 110540.0
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    // ------------------------------------------------------------------ vector tile reading (roads layer only)
+    private class Pb(val b: ByteArray, var p: Int, val end: Int) {
+        fun more() = p < end
+        fun varint(): Long {
+            var r = 0L; var s = 0
+            while (p < end) { val v = b[p++].toInt(); r = r or ((v and 0x7f).toLong() shl s); if (v and 0x80 == 0) return r; s += 7 }
+            return r
+        }
+        fun skip(wt: Int) { when (wt) { 0 -> varint(); 1 -> p += 8; 2 -> { val n = varint().toInt(); p += n }; 5 -> p += 4; else -> p = end } }
+    }
+
+    private class Road(val kind: String, val detail: String, val name: String, val ref: String, val oneway: Int, val link: Boolean, val maxKmh: Int, val lines: List<IntArray>)
+    private class Decoded(val extent: Int, val roads: List<Road>)
+
+    private fun value(b: ByteArray, s: Int, e: Int): Any? {
+        val r = Pb(b, s, e); var out: Any? = null
+        while (r.more()) {
+            val tag = r.varint().toInt(); val f = tag shr 3; val wt = tag and 7
+            when (f) {
+                1 -> { val n = r.varint().toInt(); out = String(b, r.p, n, Charsets.UTF_8); r.p += n }
+                2 -> { out = java.lang.Float.intBitsToFloat((b[r.p].toInt() and 0xff) or ((b[r.p + 1].toInt() and 0xff) shl 8) or ((b[r.p + 2].toInt() and 0xff) shl 16) or ((b[r.p + 3].toInt() and 0xff) shl 24)).toDouble(); r.p += 4 }
+                3 -> { var l = 0L; for (i in 7 downTo 0) l = (l shl 8) or (b[r.p + i].toLong() and 0xff); out = java.lang.Double.longBitsToDouble(l); r.p += 8 }
+                4, 5 -> out = r.varint().toDouble()
+                6 -> { val v = r.varint(); out = ((v ushr 1) xor -(v and 1)).toDouble() }
+                7 -> out = r.varint() != 0L
+                else -> r.skip(wt)
+            }
+        }
+        return out
+    }
+
+    private fun zz(v: Int) = (v ushr 1) xor -(v and 1)
+
+    private fun lines(g: IntArray): List<IntArray> {
+        val out = ArrayList<IntArray>()
+        var x = 0; var y = 0; var cur = IA(); var i = 0
+        while (i < g.size) {
+            val cmd = g[i++]; val id = cmd and 7; val cnt = cmd shr 3
+            when (id) {
+                1 -> for (k in 0 until cnt) {
+                    x += zz(g[i++]); y += zz(g[i++])
+                    if (cur.n >= 4) out.add(cur.a.copyOf(cur.n))
+                    cur = IA(16); cur.add(x); cur.add(y)
+                }
+                2 -> for (k in 0 until cnt) { x += zz(g[i++]); y += zz(g[i++]); cur.add(x); cur.add(y) }
+                else -> {}
+            }
+        }
+        if (cur.n >= 4) out.add(cur.a.copyOf(cur.n))
+        return out
+    }
+
+    private fun onewayOf(v: Any?): Int = when (v) {
+        null -> 0
+        is Boolean -> if (v) 1 else 0
+        is Double -> if (v > 0) 1 else if (v < 0) -1 else 0
+        is String -> when (v.lowercase()) { "yes", "true", "1", "forward" -> 1; "-1", "reverse" -> -1; else -> 0 }
+        else -> 0
+    }
+
+    private fun decodeRoads(b: ByteArray): Decoded? {
+        val top = Pb(b, 0, b.size)
+        while (top.more()) {
+            val tag = top.varint().toInt(); val f = tag shr 3; val wt = tag and 7
+            if (f != 3 || wt != 2) { top.skip(wt); continue }
+            val n = top.varint().toInt(); val lend = top.p + n
+            val r = Pb(b, top.p, lend); top.p = lend
+            var name = ""; var extent = 4096
+            val keys = ArrayList<String>(); val vals = ArrayList<IntArray>(); val feats = ArrayList<IntArray>()
+            while (r.more()) {
+                val t = r.varint().toInt(); val ff = t shr 3; val ww = t and 7
+                when {
+                    ff == 1 && ww == 2 -> { val l = r.varint().toInt(); name = String(b, r.p, l, Charsets.UTF_8); r.p += l }
+                    ff == 2 && ww == 2 -> { val l = r.varint().toInt(); feats.add(intArrayOf(r.p, r.p + l)); r.p += l }
+                    ff == 3 && ww == 2 -> { val l = r.varint().toInt(); keys.add(String(b, r.p, l, Charsets.UTF_8)); r.p += l }
+                    ff == 4 && ww == 2 -> { val l = r.varint().toInt(); vals.add(intArrayOf(r.p, r.p + l)); r.p += l }
+                    ff == 5 && ww == 0 -> extent = r.varint().toInt()
+                    else -> r.skip(ww)
+                }
+            }
+            if (name != "roads") continue
+            if (!keysLogged) { keysLogged = true; NovaLog.info("OFFROUTE", "Road tile properties: " + keys.joinToString(",")) }
+            val cache = HashMap<Int, Any?>()
+            val out = ArrayList<Road>()
+            for (fr in feats) {
+                val q = Pb(b, fr[0], fr[1]); var type = 0; var tags: IntArray? = null; var geom: IntArray? = null
+                while (q.more()) {
+                    val t = q.varint().toInt(); val ff = t shr 3; val ww = t and 7
+                    when {
+                        ff == 2 && ww == 2 -> { val l = q.varint().toInt(); val e = q.p + l; val tmp = IA(16); val rr = Pb(b, q.p, e); while (rr.more()) tmp.add(rr.varint().toInt()); tags = tmp.a.copyOf(tmp.n); q.p = e }
+                        ff == 3 && ww == 0 -> type = q.varint().toInt()
+                        ff == 4 && ww == 2 -> { val l = q.varint().toInt(); val e = q.p + l; val tmp = IA(64); val rr = Pb(b, q.p, e); while (rr.more()) tmp.add(rr.varint().toInt()); geom = tmp.a.copyOf(tmp.n); q.p = e }
+                        else -> q.skip(ww)
+                    }
+                }
+                val g = geom ?: continue
+                if (type != 2) continue
+                var kind = ""; var detail = ""; var nm = ""; var ref = ""; var ow = 0; var link = false; var mx = 0
+                val tg = tags
+                if (tg != null) {
+                    var i = 0
+                    while (i + 1 < tg.size) {
+                        val ki = tg[i]; val vi = tg[i + 1]; i += 2
+                        if (ki < 0 || ki >= keys.size || vi < 0 || vi >= vals.size) continue
+                        val k = keys[ki]
+                        val want = k == "kind" || k == "kind_detail" || k == "name" || k == "ref" || k == "is_link" || k.startsWith("oneway") || k.startsWith("maxspeed")
+                        if (!want) continue
+                        val v = if (cache.containsKey(vi)) cache[vi] else { val vr = vals[vi]; val pv = value(b, vr[0], vr[1]); cache[vi] = pv; pv }
+                        when {
+                            k == "kind" -> kind = v?.toString() ?: ""
+                            k == "kind_detail" -> detail = v?.toString() ?: ""
+                            k == "name" -> nm = v?.toString() ?: ""
+                            k == "ref" -> ref = v?.toString() ?: ""
+                            k == "is_link" -> link = v != false
+                            k.startsWith("oneway") -> ow = onewayOf(v)
+                            k.startsWith("maxspeed") -> mx = when (v) { is Double -> v.toInt(); is String -> v.filter { it.isDigit() }.toIntOrNull() ?: 0; else -> 0 }
+                        }
+                    }
+                }
+                out.add(Road(kind, detail, nm, ref, ow, link, mx, lines(g)))
+            }
+            return Decoded(if (extent <= 0) 4096 else extent, out)
+        }
+        return null
+    }
+
+    /** Typical driving speed in km/h for a road; 0 = not a road for cars. */
+    private fun speedOf(r: Road): Int {
+        if (r.kind == "path" || r.kind == "rail" || r.kind == "ferry" || r.kind == "other" || r.kind == "") return 0
+        if (r.detail == "pedestrian" || r.detail == "footway" || r.detail == "cycleway" || r.detail == "steps" || r.detail == "track" || r.detail == "path") return 0
+        var s = when {
+            r.link -> 45
+            r.kind == "highway" -> if (r.detail == "motorway") 105 else if (r.detail == "trunk") 90 else 80
+            r.kind == "major_road" -> 65
+            r.kind == "medium_road" -> 50
+            r.kind == "minor_road" -> if (r.detail == "service") 15 else 30
+            else -> 30
+        }
+        if (r.maxKmh in 10..140) s = min(s, max(15, (r.maxKmh * 0.92).toInt()))
+        return s
+    }
+
+    private fun clsOf(r: Road): Int = when { r.kind == "highway" -> 5; r.kind == "major_road" -> 4; r.link -> 3; r.kind == "medium_road" -> 3; else -> 2 }
+
+    // ------------------------------------------------------------------ tiles from the saved maps
+    private class Src(val db: SQLiteDatabase, val maxz: Int)
+
+    private fun tile(srcs: List<Src>, z: Int, x: Int, y: Int): ByteArray? {
+        for (s in srcs) {
+            if (z > s.maxz) continue
+            try {
+                val cur = s.db.rawQuery("select d from tiles where z=? and x=? and y=?", arrayOf(z.toString(), x.toString(), y.toString()))
+                var raw: ByteArray? = null
+                if (cur.moveToFirst()) raw = cur.getBlob(0)
+                cur.close()
+                if (raw != null && raw.isNotEmpty()) {
+                    return if (raw.size >= 2 && (raw[0].toInt() and 0xff) == 0x1f && (raw[1].toInt() and 0xff) == 0x8b) GZIPInputStream(ByteArrayInputStream(raw)).readBytes() else raw
+                }
+            } catch (_: Throwable) {}
+        }
+        return null
+    }
+
+    private fun lonOf(z: Int, tx: Int, px: Double, e: Int) = (tx + px / e) / (1 shl z).toDouble() * 360.0 - 180.0
+    private fun latOf(z: Int, ty: Int, py: Double, e: Int): Double {
+        val n = PI - 2.0 * PI * (ty + py / e) / (1 shl z).toDouble()
+        return Math.toDegrees(atan(sinh(n)))
+    }
+    private fun tileX(lon: Double, z: Int) = floor((lon + 180.0) / 360.0 * (1 shl z)).toInt()
+    private fun tileY(lat: Double, z: Int): Int {
+        val r = Math.toRadians(lat.coerceIn(-85.0, 85.0))
+        return floor((1.0 - ln(tan(r) + 1.0 / cos(r)) / PI) / 2.0 * (1 shl z)).toInt()
+    }
+
+    /** Liang-Barsky: 0 = outside the box, 1 = unchanged, 2 = shortened (tmp has the result, tmp[0..1] start, tmp[2..3] end). */
+    private fun clip(x0: Double, y0: Double, x1: Double, y1: Double, bx0: Double, by0: Double, bx1: Double, by1: Double, flags: BooleanArray, tmp: DoubleArray): Int {
+        var t0 = 0.0; var t1 = 1.0
+        val dx = x1 - x0; val dy = y1 - y0
+        val p = doubleArrayOf(-dx, dx, -dy, dy)
+        val q = doubleArrayOf(x0 - bx0, bx1 - x0, y0 - by0, by1 - y0)
+        for (i in 0 until 4) {
+            if (p[i] == 0.0) { if (q[i] < 0) return 0 }
+            else {
+                val r = q[i] / p[i]
+                if (p[i] < 0) { if (r > t1) return 0; if (r > t0) t0 = r }
+                else { if (r < t0) return 0; if (r < t1) t1 = r }
+            }
+        }
+        tmp[0] = x0 + t0 * dx; tmp[1] = y0 + t0 * dy; tmp[2] = x0 + t1 * dx; tmp[3] = y0 + t1 * dy
+        flags[0] = t0 > 0.0; flags[1] = t1 < 1.0
+        return if (flags[0] || flags[1]) 2 else 1
+    }
+
+    private fun addTile(g: Graph, z: Int, tx: Int, ty: Int, data: ByteArray, box: DoubleArray?, avoidHw: Boolean): Int {
+        val d = decodeRoads(data) ?: return 0
+        val e = d.extent
+        val b = if (box == null) doubleArrayOf(0.0, 0.0, e.toDouble(), e.toDouble()) else doubleArrayOf(box[0] * e, box[1] * e, box[2] * e, box[3] * e)
+        val fl = BooleanArray(2)
+        val res = DoubleArray(4)
+        var segs = 0
+        for (r in d.roads) {
+            val sp = speedOf(r)
+            if (sp <= 0) continue
+            val nm = g.nameOf(r.ref + "|" + r.name)
+            val cls = clsOf(r)
+            val ms = (sp / 3.6).toFloat()
+            val fwd = r.oneway >= 0; val back = r.oneway <= 0
+            val pen = if (avoidHw && r.kind == "highway") 6f else 1f
+            for (ln in r.lines) {
+                var k = 0
+                while (k + 3 < ln.size) {
+                    val c = clip(ln[k].toDouble(), ln[k + 1].toDouble(), ln[k + 2].toDouble(), ln[k + 3].toDouble(), b[0], b[1], b[2], b[3], fl, res)
+                    k += 2
+                    if (c == 0) continue
+                    val a = g.node(lonOf(z, tx, res[0], e), latOf(z, ty, res[1], e))
+                    val bn = g.node(lonOf(z, tx, res[2], e), latOf(z, ty, res[3], e))
+                    if (a == bn) continue
+                    if (c == 2) {
+                        if (fl[0]) { g.joinNode.add(a); g.joinName.add(nm) }
+                        if (fl[1]) { g.joinNode.add(bn); g.joinName.add(nm) }
+                    }
+                    val len = g.dist(a, bn).toFloat()
+                    g.edge(a, bn, len, len / ms * pen, nm, cls, fwd, back)
+                    segs++
+                }
+            }
+        }
+        return segs
+    }
+
+    private fun joinSeams(g: Graph) {
+        val cells = HashMap<Long, IA>()
+        fun ck(lo: Int, la: Int) = (lo / 70).toLong() * 1_000_000L + (la / 70).toLong()
+        for (i in 0 until g.joinNode.n) {
+            val n = g.joinNode.a[i]
+            cells.getOrPut(ck(g.lon.a[n], g.lat.a[n])) { IA(4) }.add(i)
+        }
+        var joined = 0
+        for (i in 0 until g.joinNode.n) {
+            val a = g.joinNode.a[i]
+            val cx = g.lon.a[a] / 70; val cy = g.lat.a[a] / 70
+            for (dx in -1..1) for (dy in -1..1) {
+                val list = cells[cx.toLong() * 1_000_000L + cy.toLong() + dx * 1_000_000L + dy] ?: continue
+                for (t in 0 until list.n) {
+                    val j = list.a[t]
+                    val b = g.joinNode.a[j]
+                    if (b <= a) continue
+                    val na = g.joinName.a[i]; val nb = g.joinName.a[j]
+                    if (na != nb && g.names[na].length > 1 && g.names[nb].length > 1) continue
+                    val d = g.dist(a, b)
+                    if (d > 9.0 || d < 0.01) continue
+                    g.edge(a, b, d.toFloat(), (d / 8.0).toFloat(), na, 2, true, true)
+                    joined++
+                }
+            }
+        }
+        NovaLog.info("OFFROUTE", "Joined $joined tile seams")
+    }
+
+    // ------------------------------------------------------------------ the search
+    private class Found(val nodes: IntArray, val edges: IntArray, val cost: Double)
+
+    private fun nearest(g: Graph, lo: Double, la: Double, k: Int, maxM: Double, limit: Int): List<Pair<Int, Double>> {
+        val qx = Math.round(lo * 1e5).toInt(); val qy = Math.round(la * 1e5).toInt()
+        val best = ArrayList<Pair<Int, Double>>()
+        for (i in 0 until limit) {
+            if (g.head.a[i] < 0) continue
+            val d = distE5(qx, qy, g.lon.a[i], g.lat.a[i])
+            if (d > maxM) continue
+            if (best.size < k || d < best.last().second) {
+                best.add(i to d); best.sortBy { it.second }
+                while (best.size > k) best.removeAt(best.size - 1)
+            }
+        }
+        return best
+    }
+
+    private fun astar(g: Graph, src: Int, snk: Int, pen: FloatArray?): Found? {
+        val n = g.lon.n
+        val dist = FloatArray(n) { INF }
+        val prevN = IntArray(n) { -1 }
+        val prevE = IntArray(n) { -1 }
+        val done = BooleanArray(n)
+        val tl = g.lon.a[snk]; val tb = g.lat.a[snk]
+        val vmax = 110.0 / 3.6
+        fun h(i: Int): Float = (distE5(g.lon.a[i], g.lat.a[i], tl, tb) / vmax).toFloat()
+        val pq = PriorityQueue<Long>()
+        dist[src] = 0f
+        pq.add((java.lang.Float.floatToIntBits(h(src)).toLong() shl 32) or src.toLong())
+        var pops = 0
+        while (pq.isNotEmpty()) {
+            val top = pq.poll()!!
+            val u = (top and 0xffffffffL).toInt()
+            if (done[u]) continue
+            done[u] = true
+            if (u == snk) break
+            if (++pops > 6_000_000) return null
+            var e = g.head.a[u]
+            while (e >= 0) {
+                var c = g.ecost.a[e]
+                if (c != INF) {
+                    if (pen != null && e < pen.size) c *= pen[e]
+                    val v = g.eto.a[e]
+                    val nd = dist[u] + c
+                    if (nd < dist[v]) {
+                        dist[v] = nd; prevN[v] = u; prevE[v] = e
+                        pq.add((java.lang.Float.floatToIntBits(nd + h(v)).toLong() shl 32) or v.toLong())
+                    }
+                }
+                e = g.enext.a[e]
+            }
+        }
+        if (dist[snk] == INF) return null
+        val ns = ArrayList<Int>(); val es = ArrayList<Int>()
+        var x = snk
+        while (x != -1) { ns.add(x); if (prevE[x] >= 0) es.add(prevE[x]); x = prevN[x] }
+        ns.reverse(); es.reverse()
+        return Found(ns.toIntArray(), es.toIntArray(), dist[snk].toDouble())
+    }
+
+    // ------------------------------------------------------------------ result
+    private fun bearing(a: Point, b: Point): Double {
+        val y = sin(Math.toRadians(b.longitude() - a.longitude())) * cos(Math.toRadians(b.latitude()))
+        val x = cos(Math.toRadians(a.latitude())) * sin(Math.toRadians(b.latitude())) - sin(Math.toRadians(a.latitude())) * cos(Math.toRadians(b.latitude())) * cos(Math.toRadians(b.longitude() - a.longitude()))
+        return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+    }
+
+    private fun modifier(d: Double): String {
+        val a = abs(d)
+        val side = if (d > 0) "right" else "left"
+        return when { a < 25 -> "straight"; a < 60 -> "slight $side"; a < 125 -> side; else -> "sharp $side" }
+    }
+
+    private fun build(g: Graph, f: Found, from: Point, to: Point, lang: String, tag: String): Routing.RouteInfo {
+        // route points: the real start, every road node, the real target (virtual first and last nodes are left out)
+        val pts = ArrayList<Point>()
+        pts.add(from)
+        for (i in 1 until f.nodes.size - 1) pts.add(Point.fromLngLat(g.lon.a[f.nodes[i]] * 1e-5, g.lat.a[f.nodes[i]] * 1e-5))
+        pts.add(to)
+        // per-segment name and time (segment i joins pts[i] and pts[i+1])
+        val segName = IntArray(pts.size - 1) { -1 }
+        val segSec = DoubleArray(pts.size - 1)
+        val segLen = DoubleArray(pts.size - 1)
+        for (i in 0 until pts.size - 1) {
+            segLen[i] = Routing.distM(pts[i], pts[i + 1])
+            val ei = i // edge i joins nodes[i] and nodes[i+1]; nodes[0] is virtual, so edge i is the walk to the first road node
+            if (ei < f.edges.size) { segSec[i] = g.ecost.a[f.edges[ei]].toDouble(); val nm = g.ename.a[f.edges[ei]]; segName[i] = nm }
+        }
+        var total = 0.0; var totalS = 0.0
+        for (i in segLen.indices) { total += segLen[i]; totalS += segSec[i] }
+        fun nm(i: Int): String = if (i < 0 || segName[i] < 0) "" else g.names[segName[i]].substringAfter('|')
+        fun rf(i: Int): String = if (i < 0 || segName[i] < 0) "" else g.names[segName[i]].substringBefore('|')
+        val steps = JSONArray()
+        var startIdx = 0
+        var stepDist = 0.0; var stepSec = 0.0
+        var curName = nm(1.coerceAtMost(segName.size - 1)); var curRef = rf(1.coerceAtMost(segName.size - 1))
+        fun backPoint(i: Int): Point { var j = i; var d = 0.0; while (j > 0 && d < 30.0) { d += segLen[j - 1]; j-- }; return pts[j] }
+        fun aheadPoint(i: Int): Point { var j = i; var d = 0.0; while (j < pts.size - 1 && d < 30.0) { d += segLen[j]; j++ }; return pts[j] }
+        fun addStep(type: String, mod: String, atIdx: Int, name: String, ref: String, dist: Double, sec: Double, bIn: Double, bOut: Double) {
+            val m = JSONObject().put("type", type).put("bearing_before", bIn.toInt()).put("bearing_after", bOut.toInt())
+                .put("location", JSONArray().put(pts[atIdx].longitude()).put(pts[atIdx].latitude()))
+            if (mod.isNotEmpty()) m.put("modifier", mod)
+            steps.put(JSONObject().put("distance", dist).put("duration", sec).put("name", name).put("ref", ref).put("driving_side", "right").put("maneuver", m))
+        }
+        var pendType = "depart"; var pendMod = ""; var pendIn = 0.0
+        var pendOut = bearing(pts[0], aheadPoint(0))
+        for (i in 1 until pts.size - 1) {
+            val bIn = bearing(backPoint(i), pts[i]); val bOut = bearing(pts[i], aheadPoint(i))
+            var d = bOut - bIn; while (d > 180) d -= 360; while (d < -180) d += 360
+            val n2 = nm(i); val r2 = rf(i)
+            val nameChanged = (n2.isNotEmpty() || r2.isNotEmpty()) && (n2 != curName || r2 != curRef)
+            val turn = abs(d) >= 35.0
+            stepDist += segLen[i - 1]; stepSec += segSec[i - 1]
+            if ((turn || nameChanged) && stepDist > 25.0) {
+                addStep(pendType, pendMod, startIdx, curName, curRef, stepDist, stepSec, pendIn, pendOut)
+                startIdx = i; stepDist = 0.0; stepSec = 0.0
+                pendType = if (turn) "turn" else "new name"; pendMod = if (turn) modifier(d) else "straight"; pendIn = bIn; pendOut = bOut
+                if (n2.isNotEmpty() || r2.isNotEmpty()) { curName = n2; curRef = r2 }
+            }
+        }
+        stepDist += segLen[pts.size - 2]; stepSec += segSec[pts.size - 2]
+        addStep(pendType, pendMod, startIdx, curName, curRef, stepDist, stepSec, pendIn, pendOut)
+        addStep("arrive", "", pts.size - 1, "", "", 0.0, 0.0, bearing(backPoint(pts.size - 1), pts[pts.size - 1]), 0.0)
+        val leg = JSONObject().put("steps", steps)
+        val parsed = Instr.fill(Routing.parseSteps(JSONObject().put("legs", JSONArray().put(leg))), lang)
+        val r = Routing.RouteInfo(pts, total, totalS, null, parsed)
+        r.tag = tag; r.provider = "nova"
+        return r
+    }
+
+    // ------------------------------------------------------------------ entry
+    /** Routes from the saved Nova maps. Returns null with a reason when there is no map or no road link. */
+    fun routes(c: Context, from: Point, to: Point, lang: String, avoid: Avoid?): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val t0 = System.currentTimeMillis()
+        val maps = try { NovaTiles.list(c) } catch (_: Throwable) { emptyList() }
+        if (maps.isEmpty()) return null to Routing.Failure("No internet connection, and there is no saved Nova map for offline routes. Download the map of this country in Settings 10.")
+        val srcs = ArrayList<Src>()
+        try {
+            for (m in maps) {
+                try { srcs.add(Src(SQLiteDatabase.openDatabase(m.file.path, null, SQLiteDatabase.OPEN_READONLY), m.maxz)) } catch (_: Throwable) {}
+            }
+            if (srcs.isEmpty()) return null to Routing.Failure("The saved Nova maps could not be opened.")
+            val maxZ = srcs.maxOf { it.maxz }
+            val zh = min(14, maxZ)
+            val minLon = min(from.longitude(), to.longitude()); val maxLon = max(from.longitude(), to.longitude())
+            val minLat = min(from.latitude(), to.latitude()); val maxLat = max(from.latitude(), to.latitude())
+            var margin = max(0.08, 0.3 * max(maxLon - minLon, maxLat - minLat))
+            var x0 = 0; var x1 = 0; var y0 = 0; var y1 = 0
+            while (true) {
+                x0 = tileX(minLon - margin, Z_LO); x1 = tileX(maxLon + margin, Z_LO)
+                y0 = tileY(maxLat + margin, Z_LO); y1 = tileY(minLat - margin, Z_LO)
+                if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 700 || margin <= 0.05) break
+                margin *= 0.8
+            }
+            val g = Graph()
+            val avoidHw = avoid?.motorway == true
+            var loTiles = 0; var hiTiles = 0; var segs = 0
+            val r = if (zh > Z_LO) 1 shl (zh - Z_LO) else 1
+            for (tx in x0..x1) for (ty in y0..y1) {
+                val lo = tile(srcs, Z_LO, tx, ty)
+                if (zh > Z_LO) {
+                    var anyHi = false
+                    val missing = ArrayList<IntArray>()
+                    for (cx in 0 until r) for (cy in 0 until r) {
+                        val hd = tile(srcs, zh, tx * r + cx, ty * r + cy)
+                        if (hd != null) { anyHi = true; hiTiles++; segs += addTile(g, zh, tx * r + cx, ty * r + cy, hd, null, avoidHw) }
+                        else missing.add(intArrayOf(cx, cy))
+                    }
+                    if (lo != null && (!anyHi || missing.isNotEmpty())) {
+                        if (!anyHi) { loTiles++; segs += addTile(g, Z_LO, tx, ty, lo, null, avoidHw) }
+                        else for (m in missing) {
+                            val q = 1.0 / r
+                            loTiles++
+                            segs += addTile(g, Z_LO, tx, ty, lo, doubleArrayOf(m[0] * q, m[1] * q, (m[0] + 1) * q, (m[1] + 1) * q), avoidHw)
+                        }
+                    }
+                } else if (lo != null) { loTiles++; segs += addTile(g, Z_LO, tx, ty, lo, null, avoidHw) }
+            }
+            if (g.lon.n == 0) return null to Routing.Failure("The saved maps have no roads between these two places. Download the map of this area (Settings 10).")
+            joinSeams(g)
+            NovaLog.info("OFFROUTE", "Road network: ${g.lon.n} junctions, ${g.eto.n / 2} road pieces from $loTiles wide and $hiTiles detailed tiles in ${System.currentTimeMillis() - t0} ms")
+            val roadNodes = g.lon.n
+            val ns = nearest(g, from.longitude(), from.latitude(), 6, 3000.0, roadNodes)
+            val ne = nearest(g, to.longitude(), to.latitude(), 6, 3000.0, roadNodes)
+            if (ns.isEmpty()) return null to Routing.Failure("No saved road within 3 km of your position. Download a detailed map here (Settings 10).")
+            if (ne.isEmpty()) return null to Routing.Failure("No saved road within 3 km of the target. Download a detailed map there (Settings 10).")
+            val src = g.newNode(Math.round(from.longitude() * 1e5).toInt(), Math.round(from.latitude() * 1e5).toInt())
+            val snk = g.newNode(Math.round(to.longitude() * 1e5).toInt(), Math.round(to.latitude() * 1e5).toInt())
+            val walkMs = 20.0 / 3.6
+            val nm = g.nameOf("|")
+            for ((i, d) in ns) g.edge(src, i, d.toFloat(), (d / walkMs).toFloat(), nm, 1, true, false)
+            for ((i, d) in ne) g.edge(i, snk, d.toFloat(), (d / walkMs).toFloat(), nm, 1, true, false)
+            val best = astar(g, src, snk, null) ?: return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).")
+            val out = ArrayList<Routing.RouteInfo>()
+            val main = build(g, best, from, to, lang, "Fastest (offline)")
+            out.add(main)
+            // one other road: the first route is made 2.3 times slower and the search runs again
+            try {
+                val pen = FloatArray(g.eto.n) { 1f }
+                val used = HashSet<Int>()
+                for (e in best.edges) { pen[e] = 2.3f; if (e xor 1 < pen.size) pen[e xor 1] = 2.3f; used.add(e shr 1) }
+                val alt = astar(g, src, snk, pen)
+                if (alt != null) {
+                    var same = 0.0; var all = 0.0
+                    for (e in alt.edges) { val l = g.elen.a[e].toDouble(); all += l; if ((e shr 1) in used) same += l }
+                    val ar = build(g, alt, from, to, lang, "Other road (offline)")
+                    if (all > 0 && same / all < 0.7 && ar.durationS <= main.durationS * 1.4 && !Routing.similar(main, ar)) out.add(ar)
+                }
+            } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "Other road not made: ${ex.message}") }
+            for (rt in out) rt.delta = if (rt === main) "" else "+${Math.round((rt.durationS - main.durationS) / 60.0)} min"
+            NovaLog.info("OFFROUTE", "Offline route: ${out.joinToString { "${Math.round(it.distanceM / 1000.0)} km ${Math.round(it.durationS / 60.0)} min" }} in ${System.currentTimeMillis() - t0} ms")
+            return out to null
+        } catch (ex: Throwable) {
+            NovaLog.error("OFFROUTE", "Offline routing failed", ex)
+            return null to Routing.Failure("Offline routing failed: ${ex.message ?: ex.javaClass.simpleName}")
+        } finally { for (s in srcs) try { s.db.close() } catch (_: Throwable) {} }
+    }
+}

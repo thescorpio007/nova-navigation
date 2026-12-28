@@ -171,7 +171,8 @@ internal class LiteCanvas(ctx: Context, private val mv: MapView) : View(ctx) {
     private fun novaNight(st: Style): Boolean = st.baseUri.contains("#1f1f1f") || st.baseUri.contains("#10151C")
     private var frameKeys = HashSet<String>()
 
-    private fun drawNova(c: Canvas, night: Boolean) {
+    private fun drawNova(c: Canvas, night0: Boolean) {
+        val night = night0 && !com.nova.navigation.Prefs.offlineDay(context)
         NovaVector.prepare(context)
         if (!NovaVector.any) return
         val bsz = (512 * min(dens, 1.5f)).toInt()
