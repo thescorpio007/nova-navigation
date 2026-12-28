@@ -899,12 +899,12 @@ class MainActivity : NovaActivity() {
 
     private fun addMenu() {
         val layer = FrameLayout(this).apply { visibility = View.GONE; isClickable = true; elevation = dp(60).toFloat() }
-        layer.addView(View(this).apply { setBackgroundColor(Color.parseColor("#99000000")); setOnClickListener { showMenu(false) } },
+        layer.addView(View(this).apply { setBackgroundColor(Color.parseColor(if (sideMode) "#33000000" else "#99000000")); setOnClickListener { showMenu(false) } },
             FrameLayout.LayoutParams(-1, -1))
         val dm = resources.displayMetrics
         // Build 101: the 11 rows share the screen height, so the whole menu fits a portrait phone without scrolling.
         val availDp = dm.heightPixels / dm.density - 24f - 20f - 56f - 34f
-        val rowDp = (availDp / 11f).coerceIn(34f, 56f)
+        val rowDp = (availDp / 12f).coerceIn(34f, 56f)
         val txtSp = (rowDp * 0.36f / resources.configuration.fontScale.coerceAtLeast(0.85f)).coerceIn(12f, 19f)
         val panelV = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -951,7 +951,9 @@ class MainActivity : NovaActivity() {
         panelV.addView(NTextView(this).apply { text = BuildInfo.footer(context); textSize = 12f; setTextColor(pal.sub) })
         val menuScroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(pal.card) }
         menuScroll.addView(panelV)
-        layer.addView(menuScroll, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
+        // Build 157: on a wide screen the menu is 30 % of the width and the rest stays the map
+        val menuW = if (sideMode) (resources.displayMetrics.widthPixels * 0.30).toInt().coerceIn(dp(280), dp(420)) else (resources.displayMetrics.widthPixels * 0.8).toInt()
+        layer.addView(menuScroll, FrameLayout.LayoutParams(menuW, -1, Gravity.START))
         layer.elevation = dp(80).toFloat()      // above the menu button (build 152)
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         menuLayer = layer

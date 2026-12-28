@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Share route (button above End on the navigation screen and second menu item) to chosen family phones or the car box, with Accept popup and automatic acceptance on the box from the owner phone; keys-only backup (Settings 11.6); summary file without positions; the keyboard never opens by itself; Settings is a 30 percent panel on wide screens."
+            --notes "Build ${NOVA_BUILD_NUMBER}: on wide (landscape) screens the menu opened by the menu button is 30 percent of the width and the rest stays the map."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
