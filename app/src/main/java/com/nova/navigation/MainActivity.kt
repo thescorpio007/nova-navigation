@@ -179,7 +179,8 @@ class MainActivity : NovaActivity() {
             val (places, _) = Providers.search(this, t, near, lang)
             val top = places.orEmpty().take(3)
             runOnUiThread {
-                if (isFinishing || top.isEmpty()) return@runOnUiThread
+                if (isFinishing) return@runOnUiThread
+                if (top.isEmpty()) { T.toast(this, "No place found for what you said.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
                 val items = top.map { it.name + "\n" + it.detail }
                 val ad = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items) {
                     override fun getView(i: Int, v: View?, parent: android.view.ViewGroup): View {
@@ -189,7 +190,7 @@ class MainActivity : NovaActivity() {
                     }
                 }
                 TBuilder(this).setTitle(T.t("Which one?"))
-                    .setAdapter(ad) { _, i -> chooseDestination(top[i]) }
+                    .setAdapter(ad) { _, i -> VoiceLearn.learn(this, t, top[i]); chooseDestination(top[i]) }
                     .setNegativeButton("Cancel", null).show()
             }
         }
@@ -1362,7 +1363,11 @@ class MainActivity : NovaActivity() {
         col.addView(NTextView(context).apply { text = p.name; textSize = 18f; setTextColor(pal.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
         if (p.detail.isNotEmpty()) col.addView(NTextView(context).apply { text = p.detail; textSize = 14f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        setOnClickListener { chooseDestination(p) }
+        setOnClickListener {
+            val q = searchBox.text.toString().trim()
+            if (q.isNotEmpty() && expanded) VoiceLearn.learn(this@MainActivity, q, p)
+            chooseDestination(p)
+        }
     }
 
     /** Build 90: every search and every chosen place, newest first, each with its date and exact time. */

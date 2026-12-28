@@ -9,14 +9,16 @@ object GoogleApi {
     private fun headers(key: String, mask: String) = mapOf("X-Goog-Api-Key" to key, "X-Goog-FieldMask" to mask)
 
     fun search(key: String, q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
+        val only = CountryGuard.tl.get()
         val body = JSONObject().put("textQuery", q).put("languageCode", lang).put("pageSize", 15)
+        if (only != null) body.put("regionCode", only)
         if (near != null) {
             body.put("locationBias", JSONObject().put("circle", JSONObject()
                 .put("center", JSONObject().put("latitude", near.latitude()).put("longitude", near.longitude()))
                 .put("radius", 50000.0)))
         }
         val r = Net.postJson("SEARCH", "https://places.googleapis.com/v1/places:searchText",
-            headers(key, "places.displayName,places.formattedAddress,places.location"), body.toString())
+            headers(key, "places.displayName,places.formattedAddress,places.location,places.addressComponents"), body.toString())
         if (r.json == null || r.code !in 200..299) return null to Routing.Failure(Providers.httpMessage("Google", r.code))
         val out = ArrayList<Routing.Place>()
         val a = r.json.optJSONArray("places")
@@ -25,6 +27,15 @@ object GoogleApi {
             val loc = o.optJSONObject("location") ?: continue
             val name = o.optJSONObject("displayName")?.optString("text", "") ?: ""
             if (name.isEmpty()) continue
+            if (only != null) {
+                val comps = o.optJSONArray("addressComponents")
+                var cc = ""
+                if (comps != null) for (k in 0 until comps.length()) {
+                    val cmp = comps.getJSONObject(k); val ty = cmp.optJSONArray("types")
+                    if (ty != null && (0 until ty.length()).any { ty.getString(it) == "country" }) cc = cmp.optString("shortText", "")
+                }
+                if (cc.isNotEmpty() && !cc.equals(only, true)) continue
+            }
             out.add(Routing.Place(name, o.optString("formattedAddress", ""), Point.fromLngLat(loc.getDouble("longitude"), loc.getDouble("latitude"))))
         }
         return out to null

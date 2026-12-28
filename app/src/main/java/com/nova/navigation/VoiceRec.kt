@@ -83,7 +83,7 @@ object VoiceRec {
             val keys = KeyGuard.order(c, Prefs.aiKeys(c, p).filter { !it.refused && it.coolUntil < now }) { it.key }
             for (k in keys) {
                 try {
-                    val r = if (p == "groq") viaGroq(k.key, f, lang) else viaGemini(c, k.key, f, lang)
+                    val r = if (p == "groq") viaGroq(c, k.key, f, lang) else viaGemini(c, k.key, f, lang)
                     if (r.first != null) { KeyGuard.setValid(c, k.key, true, "ok"); NovaLog.info("VOICE", "${Ai.label(p)} understood the voice (${f.length() / 1024} KB)"); return Out(r.first, null) }
                     lastErr = r.second
                     if (r.second.contains("HTTP 401") || r.second.contains("HTTP 403")) KeyGuard.setValid(c, k.key, false, r.second)
@@ -98,11 +98,17 @@ object VoiceRec {
         return Out(null, lastErr)
     }
 
-    private fun viaGroq(key: String, f: File, lang: String): Pair<String?, String> {
+    /** Build 159: the language is never forced; Whisper detects it, and a hint lists the words you use (places, Gulf Arabic, French). */
+    private fun hint(c: Context): String {
+        val v = try { VoiceLearn.vocabulary(c).joinToString(", ") } catch (_: Throwable) { "" }
+        return ("مرحبا، وين أبوظبي؟ Je veux aller à Dubai. Navigate to Fujairah. $v").take(400)
+    }
+
+    private fun viaGroq(c: Context, key: String, f: File, lang: String): Pair<String?, String> {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", "voice.m4a", f.asRequestBody("audio/mp4".toMediaType()))
-            .addFormDataPart("model", if (lang == "ar") "whisper-large-v3" else "whisper-large-v3-turbo")
-            .addFormDataPart("language", lang)
+            .addFormDataPart("model", "whisper-large-v3")
+            .addFormDataPart("prompt", hint(c))
             .addFormDataPart("response_format", "json")
             .addFormDataPart("temperature", "0")
             .build()
@@ -120,9 +126,9 @@ object VoiceRec {
 
     private fun viaGemini(c: Context, key: String, f: File, lang: String): Pair<String?, String> {
         val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
-        val name = when (lang) { "ar" -> "Arabic"; "fr" -> "French"; else -> "English" }
+        val vocab = try { VoiceLearn.vocabulary(c).joinToString(", ") } catch (_: Throwable) { "" }
         val j = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
-            .put(JSONObject().put("text", "Transcribe this speech exactly, in $name. Reply with the spoken words only, no comments."))
+            .put(JSONObject().put("text", "Transcribe this speech exactly as spoken. The speaker may use Arabic (Gulf, Levantine or other), French or English, even mixed in one sentence: write each word in the language it was spoken, Arabic in Arabic script, French and English in Latin letters. Place names that may appear: $vocab. Reply with the spoken words only, no comments, no translation."))
             .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/mp4").put("data", b64))))))
         val model = Prefs.aiModel(c, "gemini").ifEmpty { "gemini-2.0-flash" }
         val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")

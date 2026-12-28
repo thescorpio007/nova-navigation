@@ -79,7 +79,32 @@ object Providers {
         return known to null
     }
 
+    /** The words of a search as one key (used to remember what a phrase led to). */
+    internal fun key(q: String): String = words(q).joinToString(" ")
+
+    /** Build 159: the search starts in the country of the GPS (or the country written in the text); other countries only when nothing is found there. */
     private fun searchNet(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
+        val home = try { CountryGuard.home(c, near) } catch (_: Throwable) { null }
+        val named = try { CountryGuard.named(q0) } catch (_: Throwable) { null }
+        val target = named ?: home
+        NovaLog.info("SEARCH", "Country for this search: ${target ?: "not known"}" + (if (named != null) " (written in the search)" else if (home != null) " (${CountryGuard.lastSource})" else ""))
+        CountryGuard.tl.set(target)
+        try {
+            val r = searchNetCore(c, q0, near, lang)
+            if (target != null && r.first.isNullOrEmpty()) {
+                CountryGuard.tl.set(null)
+                val r2 = searchNetCore(c, q0, near, lang)
+                if (!r2.first.isNullOrEmpty()) {
+                    note = "Nothing found in ${CountryGuard.label(target)}; these are from other countries"
+                    NovaLog.info("SEARCH", "Nothing in $target: ${r2.first?.size} result(s) from other countries")
+                    return r2
+                }
+            }
+            return r
+        } finally { CountryGuard.tl.remove() }
+    }
+
+    private fun searchNetCore(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
         val ws = words(q0)
         val q = ws.joinToString(" ").ifEmpty { q0.trim() }
         var res = searchOnce(c, q, near, lang)
@@ -109,9 +134,22 @@ object Providers {
             S(p, sc, if (near != null) km(near, p.point) else 0.0, norm(p.name) in used)
         }
         val sorted = scored.sortedWith(compareByDescending<S> { it.score }.thenByDescending { it.used }.thenBy { it.d })
-        val out = sorted.map { s ->
+        var out = sorted.map { s ->
             if (near == null) s.p else Routing.Place(s.p.name, "%.1f km".format(Locale.US, s.d) + (if (s.p.detail.isNotEmpty()) " · " + s.p.detail else ""), s.p.point)
         }
+        // Build 159: places you chose before for the same words come first
+        try {
+            val learned = VoiceLearn.forPhrase(c, ws.joinToString(" ")).take(3)
+            if (learned.isNotEmpty()) {
+                val front = ArrayList<Routing.Place>()
+                val rest = out.toMutableList()
+                for (e in learned) {
+                    val i = rest.indexOfFirst { km(it.point, Point.fromLngLat(e.lon, e.lat)) < 0.15 }
+                    if (i >= 0) front.add(rest.removeAt(i)) else front.add(Routing.Place(e.name, "★ " + e.detail, Point.fromLngLat(e.lon, e.lat)))
+                }
+                out = front + rest
+            }
+        } catch (_: Throwable) {}
         NovaLog.info("SEARCH", "Ranked ${out.size} results for ${ws.joinToString(" ")}: best matches ${scored.count { it.score == ws.size }}")
         return out to null
     }

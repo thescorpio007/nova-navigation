@@ -19,6 +19,8 @@ object OsmApi {
             val p = f.optJSONObject("properties") ?: continue
             val name = p.optString("name", p.optString("street", ""))
             if (name.isEmpty()) continue
+            val only = CountryGuard.tl.get()
+            if (only != null && p.optString("countrycode", "").let { it.isNotEmpty() && !it.equals(only, true) }) continue
             val detail = listOf("street", "city", "state", "country").map { p.optString(it, "") }
                 .filter { it.isNotEmpty() && it != name }.joinToString(", ")
             out.add(Routing.Place(name, detail, Point.fromLngLat(c.getDouble(0), c.getDouble(1))))

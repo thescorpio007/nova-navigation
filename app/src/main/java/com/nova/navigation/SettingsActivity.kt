@@ -1078,8 +1078,23 @@ open class SettingsActivity : NovaActivity() {
                         TBuilder(ctx).setTitle("Speaker check").setMessage(msg).setPositiveButton("Close", null).show()
                     }, 1200)
                 }
-                addCard(listOf(engRow, vcRow, rateRow, pitchRow, arRow, instRow, spkRow))
-                addNote("5.5 to 5.8 change how the phone's own voice sounds; a sample plays after each change. 5.9: the Arabic voice reads English street names badly, so by default it skips names written in Latin letters (distances and turns are still spoken). 5.10 opens Android's voice settings, where Google's Speech Services can add a better Arabic voice. 5.11 shows where the sound goes (phone speaker, Bluetooth, USB) and the volume.")
+                val learnRow = Ui.row(ctx, p, "🧠", "#1E9BFF", "5.15", "Places Nova learned from you", "Words you said or typed and the place you chose")
+                learnRow.setOnClickListener {
+                    val l = VoiceLearn.list(ctx).sortedByDescending { it.last }
+                    if (l.isEmpty()) { TBuilder(ctx).setTitle("Places Nova learned from you").setMessage("Nothing yet. When you search by voice or by typing and choose a place, it is remembered here, on this phone only.").setPositiveButton("Close", null).show() }
+                    else {
+                        val items = l.map { "\u201C${it.phrase}\u201D \u2192 ${it.name}  \u00D7${it.n}" }
+                        TBuilder(ctx).setTitle("Tap a line to delete it").setItems(items.toTypedArray()) { _, i ->
+                            TBuilder(ctx).setTitle("Delete this line?").setMessage(items[i]).setNegativeButton("No", null)
+                                .setPositiveButton("Delete") { _, _ -> VoiceLearn.remove(ctx, l[i]); Ui.setSub(learnRow, "${VoiceLearn.list(ctx).size} lines") }.show()
+                        }.setNeutralButton("Delete all") { _, _ ->
+                            TBuilder(ctx).setTitle("Delete everything Nova learned?").setMessage("This cannot be undone.").setNegativeButton("No", null)
+                                .setPositiveButton("Delete all") { _, _ -> VoiceLearn.clear(ctx); Ui.setSub(learnRow, "Nothing yet") }.show()
+                        }.setNegativeButton("Close", null).show()
+                    }
+                }
+                addCard(listOf(engRow, vcRow, rateRow, pitchRow, arRow, instRow, spkRow, learnRow))
+                addNote("5.5 to 5.8 change how the phone's own voice sounds; a sample plays after each change. 5.9: the Arabic voice reads English street names badly, so by default it skips names written in Latin letters (distances and turns are still spoken). 5.10 opens Android's voice settings, where Google's Speech Services can add a better Arabic voice. 5.11 shows where the sound goes (phone speaker, Bluetooth, USB) and the volume. 5.15 lists the places Nova learned from your searches (kept only on this phone); you can delete any line or all.")
                 addNote("5.3 is only for the voice and the banner and Next turns texts during a trip; the screens keep the app language (1.1). Before you choose, it follows the phone if the phone is English, Arabic or French, otherwise English. A new language is used from the next trip. 5.4: when the map is North up, the voice adds the direction after each instruction, for example: turn left, heading east.")
             }
             "navigation" -> {

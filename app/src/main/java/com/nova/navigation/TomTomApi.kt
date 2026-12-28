@@ -10,6 +10,7 @@ object TomTomApi {
     fun search(key: String, q: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
         var url = "https://api.tomtom.com/search/2/search/${Net.enc(q)}.json?key=$key&limit=15&language=${tl(lang)}"
         if (near != null) url += "&lat=${near.latitude()}&lon=${near.longitude()}"
+        CountryGuard.tl.get()?.let { url += "&countrySet=$it" }
         val r = Net.getJson("SEARCH", url)
         if (r.json == null || r.code !in 200..299) return null to Routing.Failure(Providers.httpMessage("TomTom", r.code))
         val out = ArrayList<Routing.Place>()
