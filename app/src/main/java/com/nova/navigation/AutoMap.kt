@@ -61,9 +61,12 @@ object AutoMap {
     }
 
     /** Called every few minutes while Nova is open. pos is the latest known position, busy tells that a trip or simulation runs. */
+    @Volatile private var lastFailAt = 0L
+
     fun check(c: Context, pos: Point?, busy: Boolean) {
         try {
             if (!Prefs.autoMapOn(c) || running || busy || pos == null) return
+            if (FileTransfer.busy.isNotEmpty() || System.currentTimeMillis() - lastFailAt < 20L * 60_000L) return   // build 162: not while a file moves; 20 min rest after a failure
             if (Prefs.mapboxToken(c).isBlank()) return
             val st = state(c)
             val why = when {
@@ -90,7 +93,8 @@ object AutoMap {
                     NovaLog.info("AUTOMAP", "Area saved")
                     notify(c, T.t("Map updated"))
                 } else {
-                    NovaLog.warn("AUTOMAP", "Failed: $err")
+                    lastFailAt = System.currentTimeMillis()
+                    NovaLog.warn("AUTOMAP", "Failed: $err (next try in 20 minutes)")
                     try { (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NID) } catch (_: Throwable) {}
                 }
             }

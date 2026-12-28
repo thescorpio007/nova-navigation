@@ -86,13 +86,19 @@ object KeyGuard {
         }
     }
 
+    /** Build 162: a key that failed is tested again after 10 minutes only (not every minute); nothing is tested while a file moves. */
+    private val nextTest = HashMap<String, Long>()
+
     fun tick(c: Context) {
         try {
-            val cand = all(c).filter { valid(c, it.key) != true || it.resting }
+            if (FileTransfer.busy.isNotEmpty()) return
+            val now0 = System.currentTimeMillis()
+            val cand = all(c).filter { (valid(c, it.key) != true || it.resting) && (nextTest[it.key] ?: 0L) <= now0 }
             if (cand.isEmpty()) return
             val it = cand[Math.floorMod(turn++, cand.size)]
             val was = valid(c, it.key)
             val ok = testOne(c, it)
+            nextTest[it.key] = System.currentTimeMillis() + (if (ok) 0L else 10L * 60_000L)
             setValid(c, it.key, ok, if (ok) "ok" else "failed")
             if (ok) {
                 if (it.kind == "map") Keys.clearRest(c, it.prov, it.key) else Ai.clearMarks(c, it.prov, it.key)

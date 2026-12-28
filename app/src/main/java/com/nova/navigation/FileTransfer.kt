@@ -32,7 +32,7 @@ object FileTransfer {
     private const val WIFI_CHUNK = 48 * 1024
     private const val WINDOW = 32
 
-    class Item(val name: String, val size: Long, val mod: Long, val open: () -> InputStream)
+    class Item(val name: String, val size: Long, val mod: Long, val target: String? = null, val open: () -> InputStream)
     class Event(val at: Long, val text: String)
 
     val events = CopyOnWriteArrayList<Event>()
@@ -94,7 +94,7 @@ object FileTransfer {
     }
 
     /** Files chosen with the Send button: copied aside first, then sent like the others. */
-    fun queueUri(c: Context, uri: android.net.Uri) {
+    fun queueUri(c: Context, uri: android.net.Uri, target: String? = null) {
         try {
             val name = safeName(try {
                 c.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
@@ -102,9 +102,27 @@ object FileTransfer {
             val dir = File(c.cacheDir, "ft_out"); dir.mkdirs()
             val f = File(dir, System.currentTimeMillis().toString() + "-" + name)
             c.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-            manual.add(Item(name, f.length(), f.lastModified()) { f.inputStream() })
-            note("Queued $name (${f.length() / 1024} KB)")
+            manual.add(Item(name, f.length(), f.lastModified(), target) { f.inputStream() })
+            note("Queued $name (${f.length() / 1024} KB)" + (if (target != null) " for one phone" else ""))
         } catch (e: Throwable) { note("Could not read the chosen file: ${e.message}") }
+    }
+
+    /** Build 162: text shared from another app becomes a small .txt file for one phone. */
+    fun queueText(c: Context, text: String, target: String?) {
+        try {
+            val dir = File(c.cacheDir, "ft_out"); dir.mkdirs()
+            val f = File(dir, System.currentTimeMillis().toString() + "-Shared text.txt")
+            f.writeText(text)
+            manual.add(Item("Shared text.txt", f.length(), f.lastModified(), target) { f.inputStream() })
+            note("Queued Shared text.txt" + (if (target != null) " for one phone" else ""))
+        } catch (e: Throwable) { note("Could not keep the shared text: ${e.message}") }
+    }
+
+    /** Build 162: sends at once (the share screen calls this) instead of waiting for the next 4 s round. */
+    fun kick(c: Context) {
+        app = c.applicationContext
+        start(c)
+        thread(name = "nova-kick") { try { CarLink.shareWake(); Thread.sleep(300); scan() } catch (_: Throwable) {} }
     }
 
     // ---------------------------------------------------------------- ledger of what was sent to whom
@@ -159,7 +177,7 @@ object FileTransfer {
                     for (it in todo) { if (!sendOne(c, p, it, key(it))) break }
                     RouteShare.pump(c, p) { item -> sendOne(c, p, item, null) }
                     if (!NovaFlavor.LITE) pushUpdate(c, p)
-                    val mq = manual.toList()
+                    val mq = manual.toList().filter { it.target == null || it.target == p.addr }
                     for (it in mq) { if (sendOne(c, p, it, null)) manual.remove(it) else break }
                 } finally { sending.remove(p.addr); busy = "" }
             }
@@ -197,8 +215,15 @@ object FileTransfer {
         replies[tid] = LinkedBlockingQueue()
         try {
             busy = "Sending $name"
+            // build 162: Wi-Fi first, always: if there is no Wi-Fi path yet, it is tried now (up to 4 s); Bluetooth only when Wi-Fi is not possible
+            if (p.wifi == null) {
+                CarLink.tryWifi(p)
+                var w = 0
+                while (p.wifi == null && w < 16) { try { Thread.sleep(250) } catch (_: Throwable) {}; w++ }
+                if (p.wifi == null) note("No Wi-Fi path to ${p.name}: using Bluetooth")
+            }
             if (!CarLink.sendTo(p, JSONObject().put("ft", "start").put("tid", tid).put("name", name).put("size", it.size).put("sha", hash))) return false
-            val ok = awaitReply(tid, 20) ?: run { note("No answer from ${p.name} for $name"); return false }
+            val ok = awaitReply(tid, 20) ?: run { note("No answer from ${p.name} for $name over ${CarLink.pathOf(p)}"); CarLink.dropWifi(p, "no answer"); return false }
             if (ok.optString("ft") == "no") {
                 note("${p.name} refused $name: ${ok.optString("why")}")
                 return false
@@ -217,7 +242,7 @@ object FileTransfer {
                     off += n; sinceAck++
                     busy = "Sending $name " + (off * 100 / it.size.coerceAtLeast(1)) + " % · " + CarLink.pathOf(p)
                     if (sinceAck >= WINDOW) {
-                        val a = awaitReply(tid, 40) ?: run { note("No answer from ${p.name} while sending $name"); return false }
+                        val a = awaitReply(tid, 40) ?: run { note("No answer from ${p.name} while sending $name over ${CarLink.pathOf(p)}"); CarLink.dropWifi(p, "no answer"); return false }
                         if (a.optString("ft") == "no") { note("${p.name} stopped $name: ${a.optString("why")}"); return false }
                         sinceAck = 0
                     }

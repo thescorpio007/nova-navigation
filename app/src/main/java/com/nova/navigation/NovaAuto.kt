@@ -230,7 +230,7 @@ object NovaAuto {
         if (running) return
         running = true
         try {
-            if (SimNet.any || tripActive) return
+            if (SimNet.any || tripActive || FileTransfer.busy.isNotEmpty()) return
             if (!onWifi(c)) return
             NovaLog.info("WEEKLY", "Run started")
             liteReset(c)

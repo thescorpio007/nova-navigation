@@ -70,6 +70,7 @@ object CarLink {
         @Volatile var wfIps: List<String> = emptyList()
         @Volatile var wfPort = 0
         @Volatile var wfTry = 0L
+        @Volatile var wfForce = false
         @Volatile var wifi: WifiChan? = null
     }
 
@@ -126,6 +127,8 @@ object CarLink {
 
     private val peers = CopyOnWriteArrayList<Peer>()
     private val sharePeers = CopyOnWriteArrayList<Peer>()
+    /** Build 162: phones whose Bluetooth link ended while the Wi-Fi path is still open: files keep going over Wi-Fi. */
+    private val wifiOnly = CopyOnWriteArrayList<Peer>()
     private val sender = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val wakeSem = Semaphore(0)
@@ -148,8 +151,32 @@ object CarLink {
     fun connectedNames(): List<String> = peers.map { it.name }
 
     /** Build 107: phones linked now (used by file transfer). */
-    fun transferPeers(): List<Peer> = sharePeers.toList()
-    fun isConnected(p: Peer): Boolean = sharePeers.contains(p) || peers.contains(p)
+    fun transferPeers(): List<Peer> {
+        val w = wifiOnly.filter { it.wifi != null }
+        return w + sharePeers.filter { q -> w.none { it.addr == q.addr } }
+    }
+    fun isConnected(p: Peer): Boolean = sharePeers.contains(p) || peers.contains(p) || p.wifi != null
+
+    /** Build 162: the Wi-Fi path did not answer: it is dropped at once, the next try goes over Bluetooth and Wi-Fi is opened again. */
+    fun dropWifi(p: Peer, why: String) {
+        val w = p.wifi ?: return
+        NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} dropped: $why; Bluetooth is used until Wi-Fi is open again")
+        p.wifi = null
+        try { w.sock.close() } catch (_: Throwable) {}
+        wifiOnly.remove(p)
+        tryWifi(sharePeers.firstOrNull { it.addr == p.addr } ?: p)
+    }
+
+    /** Build 162: before a send: if there is no Wi-Fi path yet, open one now (either phone may open it). */
+    fun tryWifi(p: Peer) {
+        if (p.wifi != null || wifiOnly.any { it.addr == p.addr && it.wifi != null }) return
+        val cx = ctx ?: return
+        if (!Prefs.ftWifi(cx)) return
+        p.wfTry = 0L
+        p.wfForce = true
+        if (p.wfIps.isEmpty()) { try { sendTo(p, WifiLink.advert()) } catch (_: Throwable) {} }
+        maybeWifi(p)
+    }
     fun myDeviceName(): String = myName()
 
     /** Writes one line to one phone, encrypted when the link is a code link. False when the link is gone. */
@@ -360,6 +387,8 @@ object CarLink {
             } finally {
                 sharePeers.remove(p)
                 try { s.close() } catch (_: Throwable) {}
+                // build 162: the Wi-Fi path does not depend on Bluetooth: it stays open and files keep going over it
+                if (p.wifi != null) { wifiOnly.add(p); NovaLog.info("WIFI", "Bluetooth to $name ended: the Wi-Fi path stays in use") }
             }
         }
     }
@@ -937,7 +966,8 @@ object CarLink {
 
     /** The phone with the lower number opens the connection (so there is only one); tried at most every 20 s. */
     private fun maybeWifi(p: Peer) {
-        if (p.wifi != null || p.rid == 0L || myId >= p.rid || p.wfIps.isEmpty() || p.wfPort == 0) return
+        if (p.wifi != null || p.rid == 0L || (myId >= p.rid && !p.wfForce) || p.wfIps.isEmpty() || p.wfPort == 0) return
+        if (wifiOnly.any { it.addr == p.addr && it.wifi != null }) return
         val now = SystemClock.elapsedRealtime()
         if (now - p.wfTry < 20_000) return
         p.wfTry = now
@@ -1009,11 +1039,13 @@ object CarLink {
                     var line = rd.readLine() ?: break
                     if (!line.startsWith("E:")) continue
                     line = decrypt(key, line) ?: continue
+                    p.lastRx = SystemClock.elapsedRealtime()
                     receive(line, p)
                 }
             } catch (_: Throwable) {
             } finally {
                 if (p.wifi === ch) p.wifi = null
+                wifiOnly.remove(p)
                 try { sock.close() } catch (_: Throwable) {}
                 NovaLog.info("WIFI", "Wi-Fi path to ${p.name} closed")
             }

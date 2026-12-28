@@ -119,22 +119,33 @@ object Relay {
         return if (ok) "Position log sent (${t.length / 1024} KB)." else "Could not send the position log. See the Nova log."
     }
 
-    private fun put(c: Context, path: String, text: String, msg: String): Boolean = try {
-        // The file may already exist: GitHub needs its current sha to replace it.
-        val sha = http.newCall(req(c, "$API/$path").get().build()).execute().use { r ->
-            if (r.isSuccessful) JSONObject(r.body?.string() ?: "{}").optString("sha", "") else ""
+    /** Build 162: GitHub answers 409 when two phones (or two files) write at the same moment: it waits a little and tries again (up to 3 times). */
+    private fun put(c: Context, path: String, text: String, msg: String): Boolean {
+        for (attempt in 1..3) {
+            try {
+                // The file may already exist: GitHub needs its current sha to replace it.
+                val sha = http.newCall(req(c, "$API/$path").get().build()).execute().use { r ->
+                    if (r.isSuccessful) JSONObject(r.body?.string() ?: "{}").optString("sha", "") else ""
+                }
+                val j = JSONObject()
+                    .put("message", msg)
+                    .put("content", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
+                if (sha.isNotEmpty()) j.put("sha", sha)
+                var code = 0
+                val ok = http.newCall(req(c, "$API/$path").put(j.toString().toRequestBody(JSON)).build()).execute().use { r ->
+                    code = r.code
+                    r.isSuccessful
+                }
+                if (ok) return true
+                if ((code == 409 || code == 422) && attempt < 3) { try { Thread.sleep(1500L + (Math.random() * 2500).toLong()) } catch (_: Throwable) {}; continue }
+                NovaLog.warn("RELAY", "Write $path: HTTP $code")
+                return false
+            } catch (e: Throwable) {
+                NovaLog.warn("RELAY", "Write $path failed: ${e.javaClass.simpleName} ${e.message}")
+                return false
+            }
         }
-        val j = JSONObject()
-            .put("message", msg)
-            .put("content", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP))
-        if (sha.isNotEmpty()) j.put("sha", sha)
-        http.newCall(req(c, "$API/$path").put(j.toString().toRequestBody(JSON)).build()).execute().use { r ->
-            if (!r.isSuccessful) NovaLog.warn("RELAY", "Write $path: HTTP ${r.code}")
-            r.isSuccessful
-        }
-    } catch (e: Throwable) {
-        NovaLog.warn("RELAY", "Write $path failed: ${e.javaClass.simpleName} ${e.message}")
-        false
+        return false
     }
 
     private fun delete(c: Context, path: String, sha: String, msg: String) {

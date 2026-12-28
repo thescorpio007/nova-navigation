@@ -31,6 +31,7 @@ import com.mapbox.common.MapboxOptions
 import com.mapbox.geojson.LineString
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
+import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.MapInitOptions
 import com.mapbox.maps.MapLoadingErrorCallback
 import com.mapbox.maps.MapView
@@ -251,6 +252,16 @@ class MainActivity : NovaActivity() {
 
     private fun followNow(): Boolean = follow && routes.isEmpty() && !simMode && nav == null
 
+    /** Build 162: the open search panel no longer stops following; only a typed search (pins and results on the map) does. */
+    private fun panelBlocks(): Boolean = expanded && ::searchBox.isInitialized && !searchBox.text.isNullOrBlank()
+    private var lastPadKey = ""
+
+    /** The free map area: the panel covers the bottom (phone) or the left side (wide screen); the dot is centred in what is left. */
+    private fun freePadding(): EdgeInsets {
+        if (!expanded || !::sheet.isInitialized || sheet.visibility != View.VISIBLE) return EdgeInsets(0.0, 0.0, 0.0, 0.0)
+        return if (sideMode) EdgeInsets(0.0, sheet.width.toDouble(), 0.0, 0.0) else EdgeInsets(0.0, 0.0, sheet.height.toDouble(), 0.0)
+    }
+
     /** About 20 times a second: the dot glides to the newest position, the map follows it, and a check repairs a missing dot. */
     private fun dotStep() {
         val mv = mapView ?: return
@@ -270,13 +281,17 @@ class MainActivity : NovaActivity() {
         if (dv.showHeading != dotMoving || Math.abs(dv.heading - h) > 0.5f) { dv.showHeading = dotMoving; dv.heading = h; dv.invalidate() }
         if (dv.visibility != View.VISIBLE) dv.visibility = View.VISIBLE
         // after a manual move the map comes back to the position by itself (15 s), on the main screen only
-        if (userMoved && !follow && routes.isEmpty() && !simMode && !expanded && now - userMoveAt > 15_000 && lastFixAt != 0L && now - lastFixAt < 15_000) {
+        if (userMoved && !follow && routes.isEmpty() && !simMode && !panelBlocks() && now - userMoveAt > 15_000 && lastFixAt != 0L && now - lastFixAt < 15_000) {
             follow = true; userMoved = false
         }
-        if (followNow() && !expanded) {
-            if (Math.abs(dotLat - camLat) > 1e-7 || Math.abs(dotLon - camLon) > 1e-7 || zoomPending) {
+        if (followNow() && !panelBlocks()) {
+            val pad = freePadding()
+            val padKey = "${pad.left.toInt()}/${pad.bottom.toInt()}"
+            val padChanged = padKey != lastPadKey
+            if (Math.abs(dotLat - camLat) > 1e-7 || Math.abs(dotLon - camLon) > 1e-7 || zoomPending || padChanged) {
                 camLat = dotLat; camLon = dotLon
                 val b = CameraOptions.Builder().center(Point.fromLngLat(dotLon, dotLat)).bearing(0.0).pitch(0.0)
+                if (padChanged) { b.padding(pad); lastPadKey = padKey }
                 if (zoomPending) { b.zoom(16.0); zoomPending = false }
                 mv.mapboxMap.setCamera(b.build())
             }
@@ -297,7 +312,7 @@ class MainActivity : NovaActivity() {
             dotLat = tgtLat; dotLon = tgtLon
             why = "dot was behind the position"
         }
-        if (followNow() && !expanded) {
+        if (followNow() && !panelBlocks()) {
             val c = mv.mapboxMap.cameraState.center
             if (Math.abs(c.latitude() - dotLat) > 0.0004 || Math.abs(c.longitude() - dotLon) > 0.0004) {
                 camLat = 999.0

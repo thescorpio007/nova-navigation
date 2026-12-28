@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Nova Lite now draws the saved Nova offline maps itself (roads, water, parks, buildings, names); old Lite Nova maps are replaced on Wi-Fi; full detail along your routes and 25 km around you, the country as overview; Settings search understands numbers (3.10) and opens the row."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Share to Nova: pick Nova Navigation in the Share menu of any app, choose a room phone, it sends at once (Wi-Fi first, Bluetooth if not); the Wi-Fi path no longer dies with the Bluetooth link; retry on the other path; fewer background jobs while a file moves; map keeps following the dot while the search panel is open."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
