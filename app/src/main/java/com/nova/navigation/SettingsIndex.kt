@@ -135,6 +135,7 @@ object SettingsIndex {
         "14.31" to "This phone",
         "14.33" to "Remove a phone from the room",
         "14.34" to "Claude connector (20.0) on the room phones starts as On",
+        "14.35" to "Be seen by other Nova phones nearby (Wi-Fi and Bluetooth)",
         "15.1" to "Display over other apps",
         "15.2" to "Location: Allow all the time",
         "15.3" to "Notifications",

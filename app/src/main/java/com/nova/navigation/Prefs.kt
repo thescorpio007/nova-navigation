@@ -584,6 +584,9 @@ object Prefs {
     /** Build 164: take internet from Nova only when this phone has none of its own (16.11), on by default. */
     fun useNovaOnlyNoNet(c: Context) = sp(c).getBoolean("use_nova_only_no_net", true)
     fun setUseNovaOnlyNoNet(c: Context, v: Boolean) = sp(c).edit().putBoolean("use_nova_only_no_net", v).apply()
+    /** Build 165: this phone is seen by other Nova phones nearby (14.35), on by default. */
+    fun nearbyVisible(c: Context) = sp(c).getBoolean("nearby_visible", true)
+    fun setNearbyVisible(c: Context, v: Boolean) = sp(c).edit().putBoolean("nearby_visible", v).apply()
     fun netShareOn(c: Context) = sp(c).getBoolean("net_share", false)
     fun setNetShareOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share", v).apply()
     fun ftWifi(c: Context) = sp(c).getBoolean("ft_wifi", true)

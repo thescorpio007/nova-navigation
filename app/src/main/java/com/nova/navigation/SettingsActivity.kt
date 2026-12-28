@@ -156,9 +156,9 @@ open class SettingsActivity : NovaActivity() {
     class Sec(val id: String, val icon: String, val title: String, val sub: String, val rows: List<String>)
 
     private val carSecs = listOf(
-        Sec("me", "📱", "This phone", "Car link switch, status, send and use GPS, leave the room", listOf("14.1", "14.4", "14.27", "14.28", "14.29")),
+        Sec("me", "📱", "This phone", "Car link switch, status, send and use GPS, leave the room", listOf("14.1", "14.4", "14.27", "14.28", "14.35", "14.29")),
         Sec("invite", "➕", "Invite others", "Create the room, QR code, 6 numbers, remove a phone, close the room", listOf("14.22", "14.23", "14.24", "14.33", "14.34", "14.30")),
-        Sec("join", "🔑", "Join a room", "Scan a QR code or type 6 numbers shown on a phone of the room", listOf("14.25", "14.26")),
+        Sec("join", "🔑", "Join a room", "Nova phones nearby, scan a QR code or type 6 numbers shown on a phone of the room", listOf("14.25", "14.26")),
         Sec("phones", "📡", "Phones in the room", "Who is connected and over which path", listOf("14.31", "14.32")),
         Sec("box", "🚗", "Car box mode", "Screen direction, size, map download, commands for the box", listOf("14.9", "14.10", "14.11", "14.12", "14.13", "14.14", "14.15", "14.16"))
     )
@@ -524,6 +524,7 @@ open class SettingsActivity : NovaActivity() {
         val joinRows = arrayListOf<View>()
         val roomRows = arrayListOf<View>()
         if (sub == "me") rows.add(Ui.switchRow(ctx, p, "📤", "#FF6F00", "14.27", "Send my GPS to the room", Prefs.carSend(ctx)) { Prefs.setCarSend(ctx, it) })
+        if (sub == "me") rows.add(Ui.switchRow(ctx, p, "👁", "#FF6F00", "14.35", "Be seen by other Nova phones nearby (Wi-Fi and Bluetooth)", Prefs.nearbyVisible(ctx)) { Prefs.setNearbyVisible(ctx, it); NearbyNova.refresh(ctx) })
         if (sub == "me") rows.add(Ui.switchRow(ctx, p, "📥", "#FF6F00", "14.28", "Use the room's GPS when it is better", Prefs.carUse(ctx)) { Prefs.setCarUse(ctx, it) })
         if (room == null) {
             val createRow = (Ui.row(ctx, p, "🏠", "#FF6F00", "14.22", "Create a room", "A private room for your phones. Then add the other phones to it.") {
@@ -643,6 +644,7 @@ open class SettingsActivity : NovaActivity() {
             }
         }
         if (sub == "join") {
+            content.addView(nearbyBlock())
             addCard(joinRows)
             addNote("Join a room: a phone of the room shows a QR code (14.23) or 6 numbers (14.24). Scan it here (14.25) or type the numbers (14.26). Joining another room replaces the room on this phone. After that Nova connects to every phone of the room by itself.")
         }
@@ -762,15 +764,71 @@ open class SettingsActivity : NovaActivity() {
     }
 
     /** Build 101: this phone SHOWS the 6 numbers (they appear when the other phone connects). */
+    /** Build 165: the live list of Nova phones around (Wi-Fi announcements and Bluetooth signal), refreshed every 2 seconds. */
+    private fun nearbyBlock(): LinearLayout {
+        val ctx = this
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val status = NTextView(ctx).apply { textSize = 12f; setTextColor(p.sub); setPadding(Ui.dp(ctx, 8), 0, 0, Ui.dp(ctx, 6)) }
+        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(Ui.header(ctx, p, "Nova phones nearby"))
+        box.addView(status)
+        box.addView(list)
+        val h = Handler(Looper.getMainLooper())
+        lateinit var tick: Runnable
+        tick = Runnable {
+            if (isFinishing || isDestroyed) { NearbyNova.stopScan(); return@Runnable }
+            try {
+                if (window.decorView.hasWindowFocus()) NearbyNova.scanOn(ctx)
+                val s = NearbyNova.snapshot(ctx)
+                status.text = "Bluetooth: " + s.bt + " · Wi-Fi: " + s.wifi + " · " + T.t("updates by itself")
+                list.removeAllViews()
+                if (!Prefs.carLinkOn(ctx)) list.addView(Ui.note(ctx, p, "Car link is off. Switch it on in 'This phone' (14.1) to find Nova phones."))
+                else if (s.rows.isEmpty()) list.addView(Ui.note(ctx, p, "No Nova phone found yet. Both phones need Nova open and Car link on (14.1). The list fills by itself."))
+                else {
+                    val card = Ui.card(ctx, p)
+                    Ui.fill(ctx, p, card, s.rows.map { r ->
+                        Ui.row(ctx, p, "📱", "#FF6F00", "", r.name, r.sub) {
+                            if (r.inMyRoom) { T.toast(ctx, "This phone is already in your room.", Toast.LENGTH_LONG).show(); return@row }
+                            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+                            TBuilder(ctx).setTitle(T.t("Join a room with") + " " + r.name + "?")
+                                .setMessage("On " + r.name + " open 'Invite others' and press 14.24 'Add a phone: show 6 numbers'. Then press 'Look for it' here and type the 6 numbers it shows. Nova searches for 2 minutes.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Look for it") { _, _ -> typeNumbersNow() }
+                                .show()
+                        }
+                    })
+                    list.addView(card)
+                }
+            } catch (_: Throwable) {}
+            h.postDelayed(tick, 2000)
+        }
+        h.post(tick)
+        return box
+    }
+
     private fun showNumbersDialog() {
         val ctx = this
         val num = NTextView(ctx).apply { text = "…"; textSize = 40f; setTextColor(p.text); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12)); typeface = android.graphics.Typeface.DEFAULT_BOLD }
         val info = NTextView(ctx).apply { text = "Waiting for the other phone to find this one. On the other phone open 14.26 Join a room: type 6 numbers. The 6 numbers appear here after it finds this phone."; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER }
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 8), Ui.dp(ctx, 16), 0) }
-        box.addView(num); box.addView(info)
+        val near = NTextView(ctx).apply { text = ""; textSize = 13f; setTextColor(p.sub); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 12), 0, 0) }
+        box.addView(num); box.addView(info); box.addView(near)
         val dlg = TBuilder(ctx).setTitle("Numbers for the other phone").setView(box).setNegativeButton("Close", null).create()
-        dlg.setOnDismissListener { CarLink.stopNumbers() }
+        dlg.setOnDismissListener { CarLink.stopNumbers(); NearbyNova.stopScan() }
         dlg.show()
+        val nh = Handler(Looper.getMainLooper())
+        val nTick = object : Runnable {
+            override fun run() {
+                if (!dlg.isShowing) return
+                try {
+                    NearbyNova.scanOn(ctx)
+                    val s = NearbyNova.snapshot(ctx)
+                    near.text = "Bluetooth: " + s.bt + " · Wi-Fi: " + s.wifi + "\n" + (if (s.rows.isEmpty()) T.t("No Nova phone detected yet") else s.rows.joinToString("\n") { it.name + " (" + (if (it.wifi && it.bt) T.t("Wi-Fi and Bluetooth") else if (it.wifi) T.t("Wi-Fi") else T.t("Bluetooth")) + ")" })
+                } catch (_: Throwable) {}
+                nh.postDelayed(this, 2000)
+            }
+        }
+        nh.post(nTick)
         CarLink.startNumbers(ctx,
             { },
             { code, tryNo -> num.text = code.substring(0, 3) + " " + code.substring(3); info.text = T.t("Type these 6 numbers on the other phone.") + " (" + tryNo + "/3)" },

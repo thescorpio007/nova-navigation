@@ -626,6 +626,7 @@ object CarLink {
         ctx = c.applicationContext
         val cx = ctx!!
         if (!Prefs.carLinkOn(cx)) { status = "Off"; return }
+        try { NearbyNova.start(cx) } catch (_: Throwable) {}
         val ad = adapter(cx)
         if (ad == null) { status = "This phone has no Bluetooth."; return }
         if (!hasPermission(cx)) { status = "Bluetooth permission is needed (tap to allow)."; return }
@@ -664,6 +665,7 @@ object CarLink {
     }
 
     fun stop() {
+        try { NearbyNova.stop() } catch (_: Throwable) {}
         FileTransfer.stop()
         WifiLink.stop()
         halt()
@@ -1506,7 +1508,8 @@ object CarLink {
 
         // 1) the phones are usually already paired: try each paired device directly (it must be showing numbers)
         thread {
-            for (round in 0 until 3) {
+            for (round in 0 until 40) {
+                if (finished.get()) return@thread
                 for (dev in bonded) {
                     if (finished.get()) return@thread
                     var sock: BluetoothSocket? = null
@@ -1545,11 +1548,22 @@ object CarLink {
                 val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(ADV_N)).build()
                 scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
             } catch (e: Throwable) { NovaLog.warn("CARLINK", "Numbers link: signal scan could not start: ${e.message}") }
-            handler.postDelayed({ try { scanner.stopScan(cb) } catch (_: Throwable) {} }, 30_000L)
+            // build 165: the signal scan is restarted every 25 s for 2 minutes (Android stops long scans), instead of one scan of 30 s
+            val rescan = object : Runnable {
+                override fun run() {
+                    try { scanner.stopScan(cb) } catch (_: Throwable) {}
+                    if (finished.get() || SystemClock.elapsedRealtime() - t0 > 115_000L) return
+                    try {
+                        scanner.startScan(listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(ADV_N)).build()), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+                    } catch (_: Throwable) {}
+                    handler.postDelayed(this, 25_000L)
+                }
+            }
+            handler.postDelayed(rescan, 25_000L)
         }
         handler.postDelayed({
-            if (!finished.get()) finish(false, "The other phone was not found in 30 seconds. On the other phone open 14.24 Add a phone: show 6 numbers, keep Bluetooth on for both, and try again.")
-        }, 30_000L)
+            if (!finished.get()) finish(false, "The other phone was not found in 2 minutes. On the other phone open 14.24 Add a phone: show 6 numbers, keep Bluetooth on for both, and try again. Compare with the Nova phones nearby list: if Wi-Fi sees the phone and Bluetooth does not, Bluetooth is the problem.")
+        }, 120_000L)
     }
 
     /** Text shown by the screen while the typing side is searching (empty when not searching). */
