@@ -596,7 +596,7 @@ class MainActivity : NovaActivity() {
             camLat = 999.0
             mv.mapboxMap.subscribeMapLoadingError(MapLoadingErrorCallback { err ->
                 if (!BaseMaps.quiet(err.message)) BaseMaps.errLog(err.type.toString(), err.message)
-                try { BaseMaps.onError(this, err.sourceId, err.message, mv.mapboxMap.style); BaseMaps.takeNote()?.let { n -> runOnUiThread { T.toast(this, n, Toast.LENGTH_LONG).show() } } } catch (_: Throwable) {}
+                try { BaseMaps.onError(this, err.sourceId, err.message, mv.mapboxMap.style); if (BaseMaps.mapboxRefused(this, err.sourceId, err.message)) runOnUiThread { try { MapboxOptions.accessToken = Prefs.mapboxToken(this); reloadMapIfChanged() } catch (_: Throwable) {} }; BaseMaps.takeNote()?.let { n -> runOnUiThread { T.toast(this, n, Toast.LENGTH_LONG).show() } } } catch (_: Throwable) {}
             })
             mapSig = BaseMaps.signature(this, pal.night)
             mv.mapboxMap.loadStyle(BaseMaps.styleUri(this, pal.night)) { st ->

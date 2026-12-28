@@ -175,7 +175,7 @@ object BaseMaps {
 
     /** A short text of the choices, used to see whether the map must be reloaded. */
     fun signature(c: Context, night: Boolean) =
-        "${Prefs.baseMap(c)}|$night|${NovaTiles.offlineSwitch(c)}|${offlineBlank(c)}|${NovaTiles.list(c).size}|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
+        "${Prefs.baseMap(c)}|$night|${NovaTiles.offlineSwitch(c)}|${offlineBlank(c)}|${NovaTiles.list(c).size}|${Prefs.ttFlow(c)}|${Prefs.ttIncidents(c)}|${Prefs.layerOpacity(c)}|${Prefs.tomtomKey(c).hashCode()}|${Prefs.mapboxToken(c).hashCode()}|${Prefs.mbTraffic(c)}|${try { T.resolve(c) } catch (_: Throwable) { "en" }}"
 
     private fun tomtomBaseUrl(key: String, night: Boolean) =
         "https://api.tomtom.com/map/1/tile/basic/${if (night) "night" else "main"}/{z}/{x}/{y}.png?key=$key"
@@ -314,6 +314,29 @@ object BaseMaps {
         } catch (e: Throwable) { NovaLog.warn("MAP", "Could not point TomTom tiles at the next key: ${e.message}"); false }
     }
 
+    private var mbHits = 0
+    private var mbFirst = 0L
+
+    /**
+     * Build 163: Mapbox refused the map pictures (HTTP 401, 403 or 429, for example the demo limit): after 3 refusals within a minute the key rests
+     * and the next valid key takes over. True when the key changed (the caller points the map at the new key and reloads it).
+     */
+    fun mapboxRefused(c: Context, sourceId: String?, msg: String?): Boolean {
+        if (msg == null) return false
+        if (sourceId == SRC_FLOW || sourceId == SRC_INC || sourceId == SRC_BASE) return false
+        val code = Regex("status code (401|403|429)").find(msg)?.groupValues?.get(1) ?: return false
+        val now = System.currentTimeMillis()
+        if (now - mbFirst > 60_000L) { mbFirst = now; mbHits = 0 }
+        mbHits++
+        if (mbHits < 3) return false
+        mbHits = 0
+        val cur = Prefs.mapboxToken(c)
+        if (cur.isEmpty()) return false
+        if (Keys.usable(c, Prefs.MAPBOX).none { it != cur }) return false
+        Keys.markFailed(c, Prefs.MAPBOX, cur, if (code == "429") "HTTP 429, limit reached" else "HTTP $code, refused")
+        return true
+    }
+
     private fun isCredit(msg: String?): Boolean =
         msg != null && (msg.contains("InsufficientFunds", true) || msg.contains("not enough credits", true))
 
@@ -339,10 +362,11 @@ object BaseMaps {
     /** Tile errors from our own sources: TomTom credit errors switch the TomTom layers off; a layer that keeps failing is hidden (no stretched tiles); a failing base map goes back to Mapbox. */
     fun onError(c: Context, sourceId: String?, msg: String?, style: Style?) {
         val ttSrc = sourceId == SRC_FLOW || sourceId == SRC_INC || sourceId == SRC_BASE
-        if (isCredit(msg) || (ttSrc && msg != null && msg.contains("status code 429"))) {
+        val m163 = msg ?: ""
+        if (isCredit(msg) || (ttSrc && (m163.contains("status code 429") || m163.contains("status code 403") || m163.contains("status code 401")))) {
             ttCreditHits++
             if (ttCreditHits >= 3) {
-                val why = if (isCredit(msg)) "HTTP 403, no credits" else "HTTP 429, too many requests"
+                val why = if (isCredit(msg)) "HTTP 403, no credits" else if (m163.contains("status code 429")) "HTTP 429, too many requests" else if (m163.contains("status code 401")) "HTTP 401, refused" else "HTTP 403, refused"
                 if (rotateTomTom(c, style, why)) ttCreditHits = 0 else cutTomTom(c, style, why)
             }
             return

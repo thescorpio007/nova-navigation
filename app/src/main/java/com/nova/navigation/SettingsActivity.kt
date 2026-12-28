@@ -1842,7 +1842,7 @@ open class SettingsActivity : NovaActivity() {
         providerKeys(Prefs.MAPBOX, "17.2  Mapbox public tokens (start with pk.), used in this order", "mapbox", Guides.mapbox.url, "pk.…") { KeyTest.mapbox(it) }
         providerKeys(Prefs.TOMTOM, "17.3  TomTom keys, used in this order", "tomtom", Guides.tomtom.url, "TomTom key") { KeyTest.tomtom(it) }
         providerKeys(Prefs.GOOGLE, "17.4  Google keys (Places API New + Routes API), used in this order", "google", Guides.google.url, "Google key") { KeyTest.google(it) }
-        addNote("Key lists (build 102): add as many keys as you like for each provider. Nova uses key 1 first. When a key has no credits, reaches its limit or is refused, Nova rests it until tomorrow, tells you, and uses the next key; the search and route calls try the next key at once, and the TomTom map layers switch to it too. The Mapbox map picture itself keeps the key it started with until the map reopens. Use ↑ ↓ to change the order. Keys are kept encrypted on this phone and are part of the password-locked backup. Most providers count the free allowance per account, so keys from the same account share one allowance: a backup key helps only if it comes from another account.")
+        addNote("Key lists (build 102): add as many keys as you like for each provider. Nova uses key 1 first. When a key has no credits, reaches its limit or is refused, Nova rests it until tomorrow, tells you, and uses the next key; the search and route calls try the next key at once, and the TomTom map layers switch to it too. If Mapbox refuses the map pictures (for example its limit is reached), the map moves to the next key within a few seconds. Use ↑ ↓ to change the order. Keys are kept encrypted on this phone and are part of the password-locked backup. Most providers count the free allowance per account, so keys from the same account share one allowance: a backup key helps only if it comes from another account.")
 
         addNote("17.5  OpenStreetMap needs no key. It has no live traffic or speed limits, and its free servers are for light use.")
         content.addView(NButton(ctx).apply {
@@ -2266,13 +2266,44 @@ open class SettingsActivity : NovaActivity() {
         fun mask(k: String) = if (k.length <= 10) "••••" else k.take(4) + "…" + k.takeLast(4)
         fun small(t: String, f: () -> Unit) = NButton(ctx).apply { text = t; textSize = 11f; isAllCaps = false; setOnClickListener { f() } }
         val hm = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
+        /** Build 163: one icon and one title, the real rotation order of this provider, and what happens when a limit is reached. */
+        fun rotationPanel(seq: List<Keys.Seq>): LinearLayout {
+            val card = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Ui.round(p.card, dp(14).toFloat())
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(NTextView(ctx).apply { text = "🔄"; textSize = 20f }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10) })
+            top.addView(NTextView(ctx).apply { text = T.t("Rotation order"); textSize = 16f; setTextColor(p.text); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+            card.addView(top)
+            val inRot = seq.filter { it.pos > 0 }
+            val out = seq.filter { it.pos == 0 }
+            val line = inRot.joinToString("  →  ") { x ->
+                "${x.pos} · ${x.key.name}" + (if (x.state == "In use") " (" + T.t("in use") + ")" else if (x.state == "Next") " (" + T.t("next") + ")" else "")
+            }
+            card.addView(NTextView(ctx).apply { text = line; textSize = 14f; setTextColor(p.text); setPadding(0, dp(6), 0, dp(2)) })
+            if (out.isNotEmpty()) card.addView(NTextView(ctx).apply {
+                text = T.t("Out of rotation") + ": " + out.joinToString(", ") { x ->
+                    x.key.name + (if (x.state == "Resting") " (" + T.t("Resting until") + " " + hm.format(java.util.Date(x.key.coolUntil)) + ")" else "")
+                }
+                textSize = 13f; setTextColor(android.graphics.Color.parseColor("#E5484D")); setPadding(0, dp(2), 0, dp(2))
+            })
+            card.addView(NTextView(ctx).apply {
+                text = T.t(if (prov == Prefs.GOOGLE) "When a limit is reached or a key is refused, Nova passes to the next key by itself (search and routes). A resting key is tested again by itself and goes back into the order when it works. Keys that passed a test go first, untested keys follow, failed keys are left out."
+                    else "When a limit is reached or a key is refused, Nova passes to the next key by itself (search, routes, map pictures and traffic layers). A resting key is tested again by itself and goes back into the order when it works. Keys that passed a test go first, untested keys follow, failed keys are left out.")
+                textSize = 12f; setTextColor(p.sub); setPadding(0, dp(4), 0, 0)
+            })
+            return card
+        }
         lateinit var render: () -> Unit
         render = {
             box.removeAllViews()
             val keys = Keys.list(ctx, prov)
             if (keys.isEmpty()) box.addView(Ui.note(ctx, p, "No key yet. Add the first one below."))
             val now = System.currentTimeMillis()
-            val first = keys.indexOfFirst { it.coolUntil <= now }
+            val seq = Keys.sequence(ctx, prov)
+            if (keys.isNotEmpty()) box.addView(rotationPanel(seq), LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
             keys.forEachIndexed { i, k ->
                 val card = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
@@ -2280,8 +2311,21 @@ open class SettingsActivity : NovaActivity() {
                     setPadding(dp(14), dp(10), dp(14), dp(10))
                 }
                 val resting = k.coolUntil > now
-                val st = when { resting -> T.t("Resting until") + " " + hm.format(java.util.Date(k.coolUntil)); i == first -> T.t("In use"); else -> T.t("Ready") }
-                val col = when { resting -> "#E5484D"; i == first -> "#3DBE6E"; else -> "#6B7076" }
+                val sq = seq.firstOrNull { it.key.key == k.key }
+                val st = when {
+                    resting -> T.t("Resting until") + " " + hm.format(java.util.Date(k.coolUntil))
+                    sq == null || sq.pos == 0 -> T.t("Out of rotation")
+                    sq?.state == "In use" -> T.t("In use")
+                    sq?.state == "Next" -> T.t("Next")
+                    else -> T.t("Ready")
+                }
+                val col = when {
+                    resting -> "#E5484D"
+                    sq == null || sq.pos == 0 -> "#C77D00"
+                    sq?.state == "In use" -> "#3DBE6E"
+                    sq?.state == "Next" -> "#3B82F6"
+                    else -> "#6B7076"
+                }
                 val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 top.addView(NTextView(ctx).apply {
                     text = "${i + 1}"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(p.text)

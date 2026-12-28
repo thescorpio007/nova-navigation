@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Share to Nova: pick Nova Navigation in the Share menu of any app, choose a room phone, it sends at once (Wi-Fi first, Bluetooth if not); the Wi-Fi path no longer dies with the Bluetooth link; retry on the other path; fewer background jobs while a file moves; map keeps following the dot while the search panel is open."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Settings 17 shows the real key rotation order (in use, next, ready, resting) for Mapbox, TomTom and Google; refused TomTom tiles and Mapbox map pictures (HTTP 401, 403, 429) move Nova to the next key."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

@@ -78,7 +78,32 @@ object Keys {
     fun isKeyFailure(msg: String?): Boolean {
         if (msg == null) return false
         return msg.contains("refused", true) || msg.contains("limit reached", true) || msg.contains("HTTP 429") ||
-            msg.contains("HTTP 403") || msg.contains("HTTP 401") || msg.contains("no credits", true) || msg.contains("InsufficientFunds", true)
+            msg.contains("HTTP 403") || msg.contains("HTTP 401") || msg.contains("no credits", true) || msg.contains("InsufficientFunds", true) ||
+            msg.contains("status code 429") || msg.contains("status code 403") || msg.contains("status code 401")
+    }
+
+    /** Build 163: one key in the real rotation order. pos 1.. = in the rotation, 0 = left out. state: "In use", "Next", "Ready", "Resting" or "Out". */
+    class Seq(val key: Prefs.AiKey, val pos: Int, val state: String)
+
+    /** The keys of [prov] in the order Nova really uses them: tested-good first, untested next, then the ones left out (resting or failed). */
+    fun sequence(c: Context, prov: String): List<Seq> {
+        val all = list(c, prov)
+        val use = usable(c, prov)
+        val now = System.currentTimeMillis()
+        val out = ArrayList<Seq>()
+        use.forEachIndexed { i, k ->
+            val ak = all.firstOrNull { it.key == k }
+            if (ak != null) out.add(Seq(ak, i + 1, if (i == 0) "In use" else if (i == 1) "Next" else "Ready"))
+        }
+        val rest = all.filter { a -> use.none { it == a.key } }
+        if (use.isEmpty() && rest.isNotEmpty()) {
+            // every key rests or failed: Nova tries key 1 anyway
+            out.add(Seq(rest[0], 1, "In use"))
+            rest.drop(1).forEach { out.add(Seq(it, 0, if (it.coolUntil > now) "Resting" else "Out")) }
+        } else {
+            rest.forEach { out.add(Seq(it, 0, if (it.coolUntil > now) "Resting" else "Out")) }
+        }
+        return out
     }
 
     /** Rests [key] until the next day, logs it and tells the person which key is used now. */
