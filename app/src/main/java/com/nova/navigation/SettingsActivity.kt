@@ -582,9 +582,9 @@ open class SettingsActivity : NovaActivity() {
         invRows.add(Ui.row(ctx, p, "🔢", "#FF6F00", "14.24", "Add a phone: show 6 numbers", "For a phone without a camera, for example the car box") {
             if (!needOn() || !needAdvertise()) return@row
             TBuilder(ctx).setTitle("Show 6 numbers?")
-                .setMessage("Nova shows 6 numbers for 5 minutes. On the other phone open 14.26 and type them, and type what you see here.")
+                .setMessage("Nova shows 6 numbers for 5 minutes. For the first 2 minutes this phone must be visible by Bluetooth so the other phone can find it: Android asks you once to allow it. On the other phone open 14.26 and type the numbers.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Show numbers") { _, _ -> Room.ensure(ctx); showNumbersDialog() }
+                .setPositiveButton("Continue") { _, _ -> Room.ensure(ctx); askVisible() }
                 .show()
         })
         joinRows.add(Ui.row(ctx, p, "📷", "#FF6F00", "14.25", "Join a room: scan a QR code", "Scan the code shown on a phone of the room") {
@@ -806,6 +806,16 @@ open class SettingsActivity : NovaActivity() {
         return box
     }
 
+    /** Build 166: the phone that shows the numbers becomes visible by Bluetooth for 2 minutes (Android asks once), so the typing phone finds its real address. */
+    private fun askVisible() {
+        try {
+            startActivityForResult(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(android.bluetooth.BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 79)
+        } catch (e: Throwable) {
+            NovaLog.warn("CARLINK", "Numbers link: could not ask to be visible: ${e.message}")
+            showNumbersDialog()
+        }
+    }
+
     private fun showNumbersDialog() {
         val ctx = this
         val num = NTextView(ctx).apply { text = "…"; textSize = 40f; setTextColor(p.text); gravity = android.view.Gravity.CENTER; setPadding(0, Ui.dp(ctx, 12), 0, Ui.dp(ctx, 12)); typeface = android.graphics.Typeface.DEFAULT_BOLD }
@@ -848,7 +858,7 @@ open class SettingsActivity : NovaActivity() {
                 if (!sDlg.isShowing) return
                 val n = CarLink.searchNote
                 if (n.isEmpty()) { try { sDlg.dismiss() } catch (_: Throwable) {}; return }
-                sTxt.text = T.t("Searching for the other phone…") + " " + n.substringAfterLast("… ")
+                sTxt.text = T.t("Searching for the other phone…") + " " + n.substringAfterLast("… ") + "\n" + T.t("Bluetooth search: phones seen") + ": " + CarLink.searchSeen
                 sH.postDelayed(this, 500)
             }
         }
@@ -1739,6 +1749,12 @@ open class SettingsActivity : NovaActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 79) {
+            NovaLog.info("CARLINK", "Numbers link: visible by Bluetooth for 2 minutes: " + (if (resultCode == RESULT_CANCELED) "refused" else "allowed"))
+            if (resultCode == RESULT_CANCELED) T.toast(this, "Not visible. The other phone can only find this one if the two phones are already paired.", Toast.LENGTH_LONG).show()
+            showNumbersDialog()
+            return
+        }
         if (requestCode == 78) {
             if (resultCode == RESULT_OK) { CarLink.shareWake(); try { startService(Intent(this, NovaVpn::class.java)) } catch (_: Throwable) {} }
             else { T.toast(this, "Android did not give the permission for the virtual network.", Toast.LENGTH_LONG).show(); Prefs.setUseNova(this, false); LinkedPhones.all(this).forEach { it.netIn = false; LinkedPhones.save(this, it) }; syncShareOn(this); recreate() }

@@ -1409,6 +1409,7 @@ object CarLink {
                 numSrv = srv
                 while (my == numGen && SystemClock.elapsedRealtime() < until && bad < 3) {
                     val s = try { srv.accept(15_000) } catch (_: java.io.IOException) { continue }
+                    NovaLog.info("CARLINK", "Numbers link: a phone connected to the numbers link")
                     val r = numShow(s, cx, g) { code -> handler.post { if (my == numGen) onNumbers(code, bad + 1) } }
                     if (r == 1) { handler.post { if (my == numGen) { stopNumbers(); onResult(true, "Linked") } }; return@thread }
                     if (r == 0) bad++
@@ -1531,6 +1532,61 @@ object CarLink {
             }
         }
 
+        // 1b) build 166: classic Bluetooth search. A phone that shows numbers is visible, so this gives its REAL address (the BLE signal address is not the same).
+        searchSeen = 0
+        thread {
+            val tried = HashSet<String>()
+            val seen = HashSet<String>()
+            try {
+                for (round in 0 until 9) {
+                    if (finished.get() || SystemClock.elapsedRealtime() - t0 > 115_000L) return@thread
+                    val got = java.util.concurrent.CopyOnWriteArrayList<BluetoothDevice>()
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    val rec = object : BroadcastReceiver() {
+                        override fun onReceive(c2: Context, i: Intent) {
+                            if (i.action == BluetoothDevice.ACTION_FOUND) {
+                                val d: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                                if (d != null) {
+                                    if (seen.add(d.address)) searchSeen = seen.size
+                                    val major = d.bluetoothClass?.majorDeviceClass
+                                    if (major == null || major == BluetoothClass.Device.Major.PHONE || major == BluetoothClass.Device.Major.UNCATEGORIZED) got.add(d)
+                                }
+                            } else latch.countDown()
+                        }
+                    }
+                    val fl = IntentFilter().apply { addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED) }
+                    try {
+                        if (Build.VERSION.SDK_INT >= 33) cx.registerReceiver(rec, fl, Context.RECEIVER_EXPORTED) else cx.registerReceiver(rec, fl)
+                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
+                        if (!ad.startDiscovery()) { NovaLog.warn("CARLINK", "Numbers link: Bluetooth search could not start"); try { cx.unregisterReceiver(rec) } catch (_: Throwable) {}; Thread.sleep(3000); continue }
+                        latch.await(14, java.util.concurrent.TimeUnit.SECONDS)
+                    } catch (e: Throwable) {
+                        NovaLog.warn("CARLINK", "Numbers link: Bluetooth search failed: ${e.message}")
+                    } finally {
+                        try { ad.cancelDiscovery() } catch (_: Throwable) {}
+                        try { cx.unregisterReceiver(rec) } catch (_: Throwable) {}
+                    }
+                    NovaLog.info("CARLINK", "Numbers link: Bluetooth search round ${round + 1}: ${seen.size} phones seen, trying ${got.distinctBy { it.address }.size}")
+                    for (dev in got.distinctBy { it.address }) {
+                        if (finished.get()) return@thread
+                        var sock: BluetoothSocket? = null
+                        try {
+                            sock = dev.createInsecureRfcommSocketToServiceRecord(ID_N)
+                            sock.connect()
+                            if (!finished.compareAndSet(false, true)) { try { sock.close() } catch (_: Throwable) {}; return@thread }
+                            searchNote = ""
+                            NovaLog.info("CARLINK", "Numbers link: connected to " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " found by the Bluetooth search")
+                            numType(ad, dev, cx, g, ask, done, sock)
+                            return@thread
+                        } catch (e: Throwable) {
+                            try { sock?.close() } catch (_: Throwable) {}
+                            if (tried.add(dev.address)) NovaLog.info("CARLINK", "Numbers link: " + (try { dev.name ?: "a phone" } catch (_: Throwable) { "a phone" }) + " is not showing numbers (${e.message})")
+                        }
+                    }
+                }
+            } catch (_: InterruptedException) {}
+        }
+
         // 2) backup: look for the Bluetooth signal of the other phone
         if (scanner != null) {
             val cb = object : ScanCallback() {
@@ -1565,6 +1621,9 @@ object CarLink {
             if (!finished.get()) finish(false, "The other phone was not found in 2 minutes. On the other phone open 14.24 Add a phone: show 6 numbers, keep Bluetooth on for both, and try again. Compare with the Nova phones nearby list: if Wi-Fi sees the phone and Bluetooth does not, Bluetooth is the problem.")
         }, 120_000L)
     }
+
+    /** Build 166: number of phones the Bluetooth search has seen while the typing side is searching. */
+    @Volatile var searchSeen: Int = 0
 
     /** Text shown by the screen while the typing side is searching (empty when not searching). */
     @Volatile var searchNote: String = ""
