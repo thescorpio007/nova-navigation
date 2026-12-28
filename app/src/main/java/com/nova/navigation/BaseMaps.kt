@@ -129,17 +129,42 @@ object BaseMaps {
     private fun blankStyle(night: Boolean) =
         "{\"version\":8,\"name\":\"nova-blank\",\"sources\":{},\"layers\":[{\"id\":\"nova-bg\",\"type\":\"background\",\"paint\":{\"background-color\":\"" + (if (night) "#10151C" else "#ECE8E0") + "\"}}]}"
 
+    private var lastWhy = ""
+    /** Build 161: one line that says why this map was chosen (written only when the reason changes). */
+    private fun why(c: Context, id: String, result: String) {
+        try {
+            val t = "Map choice: base=$id, internet=${if (NovaTiles.online(c)) "yes" else "no"}, Nova maps=${NovaTiles.list(c).size}, covers here=${if (NovaTiles.coversHere(c)) "yes" else "no"}, night=${lastNight} -> $result"
+            if (t != lastWhy) { lastWhy = t; NovaLog.info("MAP", t) }
+        } catch (_: Throwable) {}
+    }
+
+    private val errSeen = HashMap<String, LongArray>()
+    /** Build 161: map loading errors repeat by the hundred (one per missing picture): the first is logged, then one line per minute with the count. */
+    fun errLog(type: String, msg: String?) {
+        val key = type + "|" + (msg ?: "").replace(Regex("[0-9]+"), "#").take(70)
+        val now = System.currentTimeMillis()
+        val e = synchronized(errSeen) { errSeen.getOrPut(key) { longArrayOf(0L, 0L) } }
+        var out: String? = null
+        synchronized(errSeen) {
+            if (e[0] == 0L) { e[0] = now; e[1] = 0; out = "Map loading error: $type $msg" }
+            else if (now - e[0] > 60_000L) { out = "Map loading error: $type $msg (and ${e[1]} more like it in the last minute)"; e[0] = now; e[1] = 0 }
+            else e[1]++
+        }
+        out?.let { NovaLog.error("MAP", it) }
+    }
+
     fun styleUri(c: Context, night: Boolean): String {
         novaAuto = false
         blankAuto = false
         val id = Prefs.baseMap(c)
-        if (id == "nova_test") { setMode(""); return NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS) }
+        if (id == "nova_test") { setMode(""); why(c, id, "Nova map chosen by you"); return NovaTiles.styleJson(c, night) ?: (if (night) Style.DARK else Style.MAPBOX_STREETS) }
         if (!isSat(id) && NovaTiles.offlineSwitch(c)) {
             val st = NovaTiles.styleJson(c, night)
-            if (st != null) { novaAuto = true; setMode("nova"); NovaLog.info("MAP", "No internet: showing the Nova offline map"); return st }
+            if (st != null) { novaAuto = true; setMode("nova"); why(c, id, "Nova offline map (no internet)"); return st }
         }
-        if (offlineBlank(c)) { blankAuto = true; setMode("blank"); return blankStyle(night) }
+        if (offlineBlank(c)) { blankAuto = true; setMode("blank"); why(c, id, "empty background (no internet, no map here)"); return blankStyle(night) }
         setMode("")
+        why(c, id, "normal map")
         return when (id) {
             "mb_satellite" -> Style.SATELLITE
             "mb_satstreets" -> Style.SATELLITE_STREETS

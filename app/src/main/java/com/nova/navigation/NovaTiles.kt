@@ -332,11 +332,26 @@ object NovaTiles {
         val bigDownload: Boolean get() = bytes > WIFI_ONLY_ABOVE
     }
 
+    /** Build 161: when set before [plan], only the tiles this accepts (zoom, x, y) are taken from zoom 10 up (a strip along a route). Cleared by plan. */
+    @Volatile var corridor: ((Int, Int, Int) -> Boolean)? = null
+
+    fun detail(m: MapInfo): String = when {
+        m.maxz >= 15 -> "street level"
+        m.maxz >= 13 -> "streets"
+        m.maxz >= 11 -> "main roads"
+        else -> "overview"
+    }
+
+    fun lonTile(lon: Double, z: Int): Int = lonToX(lon, z)
+    fun latTile(lat: Double, z: Int): Int = latToY(lat, z)
+
     /** Step 1: finds every tile of the box in the newest map and adds up the exact size. Small traffic (only the map's index). onDone gets (plan, error). */
     fun plan(c: Context, name: String, kind: String, w0: Double, s0: Double, e0: Double, n0: Double, wantZ: Int,
              onProgress: (Int) -> Unit, onDone: (Plan?, String?) -> Unit) {
         if (busy) { onDone(null, "A map job is already running."); return }
         busy = true; cancelled = false
+        val keep = corridor
+        corridor = null
         thread(name = "NovaTilesPlan") {
             var plan: Plan? = null
             var err: String? = null
@@ -349,7 +364,7 @@ object NovaTiles {
                 var maxz = minOf(wantZ, MAXZ, rem.maxZoom)
                 fun count(z: Int): Long = (lonToX(e, z) - lonToX(w, z) + 1).toLong() * (latToY(s, z) - latToY(n, z) + 1).toLong()
                 fun total(mz: Int): Long { var t = 0L; for (z in 0..mz) t += count(z); return t }
-                while (maxz > 8 && total(maxz) > TILE_CAP) maxz--
+                while (keep == null && maxz > 8 && total(maxz) > TILE_CAP) maxz--
                 val cols = ArrayList<IntArray>()
                 for (z in 0..maxz) {
                     val x0 = lonToX(w, z); val x1 = lonToX(e, z); val y0 = latToY(n, z); val y1 = latToY(s, z)
@@ -366,6 +381,7 @@ object NovaTiles {
                         try {
                             val local = ArrayList<Item>()
                             for (y in cl[2]..cl[3]) {
+                                if (keep != null && cl[0] >= 10 && !keep(cl[0], cl[1], y)) continue
                                 val en = rem.find(tileId(cl[0], cl[1], y))
                                 if (en != null) local.add(Item(cl[0], cl[1], y, rem.dataOff + en.offset, en.length))
                             }

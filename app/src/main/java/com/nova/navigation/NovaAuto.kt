@@ -50,13 +50,15 @@ object NovaAuto {
     } catch (_: Throwable) { true }
 
     /** Blocking: plans a box and downloads it, trying smaller zoom levels until it fits [cap]. Returns null when saved, else the reason. */
-    private fun fetchBox(c: Context, name: String, kind: String, w: Double, s: Double, e: Double, n: Double, topZ: Int, cap: Long): String? {
+    private fun fetchBox(c: Context, name: String, kind: String, w: Double, s: Double, e: Double, n: Double, topZ: Int, cap: Long,
+                          keep: ((Int, Int, Int) -> Boolean)? = null): String? {
         var z = topZ
         var last: String? = "not started"
         while (z >= 10) {
             val latch = CountDownLatch(1)
             var plan: NovaTiles.Plan? = null
             var err: String? = null
+            NovaTiles.corridor = keep
             NovaTiles.plan(c, name, kind, w, s, e, n, z, { }) { pl, er -> plan = pl; err = er; latch.countDown() }
             latch.await(20, TimeUnit.MINUTES)
             val pl = plan
@@ -91,17 +93,39 @@ object NovaAuto {
         if (NovaTiles.list(c).any { it.name == name }) return
         val lonMin = points.minOf { it.longitude() }; val lonMax = points.maxOf { it.longitude() }
         val latMin = points.minOf { it.latitude() }; val latMax = points.maxOf { it.latitude() }
-        val routeKm = points.zipWithNext { a, b -> dist(a, b) }.sum() / 1000.0
-        val m = if (routeKm > 50) 10.0 else 15.0
+        val m = 3.0
         val dLat = m / 111.0
         val dLon = m / (111.0 * Math.cos(Math.toRadians((latMin + latMax) / 2)).coerceAtLeast(0.2))
         val w = lonMin - dLon; val s = latMin - dLat; val e = lonMax + dLon; val n = latMax + dLat
-        // already inside one saved Nova map (a country or an earlier route)?
-        if (NovaTiles.list(c).any { it.w <= w && it.s <= s && it.e >= e && it.n >= n && it.maxz >= 14 }) { NovaLog.info("NOVAAUTO", "Route to $destName is already inside a saved Nova map"); return }
+        // already inside one saved area or country map with street detail?
+        if (NovaTiles.list(c).any { it.kind != "route" && it.w <= w && it.s <= s && it.e >= e && it.n >= n && it.maxz >= 15 }) { NovaLog.info("NOVAAUTO", "Route to $destName is already inside a saved Nova map"); return }
         trimRouteMaps(c)
-        val err = fetchBox(c, name, "route", w, s, e, n, 15, ROUTE_CAP)
+        val err = fetchBox(c, name, "route", w, s, e, n, 15, ROUTE_CAP, corridorOf(points, 2))
         if (err == null) { NovaLog.info("NOVAAUTO", "Route map saved for $destName"); notifyDone(c, T.t("Route map saved") + ": " + destName) }
         else NovaLog.warn("NOVAAUTO", "Route map for $destName not saved: $err")
+    }
+
+    /** Build 161: the tiles within [r] tiles (about 1 km each at street level) of the route line: full detail only where you drive. */
+    private fun corridorOf(points: List<Point>, r: Int): (Int, Int, Int) -> Boolean {
+        val set = HashSet<Long>()
+        fun put(z: Int, x: Int, y: Int) { set.add((z.toLong() shl 44) or (x.toLong() shl 22) or y.toLong()) }
+        var prev: Point? = null
+        for (pt in points) {
+            val a = prev
+            val steps = if (a == null) 1 else (dist(a, pt) / 400.0).toInt() + 1
+            for (i in 1..steps) {
+                val lat = if (a == null) pt.latitude() else a.latitude() + (pt.latitude() - a.latitude()) * i / steps
+                val lon = if (a == null) pt.longitude() else a.longitude() + (pt.longitude() - a.longitude()) * i / steps
+                val tx = NovaTiles.lonTile(lon, 15); val ty = NovaTiles.latTile(lat, 15)
+                for (dx in -r..r) for (dy in -r..r) {
+                    val x = tx + dx; val y = ty + dy
+                    if (x < 0 || y < 0) continue
+                    for (z in 10..15) put(z, x shr (15 - z), y shr (15 - z))
+                }
+            }
+            prev = pt
+        }
+        return { z, x, y -> set.contains((z.toLong() shl 44) or (x.toLong() shl 22) or y.toLong()) }
     }
 
     private fun dist(a: Point, b: Point): Double {
@@ -153,10 +177,50 @@ object NovaAuto {
             }
             latch.await(60, TimeUnit.SECONDS)
             val ct = found ?: run { NovaLog.warn("NOVAAUTO", "Country box for $label not found"); return }
-            val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 14, COUNTRY_CAP)
+            val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 12, COUNTRY_CAP)
             if (err == null) { p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + label) }
             else NovaLog.warn("NOVAAUTO", "Country map of $label not saved: $err")
         } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country map failed: ${e.message}") }
+    }
+
+    // ------------------------------------------------------------ build 161
+
+    /** Nova Lite, once: the Nova maps saved before the Lite vector drawer existed were too coarse; they are removed and come again by themselves (Wi-Fi). */
+    fun liteReset(c: Context) {
+        try {
+            if (!NovaFlavor.LITE || p(c).getBoolean("lite161", false)) return
+            val l = NovaTiles.list(c)
+            for (m in l) NovaTiles.delete(c, m)
+            p(c).edit().putBoolean("lite161", true).putLong("country_try", 0L).apply()
+            NovaLog.info("NOVAAUTO", "Lite: ${l.size} old Nova map(s) removed once; they will be downloaded again on Wi-Fi")
+        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Lite reset failed: ${e.message}") }
+    }
+
+    /** About 25 km around the phone at full street detail (Wi-Fi only). Made again when the phone moved more than 5 km or after a week. */
+    fun ensureAround(c: Context) {
+        try {
+            if (!Prefs.novaMapAuto(c) || !onWifi(c) || SimNet.any || NovaTiles.busy) return
+            val l = LocationHub.lastLoc ?: return
+            val name = "Around me (Nova)"
+            if (System.currentTimeMillis() - p(c).getLong("around_try", 0L) < 3600_000L) return
+            val have = NovaTiles.list(c).firstOrNull { it.name == name }
+            val lat0 = Double.fromBits(p(c).getLong("around_lat", 0L)); val lon0 = Double.fromBits(p(c).getLong("around_lon", 0L))
+            if (have != null) {
+                val moved = dist(Point.fromLngLat(lon0, lat0), Point.fromLngLat(l.longitude, l.latitude))
+                if (moved < 5000.0 && System.currentTimeMillis() - have.updated < WEEK) return
+            }
+            val m = 12.5
+            val dLat = m / 111.0
+            val dLon = m / (111.0 * Math.cos(Math.toRadians(l.latitude)).coerceAtLeast(0.2))
+            NovaLog.info("NOVAAUTO", "Around-me Nova map: downloading 25 km at street level on Wi-Fi")
+            p(c).edit().putLong("around_try", System.currentTimeMillis()).apply()
+            if (have != null) NovaTiles.delete(c, have)
+            val err = fetchBox(c, name, "place", l.longitude - dLon, l.latitude - dLat, l.longitude + dLon, l.latitude + dLat, 15, 150_000_000L)
+            if (err == null) {
+                p(c).edit().putLong("around_lat", l.latitude.toBits()).putLong("around_lon", l.longitude.toBits()).apply()
+                NovaLog.info("NOVAAUTO", "Around-me Nova map saved")
+            } else NovaLog.warn("NOVAAUTO", "Around-me Nova map not saved: $err")
+        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Around-me map failed: ${e.message}") }
     }
 
     // ------------------------------------------------------------ weekly
@@ -169,8 +233,10 @@ object NovaAuto {
             if (SimNet.any || tripActive) return
             if (!onWifi(c)) return
             NovaLog.info("WEEKLY", "Run started")
+            liteReset(c)
             try { SavedRoutes.fillMissing(c) } catch (_: Throwable) {}
             try { fillRouteMaps(c) } catch (_: Throwable) {}
+            try { ensureAround(c) } catch (_: Throwable) {}
             try { ensureCountry(c) } catch (_: Throwable) {}
             try { NovaTiles.autoUpdateRun(c) } catch (_: Throwable) {}
             try { mapboxWeekly(c) } catch (e: Throwable) { NovaLog.warn("WEEKLY", "Mapbox areas: ${e.message}") }

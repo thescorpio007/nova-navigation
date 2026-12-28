@@ -30,6 +30,7 @@ import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sinh
@@ -161,7 +162,63 @@ internal class LiteCanvas(ctx: Context, private val mv: MapView) : View(ctx) {
             val url = "https://api.mapbox.com/styles/v1/$path/tiles/256/{z}/{x}/{y}${if (retina) "@2x" else ""}?access_token=$token"
             return TileSrc("lite-base", listOf(url), 22, true)
         }
+        if (uri.startsWith("{")) return null
         return TileSrc("lite-base", listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png"), 19, true)
+    }
+
+    // build 161: the base of a Nova offline map or an empty background is a style written as text ("{...}")
+    private fun novaKind(st: Style): Int = if (!st.baseUri.startsWith("{")) 0 else if (st.baseUri.contains("protomaps")) 1 else 2
+    private fun novaNight(st: Style): Boolean = st.baseUri.contains("#1f1f1f") || st.baseUri.contains("#10151C")
+    private var frameKeys = HashSet<String>()
+
+    private fun drawNova(c: Canvas, night: Boolean) {
+        NovaVector.prepare(context)
+        if (!NovaVector.any) return
+        val bsz = (512 * min(dens, 1.5f)).toInt()
+        var n = floor(zoom).toInt() + 1
+        n = n.coerceIn(0, NovaVector.maxZ + 2)
+        val count = 1 shl n
+        val ts = W / count
+        val o = DoubleArray(2)
+        var minX = Double.MAX_VALUE; var maxX = -Double.MAX_VALUE; var minY = Double.MAX_VALUE; var maxY = -Double.MAX_VALUE
+        for (p in arrayOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(width.toDouble(), 0.0), doubleArrayOf(0.0, height.toDouble()), doubleArrayOf(width.toDouble(), height.toDouble()))) {
+            unprojectWorld(p[0], p[1], o)
+            if (o[0] < minX) minX = o[0]; if (o[0] > maxX) maxX = o[0]
+            if (o[1] < minY) minY = o[1]; if (o[1] > maxY) maxY = o[1]
+        }
+        val tx0 = floor(minX / ts).toInt().coerceAtLeast(0)
+        val tx1 = floor(maxX / ts).toInt().coerceAtMost(count - 1)
+        val ty0 = floor(minY / ts).toInt().coerceAtLeast(0)
+        val ty1 = floor(maxY / ts).toInt().coerceAtMost(count - 1)
+        if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return
+        tilePaint.alpha = 255
+        c.save()
+        c.translate(sx0.toFloat(), sy0.toFloat())
+        c.rotate((-bearing).toFloat())
+        for (ty in ty0..ty1) for (tx in tx0..tx1) {
+            val key = NovaVector.key(n, tx, ty, night, bsz)
+            frameKeys.add(key)
+            dst.set((tx * ts - wx0).toFloat() - 0.5f, (ty * ts - wy0).toFloat() - 0.5f, ((tx + 1) * ts - wx0).toFloat() + 0.5f, ((ty + 1) * ts - wy0).toFloat() + 0.5f)
+            val bm = NovaVector.cached(key)
+            if (bm != null) {
+                c.drawBitmap(bm, null, dst, tilePaint)
+            } else {
+                NovaVector.request(context, n, tx, ty, night, bsz) { invalidate() }
+                for (k in 1..3) {
+                    if (n - k < 0) break
+                    val ax = tx shr k
+                    val ay = ty shr k
+                    val pb = NovaVector.cached(NovaVector.key(n - k, ax, ay, night, bsz)) ?: continue
+                    val part = pb.width / (1 shl k)
+                    val sxp = (tx - (ax shl k)) * part
+                    val syp = (ty - (ay shl k)) * part
+                    src.set(sxp, syp, sxp + part, syp + part)
+                    c.drawBitmap(pb, src, dst, tilePaint)
+                    break
+                }
+            }
+        }
+        c.restore()
     }
 
     private fun isDark(st: Style) = st.baseUri.contains("dark")
@@ -172,11 +229,17 @@ internal class LiteCanvas(ctx: Context, private val mv: MapView) : View(ctx) {
         if (width <= 0 || height <= 0) return
         prepare()
         frameUrls = HashSet()
-        canvas.drawColor(if (st != null && isDark(st)) 0xFF1B1F24.toInt() else 0xFFE9E7E2.toInt())
+        frameKeys = HashSet()
+        val nk0 = if (st == null) 0 else novaKind(st)
+        canvas.drawColor(
+            if (st != null && nk0 == 1) (if (novaNight(st)) 0xFF1F1F1F.toInt() else 0xFFE2DFDA.toInt())
+            else if (st != null && nk0 == 2) (if (novaNight(st)) 0xFF10151C.toInt() else 0xFFECE8E0.toInt())
+            else if (st != null && isDark(st)) 0xFF1B1F24.toInt() else 0xFFE9E7E2.toInt())
         if (st == null) return
         try {
             val hasOwnBase = st.layers.any { it is RasterLayer && it.sourceId == "nova-base-src" }
-            if (!hasOwnBase) baseSource(st)?.let { drawTiles(canvas, it, 1f) }
+            if (nk0 == 1) drawNova(canvas, novaNight(st))
+            else if (nk0 == 0 && !hasOwnBase) baseSource(st)?.let { drawTiles(canvas, it, 1f) }
             for (l in ArrayList(st.layers)) {
                 if (!l.visible) continue
                 if (l.minZ != null && zoom < l.minZ!!) continue
@@ -196,6 +259,7 @@ internal class LiteCanvas(ctx: Context, private val mv: MapView) : View(ctx) {
             com.nova.navigation.NovaLog.warn("MAP", "Draw failed: ${e.javaClass.simpleName} ${e.message}")
         }
         TileLoader.wanted = frameUrls
+        NovaVector.wanted = frameKeys
         drawAttribution(canvas, st)
         drawScale(canvas)
     }
@@ -378,7 +442,7 @@ internal class LiteCanvas(ctx: Context, private val mv: MapView) : View(ctx) {
     }
 
     private fun drawAttribution(c: Canvas, st: Style) {
-        val txt = if (!baseOsm && st.baseUri.startsWith("mapbox://") && MapboxOptions.accessToken.isNotBlank()) "© Mapbox © OpenStreetMap" else "© OpenStreetMap contributors"
+        val txt = if (!baseOsm && st.baseUri.startsWith("mapbox://") && MapboxOptions.accessToken.isNotBlank()) "© Mapbox © OpenStreetMap" else if (st.baseUri.startsWith("{")) (if (st.baseUri.contains("protomaps")) "© OpenStreetMap · Protomaps" else "") else "© OpenStreetMap contributors"
         textPaint.textSize = 10f * dens
         textPaint.textAlign = Paint.Align.RIGHT
         textPaint.style = Paint.Style.STROKE

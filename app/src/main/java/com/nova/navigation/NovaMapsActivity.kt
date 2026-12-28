@@ -84,7 +84,7 @@ class NovaMapsActivity : NovaActivity() {
             card.addView(NTextView(this).apply { text = m.name; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
             val age = (System.currentTimeMillis() - m.updated) / (24L * 3600 * 1000)
             card.addView(NTextView(this).apply {
-                text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + dft.format(Date(m.updated)) + " · " + age + " " + T.t("days old")
+                text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + dft.format(Date(m.updated)) + " · " + age + " " + T.t("days old") + " · " + T.t(NovaTiles.detail(m)) + " (z" + m.maxz + ")"
                 textSize = 12f; setTextColor(p.sub)
             })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }

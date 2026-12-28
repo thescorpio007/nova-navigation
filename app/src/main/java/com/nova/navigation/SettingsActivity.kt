@@ -114,6 +114,7 @@ open class SettingsActivity : NovaActivity() {
 
         try {
             if (aiSub) buildAiProvider(aiId) else if (g == null) buildRoot() else { buildPage(g.id); sortPage() }
+            intent.getStringExtra("focus")?.let { f -> content.post { focusRow(f) } }
         } catch (e: Throwable) {
             NovaLog.error("SETTINGS", "Could not build page $page", e)
             content.addView(Ui.note(this, p, "This page could not open. The problem was recorded in Issues & history."))
@@ -148,7 +149,29 @@ open class SettingsActivity : NovaActivity() {
         return bar
     }
 
-    private fun open(id: String) = startActivity(Intent(this, this::class.java).putExtra("page", id))
+    private fun open(id: String, focus: String? = null) = startActivity(Intent(this, this::class.java).putExtra("page", id).apply { if (focus != null) putExtra("focus", focus) })
+
+    /** Build 161: after a search result was tapped, the row is scrolled into view and lit for a moment. */
+    private fun findRowView(v: View, key: List<Int>): View? {
+        if (numKey(v) == key) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) { val r = findRowView(v.getChildAt(i), key); if (r != null) return r }
+        return null
+    }
+
+    private fun focusRow(num: String) {
+        try {
+            val key = num.split(".").map { it.toInt() }
+            val v = findRowView(content, key) ?: return
+            val sv = content.parent as? ScrollView
+            val r = android.graphics.Rect()
+            v.getDrawingRect(r)
+            content.offsetDescendantRectToMyCoords(v, r)
+            sv?.smoothScrollTo(0, (r.top - Ui.dp(this, 120)).coerceAtLeast(0))
+            val ob = v.background
+            v.setBackgroundColor(p.chip)
+            v.postDelayed({ v.background = ob }, 2500)
+        } catch (_: Throwable) {}
+    }
 
     private fun addCard(rows: List<View>): LinearLayout {
         val c = Ui.card(this, p)
@@ -254,8 +277,8 @@ open class SettingsActivity : NovaActivity() {
             val hv = if (header != null) Ui.header(this, p, header) else null
             val card = Ui.card(this, p)
             Ui.fill(this, p, card, ids.map { id -> rowFor(groups.first { it.id == id }) })
-            if (hv != null) content.addView(hv)
-            content.addView(card)
+            if (hv != null) { content.addView(hv); blocks.add(hv) }
+            content.addView(card); blocks.add(card)
         }
         block("Everyday", listOf("general", "map", "mapbase", "mapitems", "voice", "navigation", "alerts", "vehicle"))
         block("Your data", listOf("trips", "offline", "backup", "ai"))
@@ -263,15 +286,51 @@ open class SettingsActivity : NovaActivity() {
         block("Advanced", listOf("providers", "simulation", "brain"))
         block("Support", listOf("connector", "recorder", "issues", "about"))
 
+        // build 161: the search finds pages and every numbered row ("3.10", "3", "offline", "satellite")
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        content.addView(results)
+        fun numHit(n: String, q: String): Boolean = n == q || n.startsWith(q.trimEnd('.') + ".")
+        fun search(q: String) {
+            results.removeAllViews()
+            val numeric = Regex("^\\d+(\\.\\d+)*\\.?$").matches(q)
+            val words = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val pages = groups.filter { g ->
+                if (numeric) numHit(g.num, q)
+                else { val hay = "${g.num} ${g.title} ${T.t(g.title)} ${g.keywords}".lowercase(); words.all { hay.contains(it) } }
+            }.sortedBy { it.num.toInt() }
+            val rows = SettingsIndex.rows.filter { (n, t) ->
+                if (numeric) numHit(n, q)
+                else { val hay = "$n $t ${T.t(t)}".lowercase(); words.all { hay.contains(it) } }
+            }
+            if (pages.isEmpty() && rows.isEmpty()) {
+                results.addView(Ui.note(this, p, "Nothing found. Try a number such as 3.10 or a word such as offline."))
+                return
+            }
+            if (pages.isNotEmpty()) {
+                results.addView(Ui.header(this, p, "Pages"))
+                val card = Ui.card(this, p)
+                Ui.fill(this, p, card, pages.map { g -> Ui.row(this, p, g.icon, g.color, g.num, g.title, null) { open(g.id) } })
+                results.addView(card)
+            }
+            if (rows.isNotEmpty()) {
+                results.addView(Ui.header(this, p, "Settings"))
+                val card = Ui.card(this, p)
+                Ui.fill(this, p, card, rows.take(60).map { (n, t) ->
+                    val g = groups.firstOrNull { it.num == n.substringBefore('.') }
+                    Ui.row(this, p, g?.icon ?: "⚙", g?.color ?: "#29B6D6", n, t, if (g != null) g.num + " · " + g.title else null) { if (g != null) open(g.id, n) }
+                })
+                results.addView(card)
+            }
+        }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString()?.trim()?.lowercase().orEmpty()
-                for (g in groups) {
-                    val hit = q.isEmpty() || "${g.num} ${g.title} ${g.keywords}".lowercase().contains(q)
-                    rowsById[g.id]?.visibility = if (hit) View.VISIBLE else View.GONE
-                }
+                val on = q.isNotEmpty()
+                for (b in blocks) b.visibility = if (on) View.GONE else View.VISIBLE
+                results.visibility = if (on) View.VISIBLE else View.GONE
+                if (on) search(q)
             }
         })
     }
