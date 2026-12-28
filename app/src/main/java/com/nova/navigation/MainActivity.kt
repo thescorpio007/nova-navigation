@@ -844,7 +844,7 @@ class MainActivity : NovaActivity() {
 
     /** Build 98: wide (landscape) windows put the Where to? panel at the left instead of the bottom. */
     private val sideMode: Boolean get() = resources.displayMetrics.let { it.widthPixels > it.heightPixels * 1.15 }
-    private fun panelW(): Int = (resources.displayMetrics.widthPixels * 0.45).toInt().coerceIn(dp(340), dp(520))
+    private fun panelW(): Int = (resources.displayMetrics.widthPixels * 0.30).toInt().coerceIn(dp(280), dp(420))
 
     /** Recentre button, just above the bottom sheet. */
     private fun addFloating() {
@@ -1062,6 +1062,7 @@ class MainActivity : NovaActivity() {
         chipViews.forEachIndexed { i, v -> chips.addView(v, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(if (i == 0) 8 else 3) }) }
         splitRow.addView(chips, LinearLayout.LayoutParams(-2, -2))
         sheet.addView(splitRow, LinearLayout.LayoutParams(-1, -2))
+        splitRowV = splitRow; splitBar = bar; splitChips = chips
 
         foldBar = NTextView(this).apply {
             textSize = 16f
@@ -1097,6 +1098,26 @@ class MainActivity : NovaActivity() {
                 handler.postDelayed(r, 600)
             }
         })
+    }
+
+    private var splitRowV: LinearLayout? = null
+    private var splitBar: View? = null
+    private var splitChips: LinearLayout? = null
+
+    /** Build 155: wide screen, panel open: the search bar takes the full panel width and the four shortcut buttons are in a row below it. */
+    private fun layoutSplit(open: Boolean) {
+        val row = splitRowV ?: return; val bar = splitBar ?: return; val chips = splitChips ?: return
+        if (!sideMode) return
+        val vertical = open
+        row.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        bar.layoutParams = if (vertical) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
+        chips.layoutParams = (if (vertical) LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) } else LinearLayout.LayoutParams(-2, -2))
+        for (i in 0 until chips.childCount) {
+            val lp = chips.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+            lp.marginStart = if (vertical) dp(if (i == 0) 2 else 10) else dp(if (i == 0) 8 else 3)
+            chips.getChildAt(i).layoutParams = lp
+        }
+        row.requestLayout()
     }
 
     private var clearBtn: NTextView? = null
@@ -1183,9 +1204,10 @@ class MainActivity : NovaActivity() {
             (sheet.layoutParams as FrameLayout.LayoutParams).height = -1
             sheet.setPadding(dp(10), dp(14), dp(10), dp(8))
             sheet.requestLayout()
+            layoutSplit(true)
         }
-        recenterBtn?.visibility = View.GONE
-        mapCol?.visibility = View.GONE
+        // Build 155: on a wide screen the panel only covers the left side: the buttons on the right stay
+        if (!sideMode) { recenterBtn?.visibility = View.GONE; mapCol?.visibility = View.GONE }
         if (searchBox.text.toString().trim().length < 3) showRecents()
     }
 
@@ -1197,6 +1219,7 @@ class MainActivity : NovaActivity() {
             (sheet.layoutParams as FrameLayout.LayoutParams).height = -2
             sheet.setPadding(dp(10), dp(8), dp(10), dp(8))
             sheet.requestLayout()
+            layoutSplit(false)
         }
         updateClear()
         clearSearchPins()
@@ -1285,7 +1308,7 @@ class MainActivity : NovaActivity() {
     private fun showSheet(on: Boolean) {
         if (!::sheet.isInitialized) return
         sheet.visibility = if (on) View.VISIBLE else View.GONE
-        val vis = if (on && !expanded) View.VISIBLE else View.GONE
+        val vis = if (on && (!expanded || sideMode)) View.VISIBLE else View.GONE
         recenterBtn?.visibility = vis
         mapCol?.visibility = vis
     }
