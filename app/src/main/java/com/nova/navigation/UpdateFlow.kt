@@ -74,14 +74,20 @@ object UpdateFlow {
             try {
                 val info = Updater.check(a) ?: return@thread
                 if (readyBuild == info.build && readyFile?.exists() == true) { a.runOnUiThread { askInstall(a, info, readyFile!!) }; return@thread }
-                if (!onWifi(a)) {
+                if (!NovaFlavor.LITE && !onWifi(a)) {
                     NovaLog.info("UPDATE", "Build ${info.build} found; waiting for Wi-Fi (no mobile data is used)")
                     a.runOnUiThread { if (!a.isFinishing) T.toast(a, "Update waiting for Wi-Fi: build ${info.build}", Toast.LENGTH_SHORT).show() }
                     return@thread
                 }
-                NovaLog.info("UPDATE", "Wi-Fi: downloading build ${info.build} in the background")
-                val f = Updater.download(a, info)
-                if (f == null) { NovaLog.warn("UPDATE", "Automatic download failed: ${Updater.lastError}"); return@thread }
+                NovaLog.info("UPDATE", "Downloading build ${info.build} in the background" + (if (NovaFlavor.LITE) " (Lite: on any internet)" else " (Wi-Fi)"))
+                var f: java.io.File? = null
+                for (attempt in 1..(if (NovaFlavor.LITE) 4 else 1)) {
+                    f = Updater.download(a, info)
+                    if (f != null) break
+                    NovaLog.warn("UPDATE", "Download attempt $attempt failed: ${Updater.lastError}")
+                    if (attempt < 4 && NovaFlavor.LITE) Thread.sleep(5000L * attempt)
+                }
+                if (f == null) { NovaLog.warn("UPDATE", "Automatic download failed: ${Updater.lastError}"); a.runOnUiThread { if (!a.isFinishing) T.toast(a, T.t("Update download failed") + ": " + Updater.lastError.take(100), Toast.LENGTH_LONG).show() }; return@thread }
                 readyBuild = info.build; readyFile = f
                 NovaLog.info("UPDATE", "Build ${info.build} downloaded and the checksum matched; waiting for Install")
                 a.runOnUiThread { askInstall(a, info, f) }
@@ -100,14 +106,40 @@ object UpdateFlow {
         }
         TBuilder(a)
             .setTitle("Install build ${info.build}?")
-            .setMessage("It was downloaded on Wi-Fi and its checksum verified.")
+            .setMessage(if (NovaFlavor.LITE) "It was downloaded and its checksum verified." else "It was downloaded on Wi-Fi and its checksum verified.")
             .setNegativeButton("Cancel") { _, _ -> UpdateWatcher.snooze(a) }
             .setNeutralButton(if (NovaFlavor.LITE) "Normal Nova instead" else "Nova Lite instead") { _, _ -> LiteSwitch.getOther(a, !NovaFlavor.LITE) }
             .setPositiveButton("Install") { _, _ -> Updater.install(a, f) }
             .show()
     }
 
+    /** Build 154: a verified Lite update that the owner's phone sent over the room link: the same Install question. */
+    fun offerLocal(c: android.content.Context, build: Int, f: java.io.File, from: String) {
+        readyBuild = build; readyFile = f
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val a = UpdateWatcher.foreground
+            if (a != null && !a.isFinishing) {
+                if (!a.packageManager.canRequestPackageInstalls()) {
+                    T.toast(a, "Allow Nova Navigation to install apps, then tap Install.", Toast.LENGTH_LONG).show()
+                    try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) } catch (_: Throwable) {}
+                    return@post
+                }
+                TBuilder(a)
+                    .setTitle("Install build $build?")
+                    .setMessage("$from sent this update and Nova checked that it is Nova Lite, signed with the same key as this app.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Install") { _, _ -> Updater.install(a, f) }
+                    .show()
+            } else try { UpdateWatcher.notifyLocal(c, build) } catch (_: Throwable) {}
+        }
+    }
+
     fun run(a: Activity, manual: Boolean) {
+        val rf = readyFile
+        if (rf != null && rf.exists() && readyBuild > (BuildInfo.label(a).filter { it.isDigit() }.toIntOrNull() ?: 0) && readyBuild > 0) {
+            askInstall(a, Updater.Info(readyBuild, "", "", ""), rf)
+            if (!manual) return
+        }
         if (!manual && System.currentTimeMillis() < Prefs.updateSnoozeUntil(a)) return
         if (!manual && Prefs.autoWifiUpdate(a)) { auto(a); return }
         thread {

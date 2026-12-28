@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Arabic turn instructions no longer repeat the word to when a street name follows (build 152 had the ☰ menu button bottom right, the split bottom bar, one-language voice and the settings files)."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova Lite checks for updates at every start and every 15 minutes, downloads at once on any internet and shows the exact reason if the install fails; the phone can send the Lite update to the car box; the part of the route already driven is grey; the floating window shows the arrow lower and a little more zoomed out."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

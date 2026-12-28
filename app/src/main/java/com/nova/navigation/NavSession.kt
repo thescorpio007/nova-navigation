@@ -2177,7 +2177,7 @@ class NavSession(
                 lastTouchAt = SystemClock.elapsedRealtime()
                 updateBackButton()
             }
-            val target = userZoom ?: autoZoom()
+            val target = userZoom ?: (autoZoom() - (if (pipMode) 1.0 else 0.0))
             val nowMs = SystemClock.elapsedRealtime()
             val dtc = if (lastCamAt == 0L) 0.5 else ((nowMs - lastCamAt) / 1000.0).coerceIn(0.0, 1.0)
             lastCamAt = nowMs
@@ -2190,7 +2190,7 @@ class NavSession(
                     .zoom(curZoom)
                     .bearing(bearing)
                     .pitch(if (northUp) 0.0 else 50.0)
-                    .padding(EdgeInsets(mv.height * (if (pipMode) 0.42 else if (northUp) 0.28 else 0.42), 0.0, 0.0, 0.0))
+                    .padding(EdgeInsets(mv.height * (if (pipMode) 0.60 else if (northUp) 0.28 else 0.42), 0.0, 0.0, 0.0))
                     .build()
             )
             camBearingApplied = bearing
@@ -3115,6 +3115,7 @@ class NavSession(
         // Map: marker and camera
         val fix = engine.currentFix()
         val markerAt = if (offM > offLimit && rawPos != null) rawPos!! else fix.snapped
+        updatePassed()
         try {
             mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(POS_SRC)?.geometry(markerAt)
         } catch (e: Throwable) {
@@ -3733,9 +3734,38 @@ class NavSession(
                     lineColor(lv.second); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
                 })
             }
+            // Build 154: the part already driven is grey (on top of the route and the traffic colours)
+            passedAt = -1.0
+            style.addSource(geoJsonSource(PASSED_SRC) { geometry(passedLine()) })
+            put(style, lineLayer(PASSED_LAYER, PASSED_SRC) {
+                lineColor("#9E9E9E"); lineWidth(9.0); lineCap(LineCap.ROUND); lineJoin(LineJoin.ROUND)
+            })
         } catch (e: Throwable) {
             NovaLog.error("NAV", "Could not draw the route", e)
         }
+    }
+
+    private var passedAt = -1.0
+
+    /** Build 154: the route from its start to the car, as one line. */
+    private fun passedLine(): LineString {
+        val pts = engine.route.points
+        val a = engine.along
+        val out = ArrayList<Point>()
+        var i = 0
+        while (i < pts.size && engine.alongOfIndex(i) <= a) { out.add(pts[i]); i++ }
+        out.add(engine.pointAt(a))
+        if (out.size < 2) out.add(out[0])
+        return LineString.fromLngLats(out)
+    }
+
+    private fun updatePassed() {
+        try {
+            val a = engine.along
+            if (kotlin.math.abs(a - passedAt) < 8.0) return
+            passedAt = a
+            mv.mapboxMap.style?.getSourceAs<GeoJsonSource>(PASSED_SRC)?.geometry(passedLine())
+        } catch (e: Throwable) { NovaLog.warn("NAV", "Passed route update failed: ${e.message}") }
     }
 
     private fun removeRouteLayers(style: Style) {
@@ -3743,6 +3773,8 @@ class NavSession(
             try { style.removeStyleLayer("$CONG_LAYER$k") } catch (_: Throwable) {}
             try { style.removeStyleSource("$CONG_SRC$k") } catch (_: Throwable) {}
         }
+        try { style.removeStyleLayer(PASSED_LAYER) } catch (_: Throwable) {}
+        try { style.removeStyleSource(PASSED_SRC) } catch (_: Throwable) {}
         for (id in listOf(ROUTE_LAYER, CASING_LAYER)) try { style.removeStyleLayer(id) } catch (_: Throwable) {}
         try { style.removeStyleSource(ROUTE_SRC) } catch (_: Throwable) {}
     }
@@ -3761,6 +3793,8 @@ class NavSession(
     }
 
     companion object {
+        private const val PASSED_SRC = "nav-passed-src"
+        private const val PASSED_LAYER = "nav-passed"
         private const val ROUTE_SRC = "nav-route-src"
         private const val ROUTE_LAYER = "nav-route"
         private const val CASING_LAYER = "nav-casing"

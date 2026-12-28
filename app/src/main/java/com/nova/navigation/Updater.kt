@@ -1,7 +1,14 @@
 package com.nova.navigation
 
 import android.content.Context
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -83,12 +90,17 @@ object Updater {
         val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
         val finalFile = File(dir, (if (info.lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + "${info.build}.apk")
         val out = File(dir, (if (info.lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + "${info.build}.apk.part")
-        out.delete()
-        http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
-            if (!r.isSuccessful) throw RuntimeException("download HTTP ${r.code}")
-            val total = r.body!!.contentLength()
-            r.body!!.byteStream().use { i -> out.outputStream().use { o ->
-                val buf = ByteArray(1 shl 16); var done = 0L; var last = -1
+        // Build 154: a part of the file already downloaded is kept and the download continues from there
+        var have = if (out.exists()) out.length() else 0L
+        val req = Request.Builder().url(info.apkUrl)
+        if (have > 0) req.header("Range", "bytes=$have-")
+        http.newCall(req.build()).execute().use { r ->
+            if (!r.isSuccessful) { if (r.code == 416) { out.delete(); throw RuntimeException("download restarts (HTTP 416)") }; throw RuntimeException("download HTTP ${r.code}") }
+            val append = r.code == 206 && have > 0
+            if (!append) have = 0L
+            val total = if (append) have + r.body!!.contentLength() else r.body!!.contentLength()
+            r.body!!.byteStream().use { i -> java.io.FileOutputStream(out, append).use { o ->
+                val buf = ByteArray(1 shl 16); var done = have; var last = -1
                 while (true) {
                     val n = i.read(buf); if (n < 0) break
                     o.write(buf, 0, n); done += n
@@ -125,12 +137,92 @@ object Updater {
         null
     }
 
-    fun install(c: Context, apk: File) {
-        val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", apk)
-        val i = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    /**
+     * Build 154: opens the Android install screen. Tries the normal way, then the other install intent, then Android's PackageInstaller session
+     * (for car boxes with a reduced install screen). Returns null when an install screen was started; otherwise the reason (also shown on the screen and logged).
+     */
+    fun install(c: Context, apk: File): String? {
+        val uri = try { FileProvider.getUriForFile(c, "${c.packageName}.files", apk) } catch (e: Throwable) {
+            return failInstall(c, "file access: ${e.javaClass.simpleName} ${e.message}")
         }
-        c.startActivity(i)
+        var last = ""
+        for (act in listOf(Intent.ACTION_VIEW, Intent.ACTION_INSTALL_PACKAGE)) {
+            try {
+                val i = Intent(act).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (act == Intent.ACTION_INSTALL_PACKAGE) putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                }
+                c.startActivity(i)
+                NovaLog.info("UPDATE", "The Android install screen opened ($act)")
+                return null
+            } catch (e: Throwable) {
+                last = e.javaClass.simpleName + " " + (e.message ?: "")
+                NovaLog.warn("UPDATE", "Install screen $act did not open: $last")
+            }
+        }
+        val s = installSession(c, apk)
+        return if (s == null) null else failInstall(c, "no install screen on this device ($last); package installer: $s")
     }
+
+    private fun failInstall(c: Context, why: String): String {
+        NovaLog.warn("UPDATE", "Install failed: $why")
+        try { android.os.Handler(android.os.Looper.getMainLooper()).post { T.toast(c, T.t("Install failed") + ": " + why.take(140), android.widget.Toast.LENGTH_LONG).show() } } catch (_: Throwable) {}
+        return why
+    }
+
+    @Suppress("DEPRECATION") private fun pendingIntent(i: Intent): Intent? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+
+    private var resultRx = false
+    private fun installSession(c: Context, apk: File): String? = try {
+        val ctx = c.applicationContext
+        val pi = ctx.packageManager.packageInstaller
+        val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        val action = "${ctx.packageName}.INSTALL_RESULT"
+        if (!resultRx) {
+            resultRx = true
+            val rx = object : BroadcastReceiver() {
+                override fun onReceive(rc: Context, i: Intent) {
+                    val st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)
+                    val msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                    when (st) {
+                        PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                            val ai = pendingIntent(i)
+                            try { ai?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (ai != null) rc.startActivity(ai) } catch (e: Throwable) { failInstall(rc, "confirm screen: ${e.message}") }
+                        }
+                        PackageInstaller.STATUS_SUCCESS -> NovaLog.info("UPDATE", "The package installer finished the install")
+                        else -> failInstall(rc, "package installer status $st $msg")
+                    }
+                }
+            }
+            ContextCompat.registerReceiver(ctx, rx, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        pi.openSession(id).use { s ->
+            apk.inputStream().use { ins -> s.openWrite("nova.apk", 0, apk.length()).use { o -> ins.copyTo(o); s.fsync(o) } }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            s.commit(PendingIntent.getBroadcast(ctx, id, Intent(action).setPackage(ctx.packageName), flags).intentSender)
+        }
+        NovaLog.info("UPDATE", "The install was handed to the package installer (session $id)")
+        null
+    } catch (e: Throwable) { e.javaClass.simpleName + " " + (e.message ?: "") }
+
+    /** Build 154: the current signing certificate(s) of an installed app or an APK file, as SHA-256 text. */
+    private fun certs(pi: android.content.pm.PackageInfo?): Set<String> {
+        if (pi == null) return emptySet()
+        val sigs: Array<android.content.pm.Signature> = (if (Build.VERSION.SDK_INT >= 28) pi.signingInfo?.apkContentsSigners else oldSigs(pi)) ?: return emptySet()
+        return sigs.map { sg -> MessageDigest.getInstance("SHA-256").digest(sg.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
+    }
+
+    @Suppress("DEPRECATION") private fun oldSigs(pi: android.content.pm.PackageInfo): Array<android.content.pm.Signature>? = pi.signatures
+    @Suppress("DEPRECATION") private fun sigFlag(): Int = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+
+    /** True when the APK is Nova Navigation itself and was signed with the same key as this app. */
+    fun sameApp(c: Context, apk: File): Boolean = try {
+        val flag = sigFlag()
+        val pm = c.packageManager
+        val arch = pm.getPackageArchiveInfo(apk.absolutePath, flag)
+        val own = pm.getPackageInfo(c.packageName, flag)
+        arch != null && arch.packageName == c.packageName && certs(arch).isNotEmpty() && certs(arch).intersect(certs(own)).isNotEmpty()
+    } catch (e: Throwable) { NovaLog.warn("UPDATE", "Signature check failed: ${e.message}"); false }
 }

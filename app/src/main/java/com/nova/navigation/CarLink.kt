@@ -62,6 +62,7 @@ object CarLink {
         val wlock = java.util.concurrent.locks.ReentrantLock(true)
         /** Build 109: the other phone's local network addresses and the Wi-Fi path when it is open. */
         @Volatile var bld = ""
+        @Volatile var lite = false
         /** Build 116: this link was made with the room key (or the phone just joined through it): room lines are accepted. */
         @Volatile var room = false
         /** Build 118: a Nova Share link (files, internet): separate from the GPS links, carries no GPS. */
@@ -823,6 +824,7 @@ object CarLink {
             }
             if (j.has("ack")) { ackHandler?.invoke(j); return }
             if (j.has("bld")) p.bld = j.optString("bld")
+            if (j.has("lt")) p.lite = j.optBoolean("lt")
             if (j.has("id") && p.rid == 0L) { p.rid = j.getLong("id"); resolveDuplicates(p) }
             if (j.has("hb")) p.v2 = true
             val r = remoteFor(p.addr.ifEmpty { p.name }, p.name)
@@ -880,7 +882,7 @@ object CarLink {
 
     /** One line of text: this phone's fix (when there is one) and its satellite state, name and source. */
     private fun buildLine(l: Location?, ping: Boolean): JSONObject {
-        val j = JSONObject().put("hb", 1).put("id", myId).put("nm", myName()).put("bld", ctx?.let { BuildInfo.label(it) } ?: "")
+        val j = JSONObject().put("hb", 1).put("id", myId).put("nm", myName()).put("bld", ctx?.let { BuildInfo.label(it) } ?: "").put("lt", NovaFlavor.LITE)
         val st = LocationHub.status
         if (st != null) {
             j.put("seen", st.seen).put("sat", st.used)

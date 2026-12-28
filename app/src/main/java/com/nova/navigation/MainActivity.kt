@@ -373,6 +373,8 @@ class MainActivity : NovaActivity() {
             intent.removeExtra("update")
             Prefs.setUpdateSnoozeUntil(this, 0L)
             UpdateFlow.run(this, manual = true)
+        } else if (NovaFlavor.LITE && System.currentTimeMillis() >= Prefs.updateSnoozeUntil(this)) {
+            UpdateFlow.run(this, manual = false)
         } else if (UpdateWatcher.due(this)) {
             UpdateFlow.run(this, manual = false)
         }

@@ -24,23 +24,53 @@ object UpdateWatcher {
     private var app: Context? = null
     @Volatile var foreground: Activity? = null
 
+    /** Build 154: Nova Lite looks every 15 minutes (the car box); the normal Nova every hour. */
+    val interval: Long get() = if (NovaFlavor.LITE) 15 * 60_000L else HOUR
+
     private val tick = object : Runnable {
         override fun run() {
-            try { check() } catch (e: Throwable) { NovaLog.warn("UPDATE", "Hourly check failed: ${e.message}") }
-            handler.postDelayed(this, HOUR)
+            try { check() } catch (e: Throwable) { NovaLog.warn("UPDATE", "Update check failed: ${e.message}") }
+            handler.postDelayed(this, interval)
         }
     }
 
     fun start(c: Context) {
         if (app != null) return
         app = c.applicationContext
-        handler.postDelayed(tick, 5 * 60_000L)
+        handler.postDelayed(tick, if (NovaFlavor.LITE) 20_000L else 5 * 60_000L)
+        if (NovaFlavor.LITE) watchNetwork(c)
+    }
+
+    private var lastKick = 0L
+    /** Build 154 (Lite): the moment any internet appears a check runs at once (at most one every 30 s). */
+    private fun watchNetwork(c: Context) {
+        try {
+            val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: android.net.Network) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastKick < 30_000L) return
+                    lastKick = now
+                    NovaLog.info("UPDATE", "Internet found: checking for a new build now")
+                    handler.postDelayed({ try { checkNow() } catch (_: Throwable) {} }, 3000)
+                }
+            })
+        } catch (e: Throwable) { NovaLog.warn("UPDATE", "Network watch not started: ${e.message}") }
+    }
+
+    /** A check that ignores the 15-minute spacing (still respects Later = one day). */
+    fun checkNow() {
+        val c = app ?: return
+        if (System.currentTimeMillis() < Prefs.updateSnoozeUntil(c)) return
+        val act = foreground
+        if (act != null && !act.isFinishing) { UpdateFlow.run(act, manual = false); return }
+        thread { notifyNew(c) }
     }
 
     /** True when an hourly check is due and the person has not tapped Later in the last day. */
     fun due(c: Context): Boolean {
         val now = System.currentTimeMillis()
-        return now >= Prefs.updateSnoozeUntil(c) && now - Prefs.lastUpdateCheck(c) > HOUR - 60_000L
+        return now >= Prefs.updateSnoozeUntil(c) && now - Prefs.lastUpdateCheck(c) > interval - 60_000L
     }
 
     fun snooze(c: Context) {
@@ -79,6 +109,15 @@ object UpdateWatcher {
                 Prefs.setLastNotifiedBuild(c, info.build)
                 NovaLog.info("UPDATE", "Notification sent for build ${info.build}")
             } catch (e: Throwable) { NovaLog.warn("UPDATE", "Notification failed: ${e.message}") }
+    }
+
+    fun notifyLocal(c: Context, build: Int) {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT))
+        val i = Intent(c, MainActivity::class.java).putExtra("update", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pi = PendingIntent.getActivity(c, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        nm.notify(78, Notification.Builder(c, "updates").setSmallIcon(c.applicationInfo.icon)
+            .setContentTitle(T.t("Update available") + ": build " + build).setContentText(T.t("Tap to open Nova and install it")).setContentIntent(pi).setAutoCancel(true).build())
     }
 
     fun stopAll() { handler.removeCallbacks(tick); app = null }

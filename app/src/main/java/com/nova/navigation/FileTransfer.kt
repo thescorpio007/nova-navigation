@@ -157,11 +157,28 @@ object FileTransfer {
                     val set = sentSet(c, p.addr)
                     val todo = listOut(c).filter { key(it) !in set }.filter { System.currentTimeMillis() - it.mod > 3000 }
                     for (it in todo) { if (!sendOne(c, p, it, key(it))) break }
+                    if (!NovaFlavor.LITE) pushUpdate(c, p)
                     val mq = manual.toList()
                     for (it in mq) { if (sendOne(c, p, it, null)) manual.remove(it) else break }
                 } finally { sending.remove(p.addr); busy = "" }
             }
         }
+    }
+
+    /** Build 154: the normal Nova carries Nova Lite inside; a Lite phone in the room with an older build gets it (once per build) to install after a question. */
+    private fun pushUpdate(c: Context, p: CarLink.Peer) {
+        try {
+            if (!p.lite) return
+            val mine = BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull() ?: return
+            val theirs = p.bld.filter { it.isDigit() }.toIntOrNull() ?: return
+            if (theirs >= mine) return
+            val k = "update-$mine"
+            if (k in sentSet(c, p.addr)) return
+            val f = File(c.cacheDir, "NovaUpdate-$mine.apk")
+            if (!f.exists()) c.assets.open("NovaLite.apk").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+            val it = Item(f.name, f.length(), f.lastModified()) { f.inputStream() }
+            if (sendOne(c, p, it, k)) note("Nova Lite build $mine sent to ${p.name} for its update")
+        } catch (e: Throwable) { note("Update for ${p.name} not sent: ${e.message}") }
     }
 
     private fun sha(open: () -> InputStream): String {
@@ -268,7 +285,17 @@ object FileTransfer {
                         val h = sha { inc.part.inputStream() }
                         if (h != inc.sha) { why = "checksum differs"; inc.part.delete() }
                         else {
-                            if (inc.name.endsWith(TripShare.EXT)) {
+                            if (NovaFlavor.LITE && inc.name.startsWith("NovaUpdate-") && inc.name.endsWith(".apk")) {
+                                // Build 154: the only received file that is ever opened: Nova itself, same signing key, newer build
+                                val myB = BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull() ?: 0
+                                val nb = inc.name.removePrefix("NovaUpdate-").removeSuffix(".apk").toIntOrNull() ?: 0
+                                val dir = File(c.getExternalFilesDir(null), "updates"); dir.mkdirs()
+                                val dest = File(dir, "NovaLite-from-phone-$nb.apk")
+                                inc.part.copyTo(dest, true); inc.part.delete()
+                                if (nb <= myB) { ok = false; why = "not newer"; dest.delete() }
+                                else if (!Updater.sameApp(c, dest)) { ok = false; why = "not Nova signed with the same key"; dest.delete() }
+                                else { ok = true; UpdateFlow.offerLocal(c, nb, dest, inc.from) }
+                            } else if (inc.name.endsWith(TripShare.EXT)) {
                                 ok = TripShare.received(c, inc.part.readBytes(), inc.from)
                                 if (!ok) why = "not a trip file"
                                 inc.part.delete()
