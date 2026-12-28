@@ -328,19 +328,16 @@ object CarLink {
             val killer = Runnable { try { sock.close() } catch (_: Throwable) {} }
             handler.postDelayed(killer, 7000)
             val rd = BufferedReader(InputStreamReader(sock.inputStream))
-            val ch = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Code link: the other phone closed the link while $step"); return "no answer" }).getString("ch")
-            step = "waiting for the answer"
+            val ch = JSONObject(rd.readLine() ?: return "no answer").getString("ch")
             sock.outputStream.write((JSONObject().put("rs", hex(hmac(secret, ch.toByteArray()))).toString() + "\n").toByteArray()); sock.outputStream.flush()
-            val ok = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Code link: the other phone closed the link while $step (wrong code?)"); return "refused" })
+            val ok = JSONObject(rd.readLine() ?: return "refused")
             handler.removeCallbacks(killer)
-            if (!ok.has("ok")) { NovaLog.warn("CARLINK", "Code link: the other phone refused the answer"); try { sock.close() } catch (_: Throwable) {}; return "refused" }
-            NovaLog.info("CARLINK", "Code link: accepted")
+            if (!ok.has("ok")) { try { sock.close() } catch (_: Throwable) {}; return "refused" }
             shareAdopt(sock, true, g, sessionKey(secret, ch), rd)
             return null
         } catch (e: Throwable) {
-            NovaLog.warn("CARLINK", "Code link failed while $step: ${e.javaClass.simpleName}: ${e.message}")
             try { s?.close() } catch (_: Throwable) {}
-            return (e.message ?: "no answer") + " (" + step + ")"
+            return e.message ?: "no answer"
         }
     }
 
@@ -1321,16 +1318,19 @@ object CarLink {
             val killer = Runnable { try { sock.close() } catch (_: Throwable) {} }
             handler.postDelayed(killer, 7000)
             val rd = BufferedReader(InputStreamReader(sock.inputStream))
-            val ch = JSONObject(rd.readLine() ?: return "no answer").getString("ch")
+            val ch = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Code link: the other phone closed the link while $step"); return "no answer" }).getString("ch")
+            step = "waiting for the answer"
             sock.outputStream.write((JSONObject().put("rs", hex(hmac(secret, ch.toByteArray()))).toString() + "\n").toByteArray()); sock.outputStream.flush()
-            val ok = JSONObject(rd.readLine() ?: return "refused")
+            val ok = JSONObject(rd.readLine() ?: run { NovaLog.warn("CARLINK", "Code link: the other phone closed the link while $step (wrong code?)"); return "refused" })
             handler.removeCallbacks(killer)
-            if (!ok.has("ok")) { try { sock.close() } catch (_: Throwable) {}; return "refused" }
+            if (!ok.has("ok")) { NovaLog.warn("CARLINK", "Code link: the other phone refused the answer"); try { sock.close() } catch (_: Throwable) {}; return "refused" }
+            NovaLog.info("CARLINK", "Code link: accepted")
             adopt(sock, true, g, sessionKey(secret, ch), rd, ctx?.let { Room.isKey(it, secret) } == true)
             return null
         } catch (e: Throwable) {
+            NovaLog.warn("CARLINK", "Code link failed while $step: ${e.javaClass.simpleName}: ${e.message}")
             try { s?.close() } catch (_: Throwable) {}
-            return e.message ?: "no answer"
+            return (e.message ?: "no answer") + " (" + step + ")"
         }
     }
 
