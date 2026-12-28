@@ -44,7 +44,7 @@ object LiteSwitch {
         }
         thread {
             try {
-                val dir = File(a.getExternalFilesDir(null), "updates")
+                val dir = File(a.cacheDir, "updates")
                 dir.mkdirs()
                 val f = File(dir, "NovaLite.apk")
                 a.assets.open(ASSET).use { i -> f.outputStream().use { o -> i.copyTo(o) } }

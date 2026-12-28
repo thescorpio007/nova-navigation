@@ -26,7 +26,7 @@ class LogActivity : NovaActivity() {
             setOnClickListener {
                 try {
                     val text = NovaLog.read().takeLast(300 * 1024)
-                    val dir = java.io.File(getExternalFilesDir(null), "logs").apply { mkdirs() }
+                    val dir = java.io.File(cacheDir, "logs").apply { mkdirs() }
                     val f = java.io.File(dir, "nova-navigation-log.txt")
                     f.writeText("Nova Navigation log ${BuildInfo.label(context)}\n\n" + text)
                     DownloadStore.write(context, "Logs", "nova-navigation-log.txt", f.readBytes())

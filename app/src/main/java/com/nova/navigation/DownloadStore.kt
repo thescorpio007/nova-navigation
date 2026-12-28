@@ -88,6 +88,8 @@ object DownloadStore {
         write(c, "Reports", "trips.csv", Trips.csv(c).toByteArray(), "text/csv")
     }
 
+    fun folder(sub: String)  = legacyDir(sub)
+
     private fun legacyDir(sub: String): java.io.File =
         java.io.File(java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), ROOT), sub)
 
@@ -102,6 +104,7 @@ object DownloadStore {
         "Backups" to "Password-locked backups (.novanav).",
         "Brain" to "Brain rules and history.",
         "TripRecords" to "Trip records made by the recorder.",
+        "Maps" to "Nova offline maps (.novamap). Maps put here by hand are found at the next start; use Settings 10.12 to let Nova take maps from another folder.",
         "Transfer/To other phone" to "Put files here: they are sent by themselves to every trusted phone linked by code (Settings 16.1 must be on).",
         "Transfer/From other phone" to "Files that arrive from a trusted linked phone."
     )
@@ -139,6 +142,15 @@ object DownloadStore {
         } else find(c, sub, name)
     } catch (_: Throwable) { null }
 
+    /** Size of a file Nova wrote in Download/NovaNavigation/[sub]; -1 if it is not there. */
+    fun sizeOf(c: Context, sub: String, name: String): Long = try {
+        if (Build.VERSION.SDK_INT < 29) java.io.File(legacyDir(sub), name).let { if (it.exists()) it.length() else -1L }
+        else {
+            val u = find(c, sub, name)
+            if (u == null) -1L else c.contentResolver.openAssetFileDescriptor(u, "r")?.use { it.length } ?: -1L
+        }
+    } catch (_: Throwable) { -1L }
+
     /** Deletes a file Nova wrote (only Nova's own files can be deleted this way). */
     fun delete(c: Context, sub: String, name: String): Boolean = try {
         if (Build.VERSION.SDK_INT < 29) java.io.File(legacyDir(sub), name).delete()
@@ -147,4 +159,19 @@ object DownloadStore {
             if (u == null) false else c.contentResolver.delete(u, null, null) > 0
         }
     } catch (e: Throwable) { NovaLog.warn("FILES", "Could not delete $sub/$name: ${e.message}"); false }
+
+    /** Build 170: backups, update files and logs that older builds kept in Android/data/.../files are copied to Download (when missing there) and removed from the app folder. */
+    fun cleanPrivate(c: Context) {
+        try {
+            val base = c.getExternalFilesDir(null) ?: return
+            for ((priv, sub, mime) in listOf(Triple("backups", "Backups", "application/octet-stream"), Triple("updates", "Updates", "application/vnd.android.package-archive"), Triple("logs", "Logs", "text/plain"))) {
+                val dir = java.io.File(base, priv)
+                for (f in dir.listFiles() ?: emptyArray()) {
+                    if (!f.isFile) continue
+                    if (f.name.endsWith(".part")) { f.delete(); continue }
+                    if (sizeOf(c, sub, f.name) == f.length() || (f.length() > 0 && copyFile(c, sub, f.name, f, mime))) f.delete()
+                }
+            }
+        } catch (e: Throwable) { NovaLog.warn("FILES", "Private folders not cleaned: ${e.message}") }
+    }
 }

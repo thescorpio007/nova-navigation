@@ -326,7 +326,7 @@ object FileTransfer {
                                 // Build 154: the only received file that is ever opened: Nova itself, same signing key, newer build
                                 val myB = BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull() ?: 0
                                 val nb = inc.name.removePrefix("NovaUpdate-").removeSuffix(".apk").toIntOrNull() ?: 0
-                                val dir = File(c.getExternalFilesDir(null), "updates"); dir.mkdirs()
+                                val dir = File(c.cacheDir, "updates"); dir.mkdirs()
                                 val dest = File(dir, "NovaLite-from-phone-$nb.apk")
                                 inc.part.copyTo(dest, true); inc.part.delete()
                                 if (nb <= myB) { ok = false; why = "not newer"; dest.delete() }

@@ -64,7 +64,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: room join (6 numbers and QR) logs the exact step where it fails on both phones, QR join tries paired phones first and uses a visible Bluetooth search, Bluetooth search rounds really wait, Send the log now shows a turning circle and the result."
+            --notes "Build ${NOVA_BUILD_NUMBER}: offline maps now live in Download/NovaNavigation/Maps (older maps move there by themselves); a visible progress notification and a start-up notice for the automatic country map; send maps to a trusted phone over Wi-Fi (Settings 10.18); take maps from a chosen folder (10.19, 10.20); backups, updates and logs only in Download; better size guess for Mapbox country downloads"
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

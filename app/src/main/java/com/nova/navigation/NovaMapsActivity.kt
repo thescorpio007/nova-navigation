@@ -93,7 +93,7 @@ class NovaMapsActivity : NovaActivity() {
                 setOnClickListener { f() }
             }
             row.addView(tv("⟳ " + T.t("Update"), 0xFF1E88E5.toInt()) { start(m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz) })
-            row.addView(tv("💾 " + T.t("Copy"), 0xFF1E88E5.toInt()) { askCopy(m) })
+            row.addView(tv("📁 " + T.t("Folder"), 0xFF1E88E5.toInt()) { askCopy(m) })
             row.addView(tv("✕ " + T.t("Delete"), 0xFFE53935.toInt()) { askDelete(m) })
             card.addView(row)
             content.addView(card)
@@ -209,18 +209,12 @@ class NovaMapsActivity : NovaActivity() {
     // ------------------------------------------------------------------ copy and delete
 
     private fun askCopy(m: NovaTiles.MapInfo) {
-        val d = TBuilder(this).setTitle("Copy to the Downloads folder?")
-            .setMessage(m.name + ": " + T.t("a copy of the map file (about") + " " + NovaTiles.mb(m.bytes) + ") " + T.t("is saved in Download/NovaNavigation/maps and uses the same space again."))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Copy") { _, _ ->
-                toast("Copying…")
-                thread {
-                    val ok = DownloadStore.copyFile(this, "maps", NovaTiles.slug(m.name) + ".novamap", m.file, "application/octet-stream")
-                    runOnUiThread { toast(if (ok) "Copy saved in Download/NovaNavigation/maps ✔" else "The copy could not be saved.") }
-                }
-            }.create()
-        d.show()
-        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        if (m.store != null) { toast("This map is already in Download/NovaNavigation/Maps ✔"); return }
+        toast("Moving to Download/NovaNavigation/Maps…")
+        thread {
+            val ok = NovaTiles.publish(this, m.file)
+            runOnUiThread { toast(if (ok) "Saved in Download/NovaNavigation/Maps ✔" else "It could not be moved. It stays in the app folder."); render() }
+        }
     }
 
     private fun askDelete(m: NovaTiles.MapInfo) {

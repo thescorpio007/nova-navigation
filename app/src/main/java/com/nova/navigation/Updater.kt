@@ -87,7 +87,7 @@ object Updater {
 
     private fun downloadOnce(c: Context, info: Info, onProgress: ((Int) -> Unit)? = null): File? = try {
         lastError = ""
-        val dir = File(c.getExternalFilesDir(null), "updates").apply { mkdirs() }
+        val dir = File(c.cacheDir, "updates").apply { mkdirs() }
         val finalFile = File(dir, (if (info.lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + "${info.build}.apk")
         val out = File(dir, (if (info.lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + "${info.build}.apk.part")
         // Build 154: a part of the file already downloaded is kept and the download continues from there

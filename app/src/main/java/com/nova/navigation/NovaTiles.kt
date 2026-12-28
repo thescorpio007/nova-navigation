@@ -64,7 +64,7 @@ object NovaTiles {
 
     class MapInfo(
         val file: File, val name: String, val kind: String, val w: Double, val s: Double, val e: Double, val n: Double,
-        val maxz: Int, val updated: Long, val bytes: Long
+        val maxz: Int, val updated: Long, val bytes: Long, val store: File? = null
     ) {
         fun covers(lat: Double, lon: Double) = lat in s..n && lon in w..e
     }
@@ -89,7 +89,7 @@ object NovaTiles {
         else -> "${b / 1000} KB"
     }
 
-    private fun readInfo(f: File): MapInfo? = try {
+    internal fun readInfo(f: File): MapInfo? = try {
         val db = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY)
         try {
             val m = HashMap<String, String>()
@@ -128,7 +128,23 @@ object NovaTiles {
         val d = dir(c)
         try { File(d, "nova-test-map.db").delete(); File(d, "nova-test-map.db.part").delete() } catch (_: Throwable) {}
         val out = ArrayList<MapInfo>()
+        val seen = HashSet<String>()
+        // Build 170: the maps live in Download/NovaNavigation/Maps
+        try {
+            for (f in DownloadStore.folder("Maps").listFiles() ?: emptyArray()) {
+                if (!f.name.endsWith(".novamap") || !f.canRead()) continue
+                var info = readInfo(f)
+                if (info == null && f.length() > 0) {
+                    // the system did not let SQLite open the file where it is: work on a private copy
+                    val cp = File(File(c.filesDir, "mapcache").apply { mkdirs() }, f.name)
+                    try { if (cp.length() != f.length()) f.copyTo(cp, true) } catch (_: Throwable) { cp.delete() }
+                    info = readInfo(cp)?.let { MapInfo(cp, it.name, it.kind, it.w, it.s, it.e, it.n, it.maxz, it.updated, it.bytes) }
+                }
+                if (info != null) { out.add(MapInfo(info.file, info.name, info.kind, info.w, info.s, info.e, info.n, info.maxz, info.updated, f.length(), f)); seen.add(f.name) }
+            }
+        } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Maps folder not read: ${ex.message}") }
         for (f in d.listFiles() ?: emptyArray()) {
+            if (f.name in seen) continue
             if (f.name.endsWith(".novamap.part")) { if (System.currentTimeMillis() - f.lastModified() > 3L * 24 * 3600 * 1000) f.delete(); continue }
             if (!f.name.endsWith(".novamap")) continue
             if (oldFormat(f)) {
@@ -166,6 +182,9 @@ object NovaTiles {
         resetDbs()
         m.file.delete()
         File(m.file.path + ".part").delete()
+        val st = m.store
+        if (st != null) { try { if (!st.delete()) DownloadStore.delete(c, "Maps", st.name) } catch (_: Throwable) {} }
+        else try { DownloadStore.delete(c, "Maps", m.file.name) } catch (_: Throwable) {}
         invalidate()
         NovaLog.info("NOVAMAP", "Map deleted: ${m.name}")
     }
@@ -352,6 +371,7 @@ object NovaTiles {
         busy = true; cancelled = false
         val keep = corridor
         corridor = null
+        progressNote(c, name, -1)
         thread(name = "NovaTilesPlan") {
             var plan: Plan? = null
             var err: String? = null
@@ -408,6 +428,7 @@ object NovaTiles {
                 NovaLog.warn("NOVAMAP", "Plan failed: ${ex.javaClass.simpleName} ${ex.message}")
                 err = if (cancelled) "Cancelled." else "The map check failed: " + (ex.message ?: ex.javaClass.simpleName).take(120)
             } finally { busy = false }
+            if (plan == null) clearProgress(c)
             onDone(plan, err)
         }
     }
@@ -496,7 +517,7 @@ object NovaTiles {
                             }
                         } catch (ex: Throwable) { failed.incrementAndGet(); lastErr[0] = ex.message }
                         val dn = doneB.addAndGet(ch.end - ch.start)
-                        onProgress((dn * 100 / totalB).toInt().coerceIn(0, 100))
+                        val pc = (dn * 100 / totalB).toInt().coerceIn(0, 100); onProgress(pc); progressNote(c, p.name, pc)
                     }
                 }
                 pool.shutdown()
@@ -512,11 +533,12 @@ object NovaTiles {
                 if (!part.renameTo(fin)) throw IOException("could not finish the file")
                 invalidate()
                 NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(fin.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}")
+                publish(c, fin)
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
                 try { db?.close() } catch (_: Throwable) {}
                 err = (if (ex.message?.startsWith("Cancelled") == true) "" else "The map download failed: ") + (ex.message ?: ex.javaClass.simpleName).take(160)
-            } finally { busy = false }
+            } finally { busy = false; clearProgress(c) }
             onDone(err)
         }
     }
@@ -532,13 +554,106 @@ object NovaTiles {
 
     @Volatile private var autoRunning = false
 
+    /** Build 170: moves a finished map into Download/NovaNavigation/Maps; the private copy is removed only when the public one has the same size. */
+    fun publish(c: Context, f: File): Boolean {
+        return try {
+            if (!f.exists()) return false
+            resetDbs()
+            if (!DownloadStore.copyFile(c, "Maps", f.name, f, "application/octet-stream")) {
+                NovaLog.warn("NOVAMAP", "Could not put ${f.name} in Download/NovaNavigation/Maps: the map stays in the app folder")
+                return false
+            }
+            val pub = File(DownloadStore.folder("Maps"), f.name)
+            val ok = if (pub.exists()) pub.length() == f.length() else DownloadStore.sizeOf(c, "Maps", f.name) == f.length()
+            if (!ok) { NovaLog.warn("NOVAMAP", "The copy of ${f.name} in Maps has another size: the app copy is kept"); return false }
+            f.delete(); invalidate()
+            NovaLog.info("NOVAMAP", "${f.name} is now in Download/NovaNavigation/Maps")
+            true
+        } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Publish failed: ${ex.message}"); false }
+    }
+
+    /** Build 170: once per start, finished maps still in the private folder (older builds) move to Download/NovaNavigation/Maps. */
+    fun migratePrivate(c: Context) {
+        try {
+            if (busy) return
+            var moved = 0
+            for (f in dir(c).listFiles() ?: emptyArray()) {
+                if (!f.name.endsWith(".novamap") || readInfo(f) == null) continue
+                if (publish(c, f)) moved++
+            }
+            if (moved > 0) NovaLog.info("NOVAMAP", "$moved map(s) moved to Download/NovaNavigation/Maps")
+        } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Move failed: ${ex.message}") }
+    }
+
+    @Volatile private var lastPct = -1
+    @Volatile private var lastNoteAt = 0L
+    private fun noteChannel(c: Context): NotificationManager {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("novamap", "Nova offline maps", NotificationManager.IMPORTANCE_LOW))
+        return nm
+    }
+
+    /** Build 170: a visible notification with a progress bar while a map downloads or updates (pct -1 = checking). */
+    fun progressNote(c: Context, name: String, pct: Int) {
+        try {
+            val now = System.currentTimeMillis()
+            if (pct == lastPct || (pct in 1..99 && now - lastNoteAt < 1500)) return
+            lastPct = pct; lastNoteAt = now
+            val b = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
+                .setContentTitle(T.t("Nova offline maps"))
+                .setContentText((if (pct < 0) T.t("Checking") else T.t("Downloading")) + ": " + name + (if (pct >= 0) " $pct %" else ""))
+                .setOnlyAlertOnce(true).setOngoing(true)
+            if (pct < 0) b.setProgress(0, 0, true) else b.setProgress(100, pct, false)
+            noteChannel(c).notify(83, b.build())
+        } catch (_: Throwable) {}
+    }
+
+    fun clearProgress(c: Context) {
+        try { lastPct = -1; noteChannel(c).cancel(83) } catch (_: Throwable) {}
+    }
+
+    @Volatile private var startNoted = false
+    /** Build 170: once per start, a notice that says if the offline map of this country is there, when it was updated and when the next update is due. */
+    fun startNote(c: Context) {
+        if (startNoted) return
+        startNoted = true
+        val app = c.applicationContext
+        thread(name = "NovaMapStartNote") {
+            try { DownloadStore.cleanPrivate(app) } catch (_: Throwable) {}
+            try { migratePrivate(app) } catch (_: Throwable) {}
+            try { MapFolder.scan(app) } catch (_: Throwable) {}
+            try {
+                val code = CountryGuard.home(app, null) ?: return@thread
+                val label = CountryGuard.label(code)
+                val m = list(app).firstOrNull { it.kind == "country" && it.name.startsWith(label) }
+                val text = when {
+                    m == null && !Prefs.novaMapAuto(app) -> "$label: no offline map yet. Automatic map download is off."
+                    m == null -> "$label: no offline map yet. It downloads by itself when the phone is on Wi-Fi."
+                    else -> {
+                        val age = (System.currentTimeMillis() - m.updated) / 86_400_000L
+                        val left = (7L - age).coerceAtLeast(0)
+                        val fmt = java.text.SimpleDateFormat("d MMM yyyy", Locale.US).format(java.util.Date(m.updated))
+                        "$label offline map is ready (${mb(m.bytes)}, updated $fmt). " + (if (left == 0L) "Next update: at the next Wi-Fi." else "Next update in $left day(s).")
+                    }
+                }
+                NovaLog.info("NOVAMAP", "Start: $text")
+                val b = Notification.Builder(app, "novamap").setSmallIcon(app.applicationInfo.icon)
+                    .setContentTitle(T.t("Nova offline maps")).setContentText(text)
+                    .setStyle(Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true).setTimeoutAfter(10 * 60_000L)
+                noteChannel(app).notify(84, b.build())
+            } catch (_: Throwable) {}
+        }
+    }
+
+    fun notifyPublic(c: Context, text: String) = notifyDone(c, text)
+
     private fun notifyDone(c: Context, text: String) {
         try {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("novamap", "Nova offline maps", NotificationManager.IMPORTANCE_LOW))
             val n = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Nova offline maps")).setContentText(text)
-                .setOnlyAlertOnce(true).setTimeoutAfter(6000).build()
+                .setOnlyAlertOnce(true).setTimeoutAfter(10 * 60_000L).build()
             nm.notify(80, n)
         } catch (_: Throwable) {}
     }

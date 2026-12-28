@@ -410,6 +410,7 @@ object CarLink {
         val cx = ctx ?: return
         if (j.has("ft")) { FileTransfer.onLine(cx, j, p); return }
         if (j.has("ish")) { NetShare.onLine(cx, j, p); return }
+        if (j.has("mp")) { MapShare.onLine(cx, j, p); return }
         if (j.has("wf")) {
             val a = j.optJSONArray("ips")
             p.wfIps = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }

@@ -434,7 +434,7 @@ open class SettingsActivity : NovaActivity() {
         try {
             val bytes = Backup.build(this, pw, keysOnly)
             val name = if (keysOnly) Backup.keysFileName() else Backup.fileName()
-            val dir = java.io.File(getExternalFilesDir(null), "backups").apply { mkdirs() }
+            val dir = java.io.File(cacheDir, "backups").apply { mkdirs() }
             val f = java.io.File(dir, name)
             f.writeBytes(bytes)
             if (!keysOnly) lastBackup = f
@@ -448,8 +448,8 @@ open class SettingsActivity : NovaActivity() {
     }
 
     private fun shareLastBackup(keysOnly: Boolean = false) {
-        val f = if (keysOnly) java.io.File(getExternalFilesDir(null), "backups").listFiles()?.filter { it.name.startsWith("NovaNavigation-Keys-") }?.maxByOrNull { it.lastModified() }
-                else lastBackup ?: java.io.File(getExternalFilesDir(null), "backups").listFiles()?.maxByOrNull { it.lastModified() }
+        val f = if (keysOnly) java.io.File(cacheDir, "backups").listFiles()?.filter { it.name.startsWith("NovaNavigation-Keys-") }?.maxByOrNull { it.lastModified() }
+                else lastBackup ?: java.io.File(cacheDir, "backups").listFiles()?.maxByOrNull { it.lastModified() }
         if (f == null) { T.toast(this, "Create a backup first.", Toast.LENGTH_LONG).show(); return }
         try {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
@@ -1570,6 +1570,22 @@ open class SettingsActivity : NovaActivity() {
                 ))
                 addNote("While Nova is open it keeps one area, 25 km each side of you (Around me (auto)), downloaded without asking: at the first start, when you are more than 5 km from its centre, and when it is older than 7 days. A new area replaces the old automatic one; areas you download yourself are not touched. A small notice shows the progress for 3 seconds at a time. It never starts during a trip or a simulation. With Any network it also uses mobile data (about tens of MB each time); choose Wi-Fi only in 10.9 to save data. If it fails it tries again later; see Issues & history (AUTOMAP lines).")
                 addNote("10.11: when the offline map along your route is out of date, Automatic (the default) updates a strip around the route in the background with no question and no message (it follows the connection in 10.9, so Wi-Fi only is respected); Ask me shows the question (Later is the default); Off never updates it. If an update cannot run, Nova tries again 30 minutes later. See Issues & history (OFFLINE lines).")
+                content.addView(Ui.header(ctx, p, "Nova maps in Download"))
+                val mapsSend = Ui.row(ctx, p, "📡", "#1EA7E8", "10.18", "Send maps to a phone", "Over Wi-Fi to a trusted phone of the room") { sendMapsFlow() }
+                val mapsFolderRow = Ui.row(ctx, p, "📂", "#1EA7E8", "10.19", "Take maps from a folder", MapFolder.label(ctx)) {
+                    try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 80) }
+                    catch (e: Throwable) { T.toast(ctx, "This phone cannot choose a folder: ${e.message}", Toast.LENGTH_LONG).show() }
+                }
+                val mapsScan = Ui.row(ctx, p, "🔄", "#1EA7E8", "10.20", "Look for maps now", "Download/NovaNavigation/Maps and the chosen folder") {
+                    T.toast(ctx, "Looking for maps…", Toast.LENGTH_SHORT).show()
+                    Thread {
+                        val r = try { NovaTiles.migratePrivate(ctx); MapFolder.scan(ctx) } catch (e: Throwable) { e.message ?: "failed" }
+                        NovaTiles.invalidate()
+                        runOnUiThread { T.toast(ctx, "$r · maps now: ${NovaTiles.list(ctx).size}", Toast.LENGTH_LONG).show() }
+                    }.start()
+                }
+                addCard(listOf(mapsSend, mapsFolderRow, mapsScan))
+                addNote("10.18 to 10.20 (build 170): every Nova map is one file in Download/NovaNavigation/Maps (Nova moves older maps there by itself). 10.18 sends the maps you choose to a trusted phone of your room over the same Wi-Fi, fast and without Bluetooth (needs 16.1 on, on both phones); the other phone checks the file and uses the map at once. 10.19: choose a folder where you or another app put .novamap files; Nova takes the good ones into Maps and removes them from that folder, at every start and when you tap 10.20. The map data is public OpenStreetMap data and is not encrypted on the way; the checksum proves it arrived whole.")
                 content.addView(Ui.header(ctx, p, "Free space"))
                 addCard(listOf(autoFree))
             }
@@ -1772,6 +1788,15 @@ open class SettingsActivity : NovaActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 80) {
+            val u = data?.data
+            if (resultCode == RESULT_OK && u != null) {
+                MapFolder.set(this, u)
+                T.toast(this, "Folder chosen. Looking for maps…", Toast.LENGTH_SHORT).show()
+                Thread { val r = try { MapFolder.scan(this) } catch (e: Throwable) { e.message ?: "failed" }; runOnUiThread { T.toast(this, r, Toast.LENGTH_LONG).show(); recreate() } }.start()
+            }
+            return
+        }
         if (requestCode == 79) {
             NovaLog.info("CARLINK", "Numbers link: visible by Bluetooth for 2 minutes: " + (if (resultCode == RESULT_CANCELED) "refused" else "allowed"))
             if (resultCode == RESULT_CANCELED) T.toast(this, "Not visible. The other phone can only find this one if the two phones are already paired.", Toast.LENGTH_LONG).show()
@@ -1782,6 +1807,61 @@ open class SettingsActivity : NovaActivity() {
             if (resultCode == RESULT_OK) { CarLink.shareWake(); try { startService(Intent(this, NovaVpn::class.java)) } catch (_: Throwable) {} }
             else { T.toast(this, "Android did not give the permission for the virtual network.", Toast.LENGTH_LONG).show(); Prefs.setUseNova(this, false); LinkedPhones.all(this).forEach { it.netIn = false; LinkedPhones.save(this, it) }; syncShareOn(this); recreate() }
         }
+    }
+
+    /** Build 170: 10.18, pick maps, pick a trusted phone, confirm, send over Wi-Fi with a live status. */
+    private fun sendMapsFlow() {
+        val ctx = this
+        val maps = NovaTiles.list(ctx)
+        if (maps.isEmpty()) { T.toast(ctx, "There is no saved Nova map yet.", Toast.LENGTH_LONG).show(); return }
+        val peers = CarLink.transferPeers().filter { FileTransfer.allowed(ctx, it) }
+        if (peers.isEmpty()) { T.toast(ctx, "No trusted phone of the room is linked now. Join the same room, switch 16.1 on and trust the phone (16.10).", Toast.LENGTH_LONG).show(); return }
+        val checked = BooleanArray(maps.size)
+        val names = maps.map { "${it.name} · ${NovaTiles.mb(it.bytes)}" }.toTypedArray()
+        TBuilder(ctx).setTitle("Which maps do you send?")
+            .setMultiChoiceItems(T.arr(names), checked) { _, i, on -> checked[i] = on }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Next") { _, _ ->
+                val pick = maps.filterIndexed { i, _ -> checked[i] }
+                if (pick.isEmpty()) { T.toast(ctx, "No map chosen.", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                val pn = peers.map { it.name }
+                TBuilder(ctx).setTitle("Send to which phone?")
+                    .setItems(T.arr(pn.toTypedArray())) { _, w ->
+                        val peer = peers[w]
+                        val total = pick.sumOf { it.bytes }
+                        TBuilder(ctx).setTitle("Send ${pick.size} map(s) to ${peer.name}?")
+                            .setMessage(pick.joinToString("\n") { "• ${it.name} (${NovaTiles.mb(it.bytes)})" } + "\n\nTotal ${NovaTiles.mb(total)}, over the Wi-Fi both phones are on. The other phone must have Nova open.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Send") { _, _ -> runMapSend(peer, pick) }
+                            .show()
+                    }
+                    .setNegativeButton("Cancel", null).show()
+            }.show()
+    }
+
+    private fun runMapSend(peer: CarLink.Peer, pick: List<NovaTiles.MapInfo>) {
+        val ctx = this
+        MapShare.cancelled = false; MapShare.status = "Starting"
+        val dlg = TBuilder(ctx).setTitle("Sending maps").setMessage("Starting").setCancelable(false)
+            .setNegativeButton("Stop") { _, _ -> MapShare.cancelled = true }.show()
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var live = true
+        val tick = object : Runnable { override fun run() { if (live) { try { dlg.setMessage(MapShare.status) } catch (_: Throwable) {}; h.postDelayed(this, 700) } } }
+        h.post(tick)
+        Thread {
+            val res = ArrayList<String>()
+            for (m in pick) {
+                if (MapShare.cancelled) break
+                val r = MapShare.send(ctx, peer, m)
+                res.add((if (r == null) "✓ " else "✗ ") + m.name + (if (r != null) ": $r" else ""))
+                if (r != null) break
+            }
+            runOnUiThread {
+                live = false
+                try { dlg.dismiss() } catch (_: Throwable) {}
+                TBuilder(ctx).setTitle("Maps send").setMessage(res.joinToString("\n")).setPositiveButton("Close", null).show()
+            }
+        }.start()
     }
 
     private fun buildSharing() {

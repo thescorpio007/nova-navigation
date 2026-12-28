@@ -39,7 +39,7 @@ object NovaAuto {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("novamap", "Nova offline maps", NotificationManager.IMPORTANCE_LOW))
             val n = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Nova offline maps")).setContentText(text)
-                .setOnlyAlertOnce(true).setTimeoutAfter(8000).build()
+                .setOnlyAlertOnce(true).setTimeoutAfter(10 * 60_000L).build()
             nm.notify(81, n)
         } catch (_: Throwable) {}
     }

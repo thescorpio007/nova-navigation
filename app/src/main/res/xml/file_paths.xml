@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <cache-path name="cache_updates" path="updates/" />
+    <cache-path name="cache_backups" path="backups/" />
+    <cache-path name="cache_logs" path="logs/" />
+    <cache-path name="cache_all" path="." />
     <external-files-path name="updates" path="updates/" />
     <external-files-path name="backups" path="backups/" />
     <external-files-path name="logs" path="logs/" />

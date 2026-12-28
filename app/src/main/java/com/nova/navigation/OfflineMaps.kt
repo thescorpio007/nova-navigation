@@ -104,14 +104,16 @@ object OfflineMaps {
                     .acceptExpired(acceptExpired)
                     .networkRestriction(NetworkRestriction.NONE)
                     .build()
+                var needN = 0L; var gotN = 0L; var gotB = 0L
                 val handle = store.loadTileRegion(id, opts, { p ->
+                    needN = p.requiredResourceCount; gotN = p.completedResourceCount; gotB = p.completedResourceSize
                     if (p.requiredResourceCount > 0) onProgress((p.completedResourceCount * 100 / p.requiredResourceCount).toInt())
                 }) { res ->
                     if (res.isError) {
                         NovaLog.warn("OFFLINE", "Tile download failed: ${res.error?.message}")
                         onDone(friendly(res.error?.message))
                     } else {
-                        NovaLog.info("OFFLINE", "Region saved: ${id.substringBefore('|')}")
+                        NovaLog.info("OFFLINE", "Region saved: ${id.substringBefore('|')} · pieces needed $needN, stored $gotN, real size ${gotB / 1048576} MB")
                         onDone(null)
                     }
                 }
@@ -298,7 +300,7 @@ object OfflineMaps {
         for (z in 5..maxZoom) {
             val tileKm = 40075.0 * lat / 2.0.pow(z)
             val tiles = areaKm2 / (tileKm * tileKm) * 1.15 + 1
-            val kb = when { z <= 10 -> 30.0; z == 11 -> 25.0; z == 12 -> 20.0; z == 13 -> 18.0; else -> 15.0 }
+            val kb = when { z <= 10 -> 12.0; z == 11 -> 9.0; z == 12 -> 7.0; z == 13 -> 6.0; else -> 5.0 }
             // Nova Lite: three sets of pictures per tile (streets, night, satellite), about 55 KB together
             total += tiles * (if (NovaFlavor.LITE) 55.0 else kb) * 1024
         }
