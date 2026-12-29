@@ -73,6 +73,13 @@ object CountryNames {
         return one(iso)
     }
 
+    /** Build 188: the ISO codes of the countries a routing pack holds (from its name); empty when the name is not known. */
+    fun isosOfPack(stored: String): List<String> {
+        val n = norm(stored)
+        packNames[n]?.let { return it.map { c -> c.substringBefore(':') } }
+        return byName[n]?.let { listOf(it) } ?: emptyList()
+    }
+
     /** "Route 1798470692289" -> "Route to Yas Island"; "Saved 1798..." the same; other names unchanged (country names get flags). */
     fun display(c: Context, stored: String): String {
         val m = Regex("^(?:Route|Saved)(?: route:?)? (\\d{8,})$").find(stored.trim())

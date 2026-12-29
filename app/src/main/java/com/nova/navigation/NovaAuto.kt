@@ -287,11 +287,13 @@ object NovaAuto {
             p(c).edit().putLong("bundle_try_$code", now).apply()
             val shown = CountryNames.mapLabel(CountryNames.name(code))
             val loc = LocationHub.lastLoc
+            NovaLog.info("NOVAAUTO", "Bundle $code: started (pack, map, items)")
             // 1 of 3: routing pack
             try {
                 val idx = if (loc != null) RoutePack.fetchIndex() else null
-                val e = idx?.firstOrNull { loc!!.longitude >= it.w && loc.longitude <= it.e && loc.latitude >= it.s && loc.latitude <= it.n }
-                if (e == null) NovaLog.info("NOVAAUTO", "No routing pack covers this position yet")
+                val e = if (idx != null) RoutePack.pickFor(idx, code, loc?.longitude, loc?.latitude) else null
+                if (e == null) NovaLog.info("NOVAAUTO", "Bundle $code: no routing pack found for this country")
+                else if (RoutePack.installed(c).any { it.id == e.id }) NovaLog.info("NOVAAUTO", "Bundle $code: routing pack ${e.name} already saved (1/3)")
                 else if (RoutePack.installed(c).none { it.id == e.id }) {
                     val r = RoutePack.download(c, e.id)
                     if (r == null) notifyDone(c, "$shown: " + T.t("routing pack saved") + " (1/3)") else NovaLog.warn("NOVAAUTO", "Bundle: routing pack ${e.name}: $r")
@@ -312,6 +314,7 @@ object NovaAuto {
             } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Bundle: items step failed: ${e.message}") }
             CountryBundle.writeManifest(c, code)
             try { DownloadMirror.run(c) } catch (_: Throwable) {}
+            NovaLog.info("NOVAAUTO", "Bundle $code: finished")
         } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country bundle failed: ${e.message}") }
         finally { bundleRunning = false }
     }

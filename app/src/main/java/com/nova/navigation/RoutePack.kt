@@ -60,6 +60,35 @@ object RoutePack {
         } catch (_: Throwable) { null } finally { try { db?.close() } catch (_: Throwable) {} }
     }
 
+    private fun area(i: Info) = (i.e - i.w).coerceAtLeast(0.001) * (i.n - i.s).coerceAtLeast(0.001)
+
+    /** Build 188: the pack of a country: by the country code in its name first, else the SMALLEST pack that contains the position (a wide pack such as Iran must not win over the Emirates). */
+    fun pickFor(idx: List<Info>, iso: String?, lon: Double?, lat: Double?): Info? {
+        if (iso != null) idx.filter { CountryNames.isosOfPack(it.name).contains(iso) }.minByOrNull { area(it) }?.let { return it }
+        if (lon == null || lat == null) return null
+        return idx.filter { lon >= it.w && lon <= it.e && lat >= it.s && lat <= it.n }.minByOrNull { area(it) }
+    }
+
+    /** Build 188: one pack per saved map (country maps by country code, other maps by their centre), never every pack that merely overlaps. */
+    fun wantedFor(idx: List<Info>, maps: List<NovaTiles.MapInfo>): List<Info> {
+        val out = LinkedHashMap<String, Info>()
+        for (m in maps) {
+            val iso = if (m.kind == "country") CountryNames.isoOf(m.name) else null
+            pickFor(idx, iso, (m.w + m.e) / 2, (m.s + m.n) / 2)?.let { out[it.id] = it }
+        }
+        return out.values.toList()
+    }
+
+    /** Build 188: removes a routing pack from the app AND from Download/NovaNavigation/RoutingPacks (otherwise it would be put back). */
+    fun remove(c: Context, id: String): Boolean {
+        val f = file(c, id)
+        val ok = !f.exists() || f.delete()
+        try { shaFile(c, id).delete() } catch (_: Throwable) {}
+        try { DownloadStore.delete(c, "RoutingPacks", f.name) } catch (_: Throwable) {}
+        NovaLog.info("PACK", "Routing pack $id removed")
+        return ok
+    }
+
     fun forPoint(c: Context, lon: Double, lat: Double): Meta? = installed(c).firstOrNull { lon >= it.w && lon <= it.e && lat >= it.s && lat <= it.n }
     fun forRoute(c: Context, from: Point, to: Point): Meta? {
         val a = forPoint(c, from.longitude(), from.latitude()) ?: return null
@@ -255,9 +284,10 @@ object RoutePack {
             try {
                 val idx = fetchIndex() ?: return@thread
                 val maps = try { NovaTiles.list(app).filter { it.kind != "route" } } catch (_: Throwable) { emptyList() }
+                val wantedIds = wantedFor(idx, maps).map { it.id }.toSet()
                 for (i in idx) {
                     val mine = installed(app).firstOrNull { it.id == i.id }
-                    val wanted = maps.any { m -> m.e >= i.w && m.w <= i.e && m.n >= i.s && m.s <= i.n }
+                    val wanted = wantedIds.contains(i.id)
                     if (mine == null) { if (wanted) { val r = download(app, i.id); if (r != null) NovaLog.warn("PACK", "${i.name}: $r") } }
                     else {
                         val old = try { shaFile(app, i.id).readText() } catch (_: Throwable) { "" }
@@ -277,7 +307,10 @@ object RoutePack {
             val idx = fetchIndex()
             if (idx == null || idx.isEmpty()) { done("The routing pack list is not available now"); return@thread }
             val maps = try { NovaTiles.list(app).filter { it.kind != "route" } } catch (_: Throwable) { emptyList() }
-            val pick = idx.filter { i -> maps.any { m -> m.e >= i.w && m.w <= i.e && m.n >= i.s && m.s <= i.n } }.ifEmpty { listOf(idx[0]) }
+            val loc = LocationHub.lastLoc
+            val pick = wantedFor(idx, maps).ifEmpty { listOfNotNull(if (loc != null) pickFor(idx, null, loc.longitude, loc.latitude) else null) }
+            if (pick.isEmpty()) { done("Choose a country first (no saved map and no position yet)"); return@thread }
+            NovaLog.info("PACK", "Routing packs chosen: " + pick.joinToString { it.name })
             var err: String? = null
             for (i in pick) { val r = download(app, i.id); if (r != null) err = r }
             done(err)

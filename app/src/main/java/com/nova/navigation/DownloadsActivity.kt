@@ -84,6 +84,7 @@ class DownloadsActivity : NovaActivity() {
                 confirm(T.t("Remove all unfinished route maps") + "?", T.t("The part already downloaded is deleted. You can download it again later."), T.t("Remove")) { for (d in routeMaps) PendingDl.discard(this, d.key); render() }
             }
         }
+        btn(card(), "🗂 " + T.t("All downloads (every item, with Remove)")) { startActivity(Intent(this, AllDownloadsActivity::class.java)) }
         head(T.t("Available to download"))
         val rp = card()
         line(rp, T.t("Routing pack (offline roads)"), 15f, true)

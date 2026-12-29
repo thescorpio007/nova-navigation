@@ -107,6 +107,7 @@ class OfflineHubActivity : HubBase() {
         section("Maps and roads")
         group(
             hubRow("🌍", "#34A853", "Country maps", T.t("Choose a map to download") + " · " + NovaTiles.info(this)) { go(NovaMapsActivity::class.java) },
+            hubRow("🗂", "#5E35B1", "All downloads", T.t("Every downloaded item on its own line with Remove")) { go(AllDownloadsActivity::class.java) },
             hubRow("🛣", "#1E88E5", "Routing pack (offline roads)", RoutePack.status(this)) { go(DownloadsActivity::class.java) },
             hubRow("📍", "#26A69A", "Map items (services)", if (pi.blocks == 0) T.t("not downloaded yet") else NovaTiles.mb(pi.bytes) + " · ${pi.blocks} " + T.t("blocks")) { go(DownloadsActivity::class.java) }
         )

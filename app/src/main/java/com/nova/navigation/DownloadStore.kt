@@ -90,6 +90,12 @@ object DownloadStore {
 
     fun folder(sub: String)  = legacyDir(sub)
 
+    /** Build 188: the real save time of a kept old map from the file-name suffix "-yyyyMMdd-HHmm" (else the file time). */
+    fun stampOf(f: java.io.File): Long {
+        val m = Regex("-(\\d{8}-\\d{4})\\.[A-Za-z0-9]+$").find(f.name) ?: return f.lastModified()
+        return try { java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).parse(m.groupValues[1])!!.time } catch (_: Throwable) { f.lastModified() }
+    }
+
     private fun legacyDir(sub: String): java.io.File =
         java.io.File(java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), ROOT), sub)
 

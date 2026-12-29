@@ -254,6 +254,11 @@
             android:label="Trips" />
 
         <activity
+            android:name=".AllDownloadsActivity"
+            android:exported="false"
+            android:label="All downloads" />
+
+        <activity
             android:name=".DownloadsActivity"
             android:exported="false"
             android:label="Downloads" />

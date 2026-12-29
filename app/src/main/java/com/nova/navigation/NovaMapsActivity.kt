@@ -274,12 +274,12 @@ class NovaMapsActivity : NovaActivity() {
             if (poi.blocks == 0) T.t("Not downloaded yet. It downloads by itself on Wi-Fi after a map is saved.") else NovaTiles.mb(poi.bytes) + " · ${poi.blocks} " + T.t("blocks") + " · " + T.t("saved") + " " + dft.format(Date(poi.updated)),
             T.t("Offline they show by themselves in the layers chosen in Map items. Data: OpenStreetMap, some places may be missing.") + (if (PoiStore.progress.isNotEmpty()) " · " + PoiStore.progress else "")))
         btn(pc, "⟳ " + T.t("Download or update now")) { confirm(T.t("Download the map items now?"), T.t("Wi-Fi is needed. It can take several minutes for a country."), T.t("Download")) { PoiStore.runAsync(this, true) { r -> runOnUiThread { toast(r ?: T.t("Map items saved.")); render() } }; toast(T.t("Started in the background.")) } }
-        val prev = (DownloadStore.folder("Maps/Previous").listFiles() ?: emptyArray()).filter { it.name.endsWith(".novamap") }.sortedByDescending { it.lastModified() }
+        val prev = (DownloadStore.folder("Maps/Previous").listFiles() ?: emptyArray()).filter { it.name.endsWith(".novamap") }.sortedByDescending { DownloadStore.stampOf(it) }
         if (prev.isNotEmpty()) {
             content.addView(Ui.header(this, p, T.t("Previous version")))
             for (f in prev) {
                 val label = NovaTiles.readInfo(f)?.name?.let { CountryNames.display(this, it) } ?: f.name
-                val c = infoCard(label, listOf(NovaTiles.mb(f.length()) + " · " + T.t("saved") + " " + dft.format(Date(f.lastModified())), T.t("Kept when the map was updated. Nova does not use it: copy it back into Maps to use it.")))
+                val c = infoCard(label, listOf(NovaTiles.mb(f.length()) + " · " + T.t("saved") + " " + dft.format(Date(DownloadStore.stampOf(f))), T.t("Kept when the map was updated. Nova does not use it: copy it back into Maps to use it.")))
                 btn(c, "✕ " + T.t("Delete")) { confirm(T.t("Delete this old map?"), label + " (" + NovaTiles.mb(f.length()) + ")", T.t("Delete")) { DownloadStore.delete(this, "Maps/Previous", f.name); render() } }
             }
         }

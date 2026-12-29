@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: no more automatic Around me map (old ones removed); a country map update keeps the last old version in Maps/Previous; country bundle: when GPS enters a country on Wi-Fi Nova downloads its routing pack, country map and map items in that order, lists them in Download/NovaNavigation/Countries, and Send a country bundle sends all three to a trusted phone over Wi-Fi."
+            --notes "Build ${NOVA_BUILD_NUMBER}: routing pack chosen by country (no more Iran pack for the Emirates), Remove for routing packs, All downloads page listing every item with Remove, real date on Previous version, clearer country bundle log lines."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
