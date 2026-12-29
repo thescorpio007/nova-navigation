@@ -8,7 +8,7 @@ Reads an OpenStreetMap extract (.osm.pbf or .osm) and writes one SQLite file (.n
 Road piece blob: varint count, string table, then per piece: class, flags, maxspeed, name, ref, points (first absolute e6, then deltas, zigzag varints).
 Usage: buildpack.py input.osm.pbf out.novapack ID "Name" west south east north
 """
-import sys, zlib, sqlite3, struct, time, math, re
+import sys, zlib, sqlite3, struct, time, math, re, unicodedata
 import osmium
 
 CELL = 0.1
@@ -308,7 +308,7 @@ def main():
         db.execute('insert into rest values(?,?,?)', (cx, cy, zlib.compress(bytes(body), 6)))
     rows = p2.names + list(p2.streets.values())
     for (nm, ne, na, t, lat, lon, c) in rows:
-        k = (nm + ' ' + ne + ' ' + na).lower().strip()
+        k = ''.join(ch for ch in unicodedata.normalize('NFD', (nm + ' ' + ne + ' ' + na).lower()) if unicodedata.category(ch) != 'Mn').strip()
         db.execute('insert into names values(?,?,?,?,?,?,?,?)', (k, nm, ne, na, t, round(lat, 6), round(lon, 6), c))
     db.execute('create index names_k on names(t)')
     meta = {'id': pid, 'name': pname, 'w': w, 's': s, 'e': e, 'n': n, 'cell': str(CELL), 'version': '1',

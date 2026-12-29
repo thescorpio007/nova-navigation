@@ -32,13 +32,45 @@ object PendingDl {
         if (b.length() != a.length()) write(c, b)
     }
     fun count(c: Context): Int = read(c).length()
-    class Item(val name: String, val type: String, val at: Long)
-    fun items(c: Context): List<Item> { val a = read(c); return (0 until a.length()).map { val o = a.getJSONObject(it); Item(o.optString("name"), o.optString("type"), o.optLong("at")) } }
+    /** Build 177: one waiting download with its progress (0..100, -1 = not known yet). */
+    class Item(val name: String, val type: String, val at: Long, val pct: Int = -1, val detail: String = "", val key: String = "")
+
+    /** The progress of a running download is written into its pending record (found by name). */
+    @Synchronized fun setPct(c: Context, name: String, pct: Int) {
+        if (pct < 0) return
+        val a = read(c); var ch = false
+        for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("name") == name && x.optInt("pct", -1) != pct) { x.put("pct", pct); ch = true } }
+        if (ch) write(c, a)
+    }
+
+    private fun pctOf(c: Context, o: JSONObject): Int {
+        var pc = o.optInt("pct", -1)
+        if (o.optString("type") == "nova") {
+            val by = o.optLong("bytes", 0L)
+            val part = File(File(NovaTiles.dir(c), NovaTiles.slug(o.optString("name")) + ".novamap").path + ".part")
+            if (by > 0 && part.exists()) pc = maxOf(pc, (part.length() * 100 / by).toInt().coerceIn(0, 99))
+        }
+        return pc
+    }
+
+    /** Highest progress first. */
+    fun items(c: Context): List<Item> {
+        val a = read(c)
+        return (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            val t = o.optString("type")
+            val kind = when (t) { "nova" -> "Nova map"; "mapbox" -> "Mapbox area"; "poi" -> "Map items"; "pack" -> "Routing pack"; else -> t }
+            val pc = pctOf(c, o)
+            val by = o.optLong("bytes", 0L)
+            val det = T.t(kind) + (if (t == "nova" && by > 0 && pc >= 0) " · " + NovaTiles.mb(by * pc / 100) + " / " + NovaTiles.mb(by) else "")
+            Item(o.optString("name"), t, o.optLong("at"), pc, det, o.optString("key"))
+        }.sortedByDescending { it.pct }
+    }
 
     fun novaKey(name: String) = "nova|$name"
     fun novaAdd(c: Context, p: NovaTiles.Plan) =
         add(c, JSONObject().put("key", novaKey(p.name)).put("type", "nova").put("name", p.name).put("kind", p.kind)
-            .put("w", p.w).put("s", p.s).put("e", p.e).put("n", p.n).put("z", p.wantZ).put("at", System.currentTimeMillis()))
+            .put("w", p.w).put("s", p.s).put("e", p.e).put("n", p.n).put("z", p.wantZ).put("bytes", p.bytes).put("at", System.currentTimeMillis()))
 
     fun mapboxAdd(c: Context, id: String, name: String, maxZoom: Int, ts: Long, w: Double, s: Double, e: Double, n: Double, packs: Int) =
         add(c, JSONObject().put("key", "mb|$id").put("type", "mapbox").put("id", id).put("name", name).put("z", maxZoom).put("ts", ts)
@@ -57,12 +89,14 @@ object PendingDl {
         running = true
         try {
             if (!UpdateFlow.onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
-            val a = read(c)
+            val a0 = read(c)
+            val order = (0 until a0.length()).map { a0.getJSONObject(it) }.sortedByDescending { pctOf(c, it) }
+            val a = JSONArray(); for (o in order) a.put(o)
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
                 if (!UpdateFlow.onWifi(c) || NovaTiles.busy) break
                 if (System.currentTimeMillis() - o.optLong("at") > 14L * 86_400_000L) { remove(c, o.optString("key")); continue }
-                when (o.optString("type")) { "nova" -> resumeNova(c, o); "poi" -> { NovaLog.info("RESUME", "Continuing the offline map items"); PoiStore.run(c) }; else -> resumeMapbox(c, o) }
+                when (o.optString("type")) { "nova" -> resumeNova(c, o); "poi" -> { NovaLog.info("RESUME", "Continuing the offline map items"); PoiStore.run(c) }; "pack" -> { NovaLog.info("RESUME", "Continuing the routing pack ${o.optString("name")}"); RoutePack.download(c, o.optString("id")) }; else -> resumeMapbox(c, o) }
             }
         } finally { running = false }
     }
@@ -77,6 +111,10 @@ object PendingDl {
         NovaTiles.plan(c, name, o.optString("kind", "place"), o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("z", 12), { }) { p, e -> plan = p; perr = e; l1.countDown() }
         l1.await(20, TimeUnit.MINUTES)
         val pl = plan ?: run { NovaLog.warn("RESUME", "$name: cannot check the size now: $perr"); return }
+        val oldBytes = o.optLong("bytes", 0L)
+        if (oldBytes > 0 && oldBytes != pl.bytes) NovaLog.info("RESUME", "$name: the server map is not the same as when the download started (${NovaTiles.mb(oldBytes)} then, ${NovaTiles.mb(pl.bytes)} now): the pieces are checked again, only the changed ones are fetched")
+        else if (oldBytes > 0) NovaLog.info("RESUME", "$name: the server map is the same as when the download started")
+        try { val aa = read(c); for (j in 0 until aa.length()) { val x = aa.getJSONObject(j); if (x.optString("key") == o.optString("key")) x.put("bytes", pl.bytes) }; write(c, aa) } catch (_: Throwable) {}
         NovaLog.info("RESUME", "$name: the full map is ${NovaTiles.mb(pl.bytes)}, ${pl.tiles} tiles; the missing pieces are fetched")
         val l2 = CountDownLatch(1)
         var res: String? = "x"

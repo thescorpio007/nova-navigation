@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: full package. Offline routing finds its way through separate road pieces (more reliable snapping, wider seam join). Every Mapbox download now rotates the saved keys by itself when one is refused and continues the same download. Settings 3.10 is one Maps page (maps, ages, next update, unfinished downloads, Mapbox areas, key rotation, map items). Map items (speed cameras, petrol stations, mosques, hospitals, supermarkets, garages and the rest) are saved on the phone by block, continue if stopped, and show offline by themselves; offline search finds the nearest petrol station, mosque, pharmacy and more."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova Routing Pack. Offline roads now come from a pack built monthly from OpenStreetMap (real road shapes, one-way streets, banned turns, speeds, names) that Nova downloads by itself on Wi-Fi; offline routes snap to the road line and follow real roads, offline search uses the pack names, streets and house numbers. Unfinished downloads show their percentage and Continue starts the one with the highest percentage. Settings 10.24 and the Maps page show the pack."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

@@ -17,7 +17,7 @@ object NovaPlaces {
     @Volatile private var cacheKey = ""
     @Volatile private var building = false
 
-    private fun norm(t: String): String = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    internal fun norm(t: String): String = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
     private fun dir(c: Context): File { val d = File(c.filesDir, "placeindex"); d.mkdirs(); return d }
 

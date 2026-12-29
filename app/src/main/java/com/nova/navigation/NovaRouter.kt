@@ -72,6 +72,10 @@ object NovaRouter {
             if (i < 0) { i = newNode(qx.toInt(), qy.toInt()); map.put(key, i) }
             return i
         }
+        fun find(lo: Double, la: Double): Int {
+            val qx = Math.round(lo * 1e5); val qy = Math.round(la * 1e5)
+            return map.get((qx + 20_000_000L) * 40_000_000L + (qy + 10_000_000L))
+        }
         fun nameOf(s: String): Int { val e = nameIdx[s]; if (e != null) return e; names.add(s); nameIdx[s] = names.size - 1; return names.size - 1 }
         fun dist(a: Int, b: Int): Double = distE5(lon.a[a], lat.a[a], lon.a[b], lat.a[b])
         private fun one(a: Int, b: Int, len: Float, cost: Float, name: Int, cls: Int) {
@@ -398,7 +402,7 @@ object NovaRouter {
         return best.values.sortedBy { it.second }.take(5)
     }
 
-    private fun astar(g: Graph, src: Int, snk: Int, pen: FloatArray?, jn: FloatArray?): Found? {
+    private fun astar(g: Graph, src: Int, snk: Int, pen: FloatArray?, jn: FloatArray?, banned: HashSet<Long>? = null): Found? {
         val n = g.lon.n
         val dist = FloatArray(n) { INF }
         val prevN = IntArray(n) { -1 }
@@ -421,7 +425,7 @@ object NovaRouter {
             var e = g.head.a[u]
             while (e >= 0) {
                 var c = g.ecost.a[e]
-                if (c != INF) {
+                if (c != INF && !(banned != null && prevE[u] >= 0 && banned.contains((prevE[u].toLong() shl 32) or e.toLong()))) {
                     val v = g.eto.a[e]
                     if (pen != null && e < pen.size) c *= pen[e]
                     if (jn != null) c += jn[v]
@@ -516,6 +520,14 @@ object NovaRouter {
     /** Routes from the saved Nova maps. Returns null with a reason when there is no map or no road link. */
     fun routes(c: Context, from: Point, to: Point, lang: String, avoid: Avoid?): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val t0 = System.currentTimeMillis()
+        val pk = try { RoutePack.forRoute(c, from, to) } catch (_: Throwable) { null }
+        if (pk != null) {
+            try {
+                val r = packRoutes(c, pk, from, to, lang, avoid, t0)
+                if (r.first != null) return r
+                NovaLog.warn("OFFROUTE", "The routing pack found no route (${r.second?.message}); trying the saved map tiles")
+            } catch (ex: Throwable) { NovaLog.error("OFFROUTE", "The routing pack failed; trying the saved map tiles", ex) }
+        }
         val maps = try { NovaTiles.list(c) } catch (_: Throwable) { emptyList() }
         if (maps.isEmpty()) return null to Routing.Failure("No internet connection, and there is no saved Nova map for offline routes. Download the map of this country in Settings 10.")
         val srcs = ArrayList<Src>()
@@ -565,12 +577,23 @@ object NovaRouter {
             if (g.lon.n == 0) return null to Routing.Failure("The saved maps have no roads between these two places. Download the map of this area (Settings 10).")
             joinSeams(g)
             NovaLog.info("OFFROUTE", "Road network: ${g.lon.n} junctions, ${g.eto.n / 2} road pieces from $loTiles wide and $hiTiles detailed tiles in ${System.currentTimeMillis() - t0} ms")
+            return finish(c, g, from, to, lang, avoid, t0, null, false)
+        } catch (ex: Throwable) {
+            NovaLog.error("OFFROUTE", "Offline routing failed", ex)
+            return null to Routing.Failure("Offline routing failed: ${ex.message ?: ex.javaClass.simpleName}")
+        } finally { for (s in srcs) try { s.db.close() } catch (_: Throwable) {} }
+    }
+
+    /** Build 177: the part of the routing that is the same for every road source: snapping, the 5 strategies, alternatives. */
+    private fun finish(c: Context, g: Graph, from: Point, to: Point, lang: String, avoid: Avoid?, t0: Long, banned: HashSet<Long>?, pack: Boolean): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val jsec = (if (Brain.on(c, "off_junction")) Brain.num(c, "off_junction") else 0.0).toFloat().coerceIn(0f, 40f)
+        val maxOut = (if (Brain.on(c, "off_routes")) Brain.num(c, "off_routes").toInt() else 2).coerceIn(1, 5)
             val roadNodes = g.lon.n
             val cp = components(g, roadNodes)
             var pieces = 0; var biggest = 0
             for (i in 0 until roadNodes) if (cp.comp[i] == i) { pieces++; if (cp.size[i] > biggest) biggest = cp.size[i] }
-            val ns = snapPoints(g, cp, from.longitude(), from.latitude(), 3000.0, roadNodes)
-            val ne = snapPoints(g, cp, to.longitude(), to.latitude(), 3000.0, roadNodes)
+            val ns = if (pack) snapSegs(g, cp, from.longitude(), from.latitude(), 3000.0, roadNodes) else snapPoints(g, cp, from.longitude(), from.latitude(), 3000.0, roadNodes)
+            val ne = if (pack) snapSegs(g, cp, to.longitude(), to.latitude(), 3000.0, roadNodes) else snapPoints(g, cp, to.longitude(), to.latitude(), 3000.0, roadNodes)
             NovaLog.info("OFFROUTE", "Road pieces: $pieces (biggest $biggest junctions); start joins pieces of ${ns.map { cp.size[cp.comp[it.first]] }} junctions at ${ns.map { it.second.toInt() }} m; target joins ${ne.map { cp.size[cp.comp[it.first]] }} at ${ne.map { it.second.toInt() }} m")
             if (ns.isEmpty()) return null to Routing.Failure("No saved road within 3 km of your position. Download a detailed map here (Settings 10).")
             if (ne.isEmpty()) return null to Routing.Failure("No saved road within 3 km of the target. Download a detailed map there (Settings 10).")
@@ -600,7 +623,7 @@ object NovaRouter {
                 return p
             }
             val sharedPiece = ns.any { a -> ne.any { b -> cp.comp[a.first] == cp.comp[b.first] } }
-            val best = astar(g, src, snk, penFor("time"), jn) ?: run { NovaLog.warn("OFFROUTE", "No way through: start and target ${if (sharedPiece) "are in the same road piece but one-way streets or a missing link block the way" else "are in different road pieces (a gap in the saved map)"}"); return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).") }
+            val best = astar(g, src, snk, penFor("time"), jn, banned) ?: run { NovaLog.warn("OFFROUTE", "No way through: start and target ${if (sharedPiece) "are in the same road piece but one-way streets or a missing link block the way" else "are in different road pieces (a gap in the saved map)"}"); return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).") }
             val out = ArrayList<Routing.RouteInfo>()
             val founds = ArrayList<Found>()
             val main = build(g, best, from, to, lang, "Fastest (offline)", jn)
@@ -623,13 +646,13 @@ object NovaRouter {
                 } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "$name not made: ${ex.message}") }
             }
             try {
-                tryAdd("Main roads (offline)", astar(g, src, snk, penFor("main"), jn), 1.6)
-                if (hwLen > 0.05 * allLen && avoid?.motorway != true) tryAdd("Without motorways (offline)", astar(g, src, snk, penFor("nohw"), jn), 1.8)
-                tryAdd("Shortest (offline)", astar(g, src, snk, penFor("short"), jn), 1.8)
+                tryAdd("Main roads (offline)", astar(g, src, snk, penFor("main"), jn, banned), 1.6)
+                if (hwLen > 0.05 * allLen && avoid?.motorway != true) tryAdd("Without motorways (offline)", astar(g, src, snk, penFor("nohw"), jn, banned), 1.8)
+                tryAdd("Shortest (offline)", astar(g, src, snk, penFor("short"), jn, banned), 1.8)
                 // one more road: the roads already used get 2.3 times slower and the search runs again
                 val pen = penFor("time") ?: FloatArray(ne2) { 1f }
                 for (f in founds) for (e in f.edges) { pen[e] = pen[e] * 2.3f; if ((e xor 1) < pen.size) pen[e xor 1] = pen[e xor 1] * 2.3f }
-                tryAdd("Other road (offline)", astar(g, src, snk, pen, jn), 1.6)
+                tryAdd("Other road (offline)", astar(g, src, snk, pen, jn, banned), 1.6)
             } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "More roads not made: ${ex.message}") }
             out.sortBy { it.durationS }
             val fast = out[0]
@@ -637,9 +660,151 @@ object NovaRouter {
             fast.tag = "Fastest (offline)"
             NovaLog.info("OFFROUTE", "Offline route: ${out.joinToString { "${Math.round(it.distanceM / 1000.0)} km ${Math.round(it.durationS / 60.0)} min" }} in ${System.currentTimeMillis() - t0} ms")
             return out to null
-        } catch (ex: Throwable) {
-            NovaLog.error("OFFROUTE", "Offline routing failed", ex)
-            return null to Routing.Failure("Offline routing failed: ${ex.message ?: ex.javaClass.simpleName}")
-        } finally { for (s in srcs) try { s.db.close() } catch (_: Throwable) {} }
+    }
+
+    /** Segment snapping (build 177): the point is joined to the nearest part of a road (a virtual junction on the road line), not only to a road node. */
+    private fun snapSegs(g: Graph, cp: Comps, lo: Double, la: Double, maxM: Double, n: Int): List<Pair<Int, Double>> {
+        val kx = 111320.0 * cos(Math.toRadians(la)); val ky = 110540.0
+        val best = HashMap<Int, DoubleArray>()   // piece -> [edge, t, dist]
+        var e = 0
+        while (e < g.eto.n) {
+            val b = g.eto.a[e]; val a = g.eto.a[e + 1]
+            e += 2
+            if (a >= n || b >= n || g.head.a[a] < 0) continue
+            val comp = cp.comp[a]
+            if (cp.size[comp] < 60) continue
+            val ax = (g.lon.a[a] * 1e-5 - lo) * kx; val ay = (g.lat.a[a] * 1e-5 - la) * ky
+            val bx = (g.lon.a[b] * 1e-5 - lo) * kx; val by = (g.lat.a[b] * 1e-5 - la) * ky
+            if (abs(ax) > maxM && abs(bx) > maxM && ax * bx > 0) continue
+            if (abs(ay) > maxM && abs(by) > maxM && ay * by > 0) continue
+            val dx = bx - ax; val dy = by - ay
+            val l2 = dx * dx + dy * dy
+            var t = if (l2 <= 0.0) 0.0 else ((-ax) * dx + (-ay) * dy) / l2
+            t = t.coerceIn(0.0, 1.0)
+            val px = ax + t * dx; val py = ay + t * dy
+            val d = sqrt(px * px + py * py)
+            if (d > maxM) continue
+            val cur = best[comp]
+            if (cur == null || d < cur[2]) best[comp] = doubleArrayOf((e - 2).toDouble(), t, d)
+        }
+        val out = ArrayList<Pair<Int, Double>>()
+        for (v in best.values.sortedBy { it[2] }.take(5)) {
+            val ed = v[0].toInt(); val t = v[1]; val d = v[2]
+            val b = g.eto.a[ed]; val a = g.eto.a[ed + 1]
+            if (t < 0.03) { out.add(a to d); continue }
+            if (t > 0.97) { out.add(b to d); continue }
+            val plon = Math.round((g.lon.a[a] + t * (g.lon.a[b] - g.lon.a[a])).toDouble()).toInt()
+            val plat = Math.round((g.lat.a[a] + t * (g.lat.a[b] - g.lat.a[a])).toDouble()).toInt()
+            val pn = g.newNode(plon, plat)
+            val len = g.elen.a[ed]
+            val fwd = g.ecost.a[ed] != INF; val back = g.ecost.a[ed + 1] != INF
+            val secs = if (g.ecost.a[ed] != INF) g.ecost.a[ed] else g.ecost.a[ed + 1]
+            val per = if (len > 0f && secs != INF) secs / len else 0.1f
+            val l1 = (len * t).toFloat(); val l2 = len - l1
+            g.edge(a, pn, l1, l1 * per, g.ename.a[ed], g.ecls.a[ed], fwd, back)
+            g.edge(pn, b, l2, l2 * per, g.ename.a[ed], g.ecls.a[ed], fwd, back)
+            out.add(pn to d)
+        }
+        return out
+    }
+
+    private fun kindOf(cls: Int, link: Boolean): Pair<String, String> = when (cls) {
+        0 -> "highway" to "motorway"; 1 -> "highway" to "trunk"; 2, 3 -> "major_road" to ""; 4 -> "medium_road" to ""
+        8 -> "minor_road" to "service"; else -> "minor_road" to ""
+    }
+
+    /** Routes from the Nova Routing Pack (build 177): real road shapes, one-way streets, banned turns, speeds. */
+    private fun packRoutes(c: Context, pk: RoutePack.Meta, from: Point, to: Point, lang: String, avoid: Avoid?, t0: Long): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val g = Graph()
+        val banned = HashSet<Long>()
+        val sc = (if (Brain.on(c, "off_speed")) Brain.num(c, "off_speed") / 100.0 else 1.0).toFloat().coerceIn(0.4f, 1.3f)
+        val db = SQLiteDatabase.openDatabase(pk.file.path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            val cs = pk.cell
+            val dist = Routing.distM(from, to)
+            val short = dist < 40_000.0
+            val m = if (short) 0.12 else 0.2
+            val cells = HashSet<Long>()
+            fun ck(cx: Int, cy: Int) = cx.toLong() * 100_000L + cy.toLong()
+            val steps = max(1, (max(abs(to.longitude() - from.longitude()), abs(to.latitude() - from.latitude())) / 0.05).toInt())
+            for (i in 0..steps) {
+                val x = from.longitude() + (to.longitude() - from.longitude()) * i / steps
+                val y = from.latitude() + (to.latitude() - from.latitude()) * i / steps
+                for (cx in floor((x - m) / cs).toInt()..floor((x + m) / cs).toInt()) for (cy in floor((y - m) / cs).toInt()..floor((y + m) / cs).toInt()) cells.add(ck(cx, cy))
+            }
+            if (short) {
+                val x0 = min(from.longitude(), to.longitude()) - 0.08; val x1 = max(from.longitude(), to.longitude()) + 0.08
+                val y0 = min(from.latitude(), to.latitude()) - 0.08; val y1 = max(from.latitude(), to.latitude()) + 0.08
+                for (cx in floor(x0 / cs).toInt()..floor(x1 / cs).toInt()) for (cy in floor(y0 / cs).toInt()..floor(y1 / cs).toInt()) cells.add(ck(cx, cy))
+            }
+            fun near(cx: Int, cy: Int, p: Point): Boolean = abs((cx + 0.5) * cs - p.longitude()) < 0.1 && abs((cy + 0.5) * cs - p.latitude()) < 0.1
+            val edgeMap = HashMap<Long, Int>()
+            var pieces = 0; var pts = 0; var cellN = 0
+            for (key in cells) {
+                if (pts > 3_500_000) { NovaLog.warn("OFFROUTE", "Routing pack: the road network is very big, the far cells are left out"); break }
+                val cx = Math.floorDiv(key + 50_000L, 100_000L).toInt(); val cy = (key - cx.toLong() * 100_000L).toInt()
+                val full = short || near(cx, cy, from) || near(cx, cy, to)
+                val cur = db.rawQuery("select l,d from cells where cx=? and cy=?", arrayOf(cx.toString(), cy.toString()))
+                var any = false
+                while (cur.moveToNext()) {
+                    val l = cur.getInt(0)
+                    if (l >= 2 && !full) continue
+                    any = true
+                    for (pc in RoutePack.decodeCell(cur.getBlob(1))) {
+                        pieces++; pts += pc.lon.size
+                        addPiece(g, pc, sc, edgeMap)
+                    }
+                }
+                cur.close()
+                if (any) cellN++
+            }
+            if (g.lon.n == 0) return null to Routing.Failure("The routing pack ${pk.name} has no roads between these two places.")
+            // banned turns
+            var bans = 0
+            for (key in cells) {
+                val cx = Math.floorDiv(key + 50_000L, 100_000L).toInt(); val cy = (key - cx.toLong() * 100_000L).toInt()
+                val cur = db.rawQuery("select d from rest where cx=? and cy=?", arrayOf(cx.toString(), cy.toString()))
+                if (cur.moveToFirst()) for (r in RoutePack.decodeRest(cur.getBlob(0))) {
+                    val vn = g.find(r.vlon / 1e6, r.vlat / 1e6); val fn = g.find((r.vlon + r.flon) / 1e6, (r.vlat + r.flat) / 1e6); val tn = g.find((r.vlon + r.tlon) / 1e6, (r.vlat + r.tlat) / 1e6)
+                    if (vn < 0 || fn < 0 || tn < 0) continue
+                    val ein = edgeMap[(fn.toLong() shl 32) or vn.toLong()] ?: continue
+                    val eout = edgeMap[(vn.toLong() shl 32) or tn.toLong()] ?: continue
+                    if (r.kind == 0) { banned.add((ein.toLong() shl 32) or eout.toLong()); bans++ }
+                    else {
+                        var e = g.head.a[vn]
+                        while (e >= 0) { if (e != eout && g.ecost.a[e] != INF) { banned.add((ein.toLong() shl 32) or e.toLong()); bans++ }; e = g.enext.a[e] }
+                    }
+                }
+                cur.close()
+            }
+            NovaLog.info("OFFROUTE", "Routing pack ${pk.name} (${pk.built}): $cellN cells, $pieces road pieces, ${g.lon.n} points, $bans banned turns in ${System.currentTimeMillis() - t0} ms")
+            return finish(c, g, from, to, lang, avoid, t0, banned, true)
+        } finally { try { db.close() } catch (_: Throwable) {} }
+    }
+
+    private fun addPiece(g: Graph, pc: RoutePack.Piece, sc: Float, edgeMap: HashMap<Long, Int>) {
+        val (kind, detail) = kindOf(pc.cls, (pc.flags and 8) != 0)
+        val ow = if ((pc.flags and 1) != 0) 1 else if ((pc.flags and 2) != 0) -1 else 0
+        val r = Road(kind, detail, pc.name, pc.ref, ow, (pc.flags and 8) != 0, pc.ms, emptyList())
+        val sp = speedOf(r, sc)
+        if (sp <= 0) return
+        val nm = g.nameOf(pc.ref + "|" + pc.name)
+        val cls = clsOf(r)
+        val ms = (sp / 3.6).toFloat()
+        val fwd = ow >= 0; val back = ow <= 0
+        var prev = -1
+        for (i in pc.lon.indices) {
+            val cur = g.node(pc.lon[i] / 1e6, pc.lat[i] / 1e6)
+            if (prev >= 0 && prev != cur) {
+                val k = (prev.toLong() shl 32) or cur.toLong()
+                if (!edgeMap.containsKey(k)) {
+                    val len = g.dist(prev, cur).toFloat()
+                    g.edge(prev, cur, len, len / ms, nm, cls, fwd, back)
+                    val id = g.eto.n - 2
+                    edgeMap[k] = id; edgeMap[(cur.toLong() shl 32) or prev.toLong()] = id + 1
+                }
+            }
+            prev = cur
+        }
     }
 }

@@ -612,6 +612,7 @@ object NovaTiles {
             val now = System.currentTimeMillis()
             if (pct == lastPct || (pct in 1..99 && now - lastNoteAt < 1500)) return
             lastPct = pct; lastNoteAt = now
+            try { PendingDl.setPct(c, name, pct) } catch (_: Throwable) {}
             val b = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Nova offline maps"))
                 .setContentText((if (pct < 0) T.t("Checking") else T.t("Downloading")) + ": " + name + (if (pct >= 0) " $pct %" else ""))
@@ -638,6 +639,7 @@ object NovaTiles {
             try { PendingDl.resumeAsync(app) } catch (_: Throwable) {}
             try { NovaPlaces.prepareAsync(app) } catch (_: Throwable) {}
             try { PoiStore.autoAsync(app) } catch (_: Throwable) {}
+            try { RoutePack.autoAsync(app) } catch (_: Throwable) {}
             try {
                 val code = CountryGuard.home(app, null) ?: return@thread
                 val label = CountryGuard.label(code)

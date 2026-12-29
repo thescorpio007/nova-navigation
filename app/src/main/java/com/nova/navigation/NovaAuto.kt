@@ -190,6 +190,7 @@ object NovaAuto {
             val now = System.currentTimeMillis()
             if (now - p(c).getLong("country_up_try", 0L) < 30L * 86_400_000L) return
             val m = NovaTiles.list(c).firstOrNull { it.kind == "country" && it.maxz in 1..12 } ?: return
+            if (RoutePack.covers(c, m.w, m.s, m.e, m.n)) { return }
             p(c).edit().putLong("country_up_try", now).apply()
             NovaLog.info("NOVAAUTO", "${m.name} is saved at zoom ${m.maxz} (main roads only): making it again with street detail")
             val err = fetchBox(c, m.name, "country", m.w, m.s, m.e, m.n, 14, COUNTRY_CAP)

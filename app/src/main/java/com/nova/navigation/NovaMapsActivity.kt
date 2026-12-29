@@ -260,9 +260,13 @@ class NovaMapsActivity : NovaActivity() {
         content.addView(Ui.header(this, p, T.t("Unfinished downloads")))
         if (pend.isEmpty()) content.addView(NTextView(this).apply { text = T.t("None. Everything is saved."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
         else {
-            val c = infoCard("${pend.size} " + T.t("waiting"), pend.map { it.name + " · " + T.t("started") + " " + dft.format(Date(it.at)) } + listOf(T.t("They continue by themselves on Wi-Fi, also with the next Mapbox key if one is refused.")), 0xFFFB8C00.toInt())
-            btn(c, "⏯ " + T.t("Continue now")) { confirm(T.t("Continue the unfinished downloads now?"), T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) } }
+            val c = infoCard("${pend.size} " + T.t("waiting"), pend.map { (if (it.pct >= 0) "${it.pct} %  " else "") + it.name + " · " + it.detail + " · " + T.t("started") + " " + dft.format(Date(it.at)) } + listOf(T.t("They continue by themselves on Wi-Fi, the one with the highest percentage first, also with the next Mapbox key if one is refused.")), 0xFFFB8C00.toInt())
+            val top = pend.first()
+            btn(c, "⏯ " + T.t("Continue now")) { confirm(T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) } }
         }
+        content.addView(Ui.header(this, p, T.t("Routing pack (offline roads)")))
+        val rp = infoCard(RoutePack.status(this), listOf(T.t("Real road shapes, one-way streets, banned turns and a streets and places list for offline routes and search. Built monthly from OpenStreetMap.")))
+        btn(rp, "⟳ " + T.t("Download or update now")) { confirm(T.t("Download or update the routing pack now?"), T.t("Wi-Fi is needed (about 45 MB for the Emirates)."), T.t("Download")) { RoutePack.runNow(this) { r -> runOnUiThread { toast(r ?: T.t("Routing pack saved.")); render() } }; toast(T.t("Started in the background.")) } }
         content.addView(Ui.header(this, p, T.t("Map items (services)")))
         val pc = infoCard(T.t("Speed cameras, petrol stations, mosques, hospitals, supermarkets, garages and more"), listOf(
             if (poi.blocks == 0) T.t("Not downloaded yet. It downloads by itself on Wi-Fi after a map is saved.") else NovaTiles.mb(poi.bytes) + " · ${poi.blocks} " + T.t("blocks") + " · " + T.t("saved") + " " + dft.format(Date(poi.updated)),

@@ -79,16 +79,17 @@ object Providers {
                 if (l.isNotEmpty()) { note = "No internet: the nearest ones from the saved map items"; return l to null }
             }
         }
-        if (!NovaTiles.online(c) && NovaTiles.hasAny(c)) {
-            val mp = try { NovaPlaces.search(c, q0, near) } catch (e: Throwable) { NovaLog.warn("OFFSEARCH", "Failed: ${e.message}"); emptyList() }
+        if (!NovaTiles.online(c) && (NovaTiles.hasAny(c) || RoutePack.installed(c).isNotEmpty())) {
+            val pp = try { RoutePack.search(c, q0, near) } catch (e: Throwable) { NovaLog.warn("OFFSEARCH", "Routing pack search failed: ${e.message}"); emptyList() }
+            val mp = pp + (if (pp.size >= 8) emptyList() else try { NovaPlaces.search(c, q0, near) } catch (e: Throwable) { NovaLog.warn("OFFSEARCH", "Failed: ${e.message}"); emptyList() })
             val kn = try { SavedRoutes.knownPlaces(c, q0) } catch (_: Throwable) { emptyList() }
             val both = (kn + mp).distinctBy { norm(it.name) + "|" + "%.3f".format(Locale.US, it.point.latitude()) }
             if (both.isNotEmpty()) { note = "No internet: these places come from your saved maps and saved places"; return both to null }
         }
         val r = searchNet(c, q0, near, lang)
         if (!r.first.isNullOrEmpty()) return r
-        if (r.second?.message?.startsWith("No internet") == true && NovaTiles.hasAny(c)) {
-            val mp = try { NovaPlaces.search(c, q0, near) } catch (_: Throwable) { emptyList() }
+        if (r.second?.message?.startsWith("No internet") == true && (NovaTiles.hasAny(c) || RoutePack.installed(c).isNotEmpty())) {
+            val mp = (try { RoutePack.search(c, q0, near) } catch (_: Throwable) { emptyList() }) + (try { NovaPlaces.search(c, q0, near) } catch (_: Throwable) { emptyList() })
             if (mp.isNotEmpty()) { note = "No internet: these places come from your saved maps"; return mp to null }
         }
         val known = try { SavedRoutes.knownPlaces(c, q0) } catch (_: Throwable) { emptyList() }
@@ -232,7 +233,7 @@ object Providers {
         val via = via0 ?: activeVia
         // Build 173: no internet (Android says so, or Nova's own check found it down): Nova makes the route from the saved maps
         val noNet = !NovaTiles.online(c)
-        if (via.isEmpty() && noNet && NovaTiles.hasAny(c)) {
+        if (via.isEmpty() && noNet && (NovaTiles.hasAny(c) || RoutePack.installed(c).isNotEmpty())) {
             NovaLog.info("ROUTE", "No working internet: routing offline from the saved maps")
             val o = NovaRouter.routes(c, from, to, lang, avoid(c))
             if (!o.first.isNullOrEmpty()) { note = "No internet: these routes are made by Nova from the saved map (no live traffic)"; return o }
@@ -265,7 +266,7 @@ object Providers {
             if (p == Prefs.OSM && ord.size > 1) osmDownUntil = android.os.SystemClock.elapsedRealtime() + 600_000L
         }
         // Build 173: every provider failed because nothing could be reached: try the saved maps whatever Android says
-        if (via.isEmpty() && netFail && NovaTiles.hasAny(c)) {
+        if (via.isEmpty() && netFail && (NovaTiles.hasAny(c) || RoutePack.installed(c).isNotEmpty())) {
             NovaLog.info("ROUTE", "Providers could not be reached: routing offline from the saved maps")
             val o = NovaRouter.routes(c, from, to, lang, avoid(c))
             if (!o.first.isNullOrEmpty()) { note = "No internet: these routes are made by Nova from the saved map (no live traffic)"; return o }

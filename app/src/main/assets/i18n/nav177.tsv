@@ -1,0 +1,19 @@
+Routing pack	حزمة الطرق	Pack routier
+Routing pack (offline roads)	حزمة الطرق (طرق بدون إنترنت)	Pack routier (routes hors ligne)
+Nova map	خريطة نوفا	Carte Nova
+Mapbox area	منطقة Mapbox	Zone Mapbox
+It has the highest percentage. The others follow by themselves. Wi-Fi is needed. A notification shows the progress.	لديه أعلى نسبة. الباقي يتابع تلقائيا. يلزم واي فاي. إشعار يعرض التقدم.	Il a le pourcentage le plus élevé. Les autres suivent seuls. Le Wi-Fi est nécessaire. Une notification montre la progression.
+It has the highest percentage. The others follow by themselves. Wi-Fi is needed.	لديه أعلى نسبة. الباقي يتابع تلقائيا. يلزم واي فاي.	Il a le pourcentage le plus élevé. Les autres suivent seuls. Le Wi-Fi est nécessaire.
+They continue by themselves on Wi-Fi, the one with the highest percentage first, also with the next Mapbox key if one is refused.	تتابع تلقائيا على الواي فاي، الأعلى نسبة أولا، وبمفتاح Mapbox التالي إذا رُفض مفتاح.	Ils continuent seuls en Wi-Fi, le plus avancé d'abord, aussi avec la clé Mapbox suivante si une clé est refusée.
+Nothing is waiting.	لا شيء بانتظار المتابعة.	Rien n'est en attente.
+street	شارع	rue
+address	عنوان	adresse
+routing pack	حزمة الطرق	pack routier
+Routing pack saved	تم حفظ حزمة الطرق	Pack routier enregistré
+downloading	جار التنزيل	téléchargement
+Offline routes and search use it. It downloads by itself on Wi-Fi.	المسارات والبحث دون إنترنت تستخدمها. تُنزَّل تلقائيا على الواي فاي.	Les routes et la recherche hors ligne l'utilisent. Elle se télécharge seule en Wi-Fi.
+Download or update the routing pack now? Wi-Fi is needed (about 45 MB for the Emirates).	تنزيل أو تحديث حزمة الطرق الآن؟ يلزم واي فاي (نحو 45 ميغابايت للإمارات).	Télécharger ou mettre à jour le pack routier maintenant ? Le Wi-Fi est nécessaire (environ 45 Mo pour les Émirats).
+Download or update the routing pack now?	تنزيل أو تحديث حزمة الطرق الآن؟	Télécharger ou mettre à jour le pack routier maintenant ?
+Wi-Fi is needed (about 45 MB for the Emirates).	يلزم واي فاي (نحو 45 ميغابايت للإمارات).	Le Wi-Fi est nécessaire (environ 45 Mo pour les Émirats).
+Real road shapes, one-way streets, banned turns and a streets and places list for offline routes and search. Built monthly from OpenStreetMap.	أشكال الطرق الحقيقية، الشوارع باتجاه واحد، المنعطفات الممنوعة وقائمة شوارع وأماكن للمسارات والبحث دون إنترنت. تُبنى شهريا من OpenStreetMap.	Tracés réels des routes, sens uniques, interdictions de tourner et liste de rues et lieux pour les routes et la recherche hors ligne. Construit chaque mois depuis OpenStreetMap.
+Routing pack saved.	تم حفظ حزمة الطرق.	Pack routier enregistré.
