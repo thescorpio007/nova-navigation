@@ -86,25 +86,6 @@ class NetShareActivity : NovaActivity() {
             }.show()
     }
 
-    private fun askTether() {
-        if (!NovaAccess.enabled(this)) {
-            TBuilder(this).setTitle("Allow the Nova helper?")
-                .setMessage("Android only lets an app switch tethering on through Accessibility. Nova will open the Accessibility screen: choose \"Nova helper\" and switch it on. The helper does nothing until you press this button, and then only taps the Bluetooth tethering switch. If Android says \"Restricted setting\": Settings > Apps > Nova Navigation > ⋮ > Allow restricted settings, then try again.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Open Accessibility") { _, _ -> try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Throwable) {} }
-                .show()
-            return
-        }
-        TBuilder(this).setTitle("Switch Bluetooth tethering on?")
-            .setMessage("Nova will open the Android tethering screen and tap the Bluetooth tethering switch, then come back here. The other phone still has to use it: Bluetooth > this phone > Internet access.")
-            .setNegativeButton("No", null)
-            .setPositiveButton("Yes, do it") { _, _ ->
-                NovaAccess.arm()
-                try { startActivity(Intent("android.settings.TETHER_SETTINGS")) } catch (_: Throwable) {
-                    try { startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) } catch (_: Throwable) {} }
-            }.show()
-    }
-
     private fun render() {
         content.removeAllViews()
         val on = Prefs.netShareOn(this)
@@ -153,20 +134,12 @@ class NetShareActivity : NovaActivity() {
         vc.addView(button(if (vOn) "⏹ " + T.t("Stop whole-phone internet") else "▶ " + T.t("Start whole-phone internet")) {
             if (vOn) { NovaVpn.stop(); h.postDelayed({ render() }, 500) } else askStartVpn()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
-        vc.addView(line(T.t("The other phone must have Settings 16.8 on and this phone must be set \"Use this phone's internet\" in Linked phones. Video and big downloads are slow over Bluetooth; Wi-Fi is much faster."), 12f, p.sub))
+        vc.addView(line(T.t("The other phone must have Settings 16.8 on and this phone must be set \"Use this phone's internet\" in Linked phones. Internet and files go over Wi-Fi only (join the hotspot of the phone that has internet). Bluetooth is used only for GPS and pairing."), 12f, p.sub))
         content.addView(vc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        val tc = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        tc.addView(line("🔵 " + T.t("Bluetooth tethering helper"), 16f, p.text, true))
-        tc.addView(line(T.t("Nova helper") + ": " + T.t(if (NovaAccess.enabled(this)) "allowed" else "not allowed yet"), 13f, if (NovaAccess.enabled(this)) 0xFF2E9E4F.toInt() else p.sub))
-        if (NovaAccess.status.isNotEmpty()) tc.addView(line(NovaAccess.status, 12f, p.sub))
-        tc.addView(button("🔵 " + T.t("Switch Bluetooth tethering on for me")) { askTether() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
-        content.addView(tc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(line(T.t("For the whole phone (browser, other apps): turn on Hotspot or Bluetooth tethering on the phone that has internet and connect to it. Nova cannot switch that on, but these buttons open the Android screens."), 12f, p.sub).apply { setPadding(dp(4), dp(12), dp(4), dp(4)) })
+        content.addView(line(T.t("For the whole phone (browser, other apps): turn on the Hotspot on the phone that has internet and join it from this device. Nova cannot switch that on, but these buttons open the Android screens."), 12f, p.sub).apply { setPadding(dp(4), dp(12), dp(4), dp(4)) })
         content.addView(button("📶 " + T.t("Hotspot and tethering settings")) {
             try { startActivity(android.content.Intent("android.settings.TETHER_SETTINGS")) } catch (_: Throwable) {
                 try { startActivity(android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) } catch (_: Throwable) {} }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
-        content.addView(button("🔵 " + T.t("Bluetooth settings")) { try { startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Throwable) {} },
-            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
     }
 }

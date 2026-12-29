@@ -144,7 +144,7 @@ object NetShare {
     fun readinessFor(c: Context, ph: LinkedPhones.Phone, p: CarLink.Peer?): List<Pair<Boolean, String>> {
         val l = ArrayList<Pair<Boolean, String>>()
         l.add(Prefs.netShareOn(c) to "Internet sharing switch (16.4) on this phone")
-        l.add((p != null) to (if (p != null) "Connected: ${ph.name} (${CarLink.pathOf(p)})" else "Not connected now: Nova open on ${ph.name}, Car link on, Bluetooth on (tap Connect now)"))
+        l.add((p != null && p.wifi != null) to (if (p != null && p.wifi != null) "Connected: ${ph.name} (Wi-Fi)" else if (p != null) "Linked with ${ph.name} but no Wi-Fi path yet: join its hotspot (internet is shared over Wi-Fi only)" else "Not connected now: Nova open on ${ph.name}, Car link on, Bluetooth on to find it, and join its hotspot (tap Connect now)"))
         if (p != null) l.add((p.bld.isNotEmpty() && (p.bld.filter { it.isDigit() }.toIntOrNull() ?: 0) >= 113) to (if (p.bld.isEmpty()) "Nova on ${ph.name} is an old build: update it (it must be build 113 or newer)" else "Nova on ${ph.name}: build ${p.bld}" + (if ((p.bld.filter { it.isDigit() }.toIntOrNull() ?: 0) < 113) " (update to 113 or newer)" else "")))
         if (p != null) l.add((p.key != null) to "Encrypted code link (a plain paired link is refused)")
         l.add(ph.trusted to "Trusted here (Linked phones)")
@@ -166,22 +166,19 @@ object NetShare {
         val w = Wait(); waits[id] = w
         try {
             // build 164: Wi-Fi first, always: if there is no Wi-Fi path yet it is tried now (up to 4 s); Bluetooth only when no Wi-Fi path can open
-            if (p.wifi == null) {
-                CarLink.tryWifi(p)
-                var n = 0
-                val maxN = CarLink.wifiSteps(p)
-                while (p.wifi == null && n < maxN) { try { Thread.sleep(250) } catch (_: Throwable) {}; n++; if (n % 8 == 0) CarLink.tryWifi(p) }
-                if (p.wifi == null) LinkLog.add("NET", "No Wi-Fi path to ${p.name}: request goes over Bluetooth")
+            if (p.wifi == null && !CarLink.awaitWifi(p, 12)) {
+                LinkLog.add("NET", "No Wi-Fi path to ${p.name}: internet is shared over Wi-Fi only")
+                return Raw(-1, ByteArray(0), "", 0, "No Wi-Fi path to ${p.name}: join its hotspot (internet is shared over Wi-Fi only)")
             }
             val j = JSONObject().put("ish", "req").put("id", id).put("m", method).put("u", url)
                 .put("h", JSONObject(headers))
                 .put("bb", if (body == null) "" else Base64.encodeToString(body, Base64.NO_WRAP)).put("ct", ct ?: "").put("z", 1)
             account(p, j.toString().length.toLong(), 0, false)
             if (!CarLink.sendTo(p, j)) return Raw(-1, ByteArray(0), "", 0, "The link to ${p.name} could not send the request")
-            if (!w.latch.await(45, TimeUnit.SECONDS)) {
-                LinkLog.add("NET", "No answer from ${p.name} within 45 s over ${CarLink.pathOf(p)}")
+            if (!w.latch.await(25, TimeUnit.SECONDS)) {
+                LinkLog.add("NET", "No answer from ${p.name} within 25 s over ${CarLink.pathOf(p)}")
                 CarLink.dropWifi(p, "no answer to an internet request")
-                return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 45 s (is Nova open on it, with Share my internet 16.4 on?)")
+                return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 25 s (is Nova open on it, with Share my internet 16.4 on?)")
             }
             if (w.err != null) return Raw(-1, ByteArray(0), "", 0, w.err)
             var bytes = w.parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray()

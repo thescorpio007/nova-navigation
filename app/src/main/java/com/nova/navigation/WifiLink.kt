@@ -11,7 +11,7 @@ import kotlin.concurrent.thread
  * Build 109: when two trusted phones are on the same Wi-Fi network (or one is the hotspot of the other), files travel over a
  * direct encrypted connection between them instead of Bluetooth. The phones tell each other their addresses over the
  * encrypted Bluetooth Car link; the connection proves it knows the same session key before anything is sent.
- * Falls back to Bluetooth by itself when the Wi-Fi path is not reachable (for example a guest network that blocks phone to phone).
+ * Build 182: internet and files use this Wi-Fi path only; Bluetooth carries GPS, pairing and the addresses, never data.
  */
 object WifiLink {
     @Volatile private var server: ServerSocket? = null
@@ -25,6 +25,13 @@ object WifiLink {
             .flatMap { n -> n.inetAddresses.toList() }
             .filterIsInstance<Inet4Address>().filter { it.isSiteLocalAddress }.mapNotNull { it.hostAddress }
     } catch (_: Throwable) { emptyList() }
+
+    /** Build 182: the address of the Wi-Fi router or hotspot phone this device has joined (so a box on a hotspot can reach the phone without Bluetooth). */
+    fun gateway(c: android.content.Context): String? = try {
+        val wm = c.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        @Suppress("DEPRECATION") val g = wm.dhcpInfo?.gateway ?: 0
+        if (g == 0) null else "${g and 255}.${(g shr 8) and 255}.${(g shr 16) and 255}.${(g shr 24) and 255}"
+    } catch (_: Throwable) { null }
 
     fun start() {
         if (server != null) return

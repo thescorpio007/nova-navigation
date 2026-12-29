@@ -52,6 +52,10 @@ object FileTransfer {
         NovaLog.info("TRANSFER", text)
     }
 
+    /** Build 182: a trusted, encrypted room phone may open the Wi-Fi path (also when only internet sharing is on). */
+    fun linkAllowed(c: Context, p: CarLink.Peer): Boolean =
+        p.key != null && Room.isMember(c, p.addr) && !LinkedPhones.expired(c, p.addr) && LinkedPhones.get(c, p.addr)?.trusted == true
+
     fun allowed(c: Context, p: CarLink.Peer): Boolean =
         Prefs.ftOn(c) && p.key != null && Room.isMember(c, p.addr) && !LinkedPhones.expired(c, p.addr) && LinkedPhones.get(c, p.addr)?.trusted == true
 
@@ -216,13 +220,7 @@ object FileTransfer {
         try {
             busy = "Sending $name"
             // build 162: Wi-Fi first, always: if there is no Wi-Fi path yet, it is tried now (up to 4 s); Bluetooth only when Wi-Fi is not possible
-            if (p.wifi == null) {
-                CarLink.tryWifi(p)
-                var w = 0
-                val maxW = CarLink.wifiSteps(p)
-                while (p.wifi == null && w < maxW) { try { Thread.sleep(250) } catch (_: Throwable) {}; w++; if (w % 8 == 0) CarLink.tryWifi(p) }
-                if (p.wifi == null) note("No Wi-Fi path to ${p.name}: using Bluetooth (there is no Wi-Fi path)")
-            }
+            if (p.wifi == null && !CarLink.awaitWifi(p, 15)) { note("No Wi-Fi path to ${p.name}: files go over Wi-Fi only. Join its hotspot; the transfer continues when Wi-Fi is back."); return false }
             var usedWifi = p.wifi != null
             if (!CarLink.sendTo(p, JSONObject().put("ft", "start").put("tid", tid).put("name", name).put("size", it.size).put("sha", hash))) return false
             val ok = awaitReply(tid, 20) ?: run { note("No answer from ${p.name} for $name over ${CarLink.pathOf(p)}"); CarLink.dropWifi(p, "no answer"); return false }
@@ -245,8 +243,8 @@ object FileTransfer {
                         note("Wi-Fi to ${p.name} stopped during $name: waiting for Wi-Fi (Bluetooth is not used while Wi-Fi is possible)")
                         var w2 = 0
                         while (p.wifi == null && w2 < 120) { if (w2 % 8 == 0) CarLink.tryWifi(p); try { Thread.sleep(250) } catch (_: Throwable) {}; w2++ }
-                        note(if (p.wifi != null) "Wi-Fi to ${p.name} is back: $name continues over Wi-Fi" else "Wi-Fi to ${p.name} did not come back in 30 s: $name continues over Bluetooth")
-                        if (p.wifi == null) usedWifi = false
+                        note(if (p.wifi != null) "Wi-Fi to ${p.name} is back: $name continues over Wi-Fi" else "Wi-Fi to ${p.name} did not come back in 30 s: $name waits and continues when Wi-Fi is back")
+                        if (p.wifi == null) return false
                     }
                     val n = ins.read(buf, 0, if (p.wifi != null) WIFI_CHUNK else CHUNK); if (n <= 0) break
                     if (!CarLink.sendTo(p, JSONObject().put("ft", "d").put("tid", tid).put("o", off).put("b", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)))) return false

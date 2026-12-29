@@ -62,6 +62,7 @@ object MapShare {
             val latch = CountDownLatch(1); done[id] = latch
             val offer = JSONObject().put("mp", "offer").put("id", id).put("name", name).put("size", f.length()).put("sha", hash)
                 .put("ips", JSONArray(ips)).put("port", s.localPort).put("tok", tok).put("title", m.name)
+            if (p.wifi == null && !CarLink.awaitWifi(p, 15)) return "no Wi-Fi path to ${p.name}: join its hotspot (maps are sent over Wi-Fi only)"
             if (!CarLink.sendTo(p, offer)) return "the link to ${p.name} is not open"
             note("Offered ${m.name} (${NovaTiles.mb(f.length())}) to ${p.name} over Wi-Fi, waiting for it to connect")
             s.soTimeout = 120_000

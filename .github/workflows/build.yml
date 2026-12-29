@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Fix: the routing pack no longer crashes when the start or target is joined to the middle of a road (the route followed straight lines). Downloads page (Settings 10.23): every waiting download with its percentage, refreshed by itself, Continue or Remove for each, a button for the highest; a restart keeps the percentage. Routing pack of any country: Choose a country (the list of built packs, with size), also from Settings 10.24 and the Maps page."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Bluetooth is only for GPS, pairing and the Wi-Fi addresses; internet sharing, files, maps, trips and routes go over Wi-Fi only (no Bluetooth fallback, no Bluetooth tethering helper). Stronger Wi-Fi link: heartbeat every 5 s, a dead path is dropped after 16 s and opened again every 3 s, the hotspot gateway address is tried, shorter 25 s request wait, clear No Wi-Fi path message."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
