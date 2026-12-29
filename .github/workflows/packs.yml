@@ -1,0 +1,53 @@
+name: Routing packs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - '.github/workflows/packs.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 3 * *'
+
+permissions:
+  contents: write
+
+jobs:
+  packs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          pip install osmium
+      - name: Build the packs
+        run: |
+          mkdir -p out work
+          python3 - <<'PY'
+          import json, subprocess, hashlib, os
+          index = []
+          for r in json.load(open('tools/packs.json')):
+              pid = r['id']; w, s, e, n = r['bbox']
+              pbf = 'work/' + pid + '.src.pbf'; sub = 'work/' + pid + '.pbf'
+              subprocess.check_call(['curl', '-sSL', '--retry', '4', '-o', pbf, r['pbf']])
+              subprocess.check_call(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', pbf, '-o', sub, '--overwrite'])
+              os.remove(pbf)
+              out = f'out/routepack-{pid}.novapack'
+              subprocess.check_call(['python3', 'tools/buildpack.py', sub, out, pid, r['name'], str(w), str(s), str(e), str(n)])
+              data = open(out, 'rb').read()
+              index.append({'id': pid, 'name': r['name'], 'w': w, 's': s, 'e': e, 'n': n, 'bytes': len(data),
+                            'sha256': hashlib.sha256(data).hexdigest(),
+                            'url': f'https://github.com/${{ github.repository }}/releases/download/routepacks/routepack-{pid}.novapack'})
+              print(pid, len(data) // 1000000, 'MB')
+          json.dump(index, open('out/routepacks.json', 'w'))
+          PY
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete routepacks --yes --cleanup-tag || true
+          gh release create routepacks out/* --title "Nova routing packs" --notes "Offline routing packs built from OpenStreetMap ($(date +%F)). Nova downloads these by itself."

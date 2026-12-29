@@ -3,6 +3,9 @@ name: Build Android
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'tools/**'
+      - '.github/workflows/packs.yml'
   workflow_dispatch:
 
 permissions:
