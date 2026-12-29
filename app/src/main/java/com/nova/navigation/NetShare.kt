@@ -208,12 +208,14 @@ object NetShare {
             while ((urgentCount.get() > 0 || SystemClock.elapsedRealtime() - lastUrgentEnd < 2500L) && waited < 40_000 && isBackground(url)) { try { Thread.sleep(250) } catch (_: Throwable) {}; waited += 250 }
             try { slow.acquire() } catch (_: Throwable) {}
         }
+        val t0Link = SystemClock.elapsedRealtime()
         val r = try { fetchVia(p, method, url, headers, body, ct) } finally {
             if (urgent) { urgentCount.decrementAndGet(); lastUrgentEnd = SystemClock.elapsedRealtime() }
             else if (!onMain) slow.release()
         }
         if (r.err != null) { NovaLog.warn("NETSHARE", "${p.name}: ${r.err}"); lastNote = r.err; return null }
         usedCount++
+        try { LinkStats.noteShare(r.bytes.size, SystemClock.elapsedRealtime() - t0Link, r.via) } catch (_: Throwable) {}
         lastNote = "Used the internet of ${r.via}: ${hostOf(url)}"
         NovaLog.info("NETSHARE", "$method ${hostOf(url)} via ${r.via}: HTTP ${r.code}, ${r.bytes.size} bytes")
         return r

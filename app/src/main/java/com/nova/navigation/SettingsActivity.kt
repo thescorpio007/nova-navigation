@@ -1982,6 +1982,29 @@ open class SettingsActivity : NovaActivity() {
         addCard(listOf(Ui.row(ctx, p, "🧪", "#FF6F00", "16.5", "Internet sharing: status and test", "Per phone: what is missing, test request, hotspot and tethering") {
                 startActivity(Intent(ctx, NetShareActivity::class.java))
             }))
+        addCard(listOf(
+            Ui.row(ctx, p, "⏱", "#1E88E5", "16.12", "Test internet speed now", "KB/s on this phone's network and over the Nova link. About 256 KB. Tap to start.") {
+                val d = TBuilder(this).setTitle(T.t("Test the internet speed?")).setMessage(T.t("Uses about 256 KB of data. Takes about 20 seconds.")).setNegativeButton("Cancel", null)
+                    .setPositiveButton(T.t("Test")) { _, _ ->
+                        T.toast(this, T.t("Testing..."), Toast.LENGTH_SHORT).show()
+                        LinkStats.speedTest(ctx) { res ->
+                            runOnUiThread {
+                                val r = TBuilder(this).setTitle(T.t("Speed test")).setMessage(res).setPositiveButton(T.t("Close"), null)
+                                    .setNegativeButton(T.t("Send to Claude")) { _, _ -> Thread { val m = Relay.sendLinkStats(ctx); runOnUiThread { T.toast(this, m, Toast.LENGTH_LONG).show() } }.start() }.create()
+                                r.show()
+                            }
+                        }
+                    }.create()
+                d.show(); d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+            },
+            Ui.row(ctx, p, "📈", "#1E88E5", "16.13", "Link and speed record (last 7 days)", LinkStats.sizeText(ctx) + " · " + T.t("Wi-Fi, Bluetooth, internet, sharing") + " · " + T.t("tap to send it")) {
+                val d = TBuilder(this).setTitle(T.t("Send the link record?")).setMessage(T.t("The last 7 days as 5-minute averages go to your connector (Settings 20.0 must be on). It has no Wi-Fi name, address or position.")).setNegativeButton("Cancel", null)
+                    .setPositiveButton(T.t("Send")) { _, _ -> Thread { val m = Relay.sendLinkStats(ctx); runOnUiThread { T.toast(this, m, Toast.LENGTH_LONG).show() } }.start() }.create()
+                d.show(); d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+            },
+            Ui.switchRow(ctx, p, "▼", "#1E88E5", "16.14", "Show the link speed on the navigation screen", Prefs.linkSpeedShow(ctx)) { Prefs.setLinkSpeedShow(ctx, it) }
+        ))
+        addNote("16.12 to 16.14 (build 189): the record keeps exactly the last 7 days on this phone (Download/NovaNavigation/Logs, one file a day) and never holds the Wi-Fi name, addresses or positions. The speed line on the bottom bar of the navigation screen shows only while internet goes through the Nova link.")
         val onlyNoNet = Ui.switchRow(ctx, p, "🛟", "#FF6F00", "16.11", "Take internet from Nova only when this phone has none of its own", Prefs.useNovaOnlyNoNet(ctx)) { Prefs.setUseNovaOnlyNoNet(ctx, it) }
         val adv = Ui.card(ctx, p)
         Ui.fill(ctx, p, adv, listOf(Ui.switchRow(ctx, p, "⚡", "#FF6F00", "16.6", "Use the other phone's internet first (even when this phone has internet)", Prefs.netShareForce(ctx)) { Prefs.setNetShareForce(ctx, it) }, onlyNoNet, Ui.row(ctx, p, "🔵", "#FF6F00", "16.9", "Whole-phone internet and Bluetooth tethering helper", "Start or stop the VPN, let Nova switch tethering on") {

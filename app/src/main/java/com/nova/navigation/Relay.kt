@@ -113,6 +113,8 @@ object Relay {
             SettingsDump.changesCsv(c)?.let { put(c, "navigation/$d/settings-changes.csv", it, "Setting changes $d") }
             put(c, "navigation/$d/summary.csv", SummaryFile.csv(c), "Summary $d")
         } catch (_: Throwable) {}
+        // Build 189: link and speed record, last day in 5-minute averages, every 10 minutes (no Wi-Fi name, MAC, IP or positions)
+        try { if (LinkStats.relayDue()) put(c, "navigation/$d/link-stats.csv", LinkStats.relayCsv(c, 1), "Link stats $d") } catch (_: Throwable) {}
         // Build 106: after a crash, the crash note and the whole log go up once while the connector is on
         val crash = NovaLog.pendingCrash()
         if (crash != null) {
@@ -120,6 +122,14 @@ object Relay {
             val ok2 = put(c, "navigation/$d/full.log", Report.nameLine(c) + "\n" + NovaLog.read().takeLast(600_000), "Full log $d")
             if (ok1 && ok2) { NovaLog.clearPendingCrash(); NovaLog.info("RELAY", "Crash note and full log sent") }
         }
+    }
+
+    /** Build 189: on request only (Settings 16.13), with the connector on: the whole 7 days in 5-minute averages. */
+    fun sendLinkStats(c: Context): String {
+        if (Prefs.relayToken(c).isEmpty() || !Prefs.connectorActive(c)) return "The connector is off. Switch it on in Settings 20.0 first."
+        val t = LinkStats.relayCsv(c, 7)
+        val ok = put(c, "navigation/${device()}/link-stats.csv", t, "Link stats 7 days ${device()}")
+        return if (ok) "Link record sent (${t.length / 1024} KB)." else "Could not send the link record. See the Nova log."
     }
 
     /** Build 133: on request only (Settings 21.14), with the connector on. */

@@ -107,9 +107,7 @@ class EditLayoutActivity : NovaActivity() {
             place(id, circle(t, bg, ink), dp(size), dp(size), 0, y, Gravity.TOP or Gravity.END, dp(12))
             y += step
         }
-        btn("sat", "10", size = 50)
-        btn("ai", "AI"); btn("zin", "＋"); btn("zout", "－"); btn("items", "🗂"); btn("compass", "N"); btn("sound", "🔊")
-        btn("end", "✕", Color.parseColor("#C62828"), Color.WHITE); btn("menu", "☰")
+        // build 189: the right buttons are fixed (two bars in landscape) and are no longer part of Edit layout
         // bottom: speed signs, bar
         val lift = dp(96) + dp(6)
         place("spd", NTextView(this).apply {

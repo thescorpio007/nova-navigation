@@ -637,15 +637,18 @@ object CarLink {
         for (p in peers.toList()) if (p.room && p.key != null && r.members.any { it.addr == p.addr }) sendTo(p, JSONObject().put("rm", "lreq"))
     }
 
-    fun wake() { nextTry.clear(); fails.clear(); wakeSem.release() }
+    private var lastWakeClear = 0L
+    /** Build 189: a wake-up cleared the Bluetooth backoff every time, so a missing phone was tried again and again (it slows the Wi-Fi of a box). Now it clears it at most every 3 minutes. */
+    fun wake() { val t = SystemClock.elapsedRealtime(); if (t - lastWakeClear > 180_000L) { lastWakeClear = t; nextTry.clear(); fails.clear() }; wakeSem.release() }
+    private fun wakeNow() { lastWakeClear = SystemClock.elapsedRealtime(); nextTry.clear(); fails.clear(); wakeSem.release() }
 
     private val receiver = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                BluetoothDevice.ACTION_ACL_CONNECTED -> { NovaLog.info("CARLINK", "Android reports a phone link: searching now"); wake() }
+                BluetoothDevice.ACTION_ACL_CONNECTED -> { NovaLog.info("CARLINK", "Android reports a phone link: searching now"); wakeNow() }
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED ->
-                    if (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0) == BluetoothDevice.BOND_BONDED) { NovaLog.info("CARLINK", "A phone was paired"); wake() }
+                    if (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0) == BluetoothDevice.BOND_BONDED) { NovaLog.info("CARLINK", "A phone was paired"); wakeNow() }
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
                     val st = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0)
                     if (st == BluetoothAdapter.STATE_ON) { NovaLog.info("CARLINK", "Bluetooth is on again"); handler.postDelayed({ if (Prefs.carLinkOn(c)) start(c) }, 1500) }
@@ -779,12 +782,13 @@ object CarLink {
                     try {
                         val dev = ad.getRemoteDevice(k.addr)
                         val err = connectQr(ad, dev, k.secret, g)
+                        LinkStats.noteBt(err == null)
                         if (err == null) { Prefs.setCarLinkLast(c, k.addr); fails.remove(k.addr); nextTry.remove(k.addr) }
                         else {
                             lastError = err
                             val n = (fails[k.addr] ?: 0) + 1
                             fails[k.addr] = n
-                            nextTry[k.addr] = SystemClock.elapsedRealtime() + (if (n <= 4) minOf(30_000L, 2_000L shl n) else if (n <= 8) 60_000L else 180_000L)
+                            nextTry[k.addr] = SystemClock.elapsedRealtime() + (if (n <= 2) 2_000L shl n else if (n <= 4) 60_000L else if (n <= 8) 300_000L else 900_000L)
                         }
                     } catch (e: Throwable) {
                         nextTry[k.addr] = SystemClock.elapsedRealtime() + 10_000L
