@@ -1585,7 +1585,7 @@ open class SettingsActivity : NovaActivity() {
                     }.start()
                 }
                 val dayRow = Ui.switchRow(ctx, p, "☀", "#1EA7E8", "10.21", "Offline map always in day colours", Prefs.offlineDay(ctx)) { Prefs.setOfflineDay(ctx, it); NovaTiles.invalidate(); T.toast(ctx, "Applies at the next map start.", Toast.LENGTH_SHORT).show() }
-                val netRow = Ui.row(ctx, p, "📶", "#1EA7E8", "10.22", "Internet check by Nova", if (NetHealth.down) "Down: Nova uses the saved maps" else "Working (Nova tests it by itself)") {
+                val netCheckRow = Ui.row(ctx, p, "📶", "#1EA7E8", "10.22", "Internet check by Nova", if (NetHealth.down) "Down: Nova uses the saved maps" else "Working (Nova tests it by itself)") {
                     android.app.AlertDialog.Builder(ctx).setMessage(T.t("Test the internet now?")).setNegativeButton(T.t("Cancel"), null).setPositiveButton(T.t("Test")) { _, _ ->
                         NetHealth.probe(ctx, true)
                         T.toast(ctx, "Testing… the state is in the next screen refresh.", Toast.LENGTH_SHORT).show()
@@ -1597,7 +1597,7 @@ open class SettingsActivity : NovaActivity() {
                         T.toast(ctx, if (PendingDl.count(ctx) == 0) "Nothing is waiting." else "Continuing in the background. A notification shows the progress.", Toast.LENGTH_LONG).show()
                     }.show()
                 }
-                addCard(listOf(mapsSend, mapsFolderRow, mapsScan, dayRow, netRow, resumeRow))
+                addCard(listOf(mapsSend, mapsFolderRow, mapsScan, dayRow, netCheckRow, resumeRow))
                 addNote("10.22 and 10.23 (build 173): Android sometimes says there is internet when nothing loads. Nova counts two failed requests in a row as no internet, uses the saved maps for the map, routes and search at once, tests again every 30 seconds and goes back online by itself. Without internet Nova makes up to 5 routes from the saved map (fastest, main roads, without motorways, shortest, another road; settings in Brain, page 22), keeps navigating and re-routes offline if you leave the route, and finds places by name from the saved maps (streets, towns and places of interest; house numbers are not in the map). Unfinished map downloads are written down and continue by themselves at every start and when Wi-Fi returns; only the missing pieces are fetched.\n10.21 (build 172): when there is no internet and Nova draws its own saved map, it uses day colours even at night (on by default). With no internet Nova also makes the route itself from the saved map: it finds the quickest road by time, with typical speeds per road type, but it has no live traffic and may not know one-way streets or banned turns, so the time is an estimate.\n10.18 to 10.20 (build 170): every Nova map is one file in Download/NovaNavigation/Maps (Nova moves older maps there by itself). 10.18 sends the maps you choose to a trusted phone of your room over the same Wi-Fi, fast and without Bluetooth (needs 16.1 on, on both phones); the other phone checks the file and uses the map at once. 10.19: choose a folder where you or another app put .novamap files; Nova takes the good ones into Maps and removes them from that folder, at every start and when you tap 10.20. The map data is public OpenStreetMap data and is not encrypted on the way; the checksum proves it arrived whole.")
                 content.addView(Ui.header(ctx, p, "Free space"))
                 addCard(listOf(autoFree))
