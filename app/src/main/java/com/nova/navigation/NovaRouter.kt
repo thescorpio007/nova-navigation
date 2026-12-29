@@ -594,7 +594,7 @@ object NovaRouter {
             for (i in 0 until roadNodes) if (cp.comp[i] == i) { pieces++; if (cp.size[i] > biggest) biggest = cp.size[i] }
             val ns = if (pack) snapSegs(g, cp, from.longitude(), from.latitude(), 3000.0, roadNodes) else snapPoints(g, cp, from.longitude(), from.latitude(), 3000.0, roadNodes)
             val ne = if (pack) snapSegs(g, cp, to.longitude(), to.latitude(), 3000.0, roadNodes) else snapPoints(g, cp, to.longitude(), to.latitude(), 3000.0, roadNodes)
-            NovaLog.info("OFFROUTE", "Road pieces: $pieces (biggest $biggest junctions); start joins pieces of ${ns.map { cp.size[cp.comp[it.first]] }} junctions at ${ns.map { it.second.toInt() }} m; target joins ${ne.map { cp.size[cp.comp[it.first]] }} at ${ne.map { it.second.toInt() }} m")
+            NovaLog.info("OFFROUTE", "Road pieces: $pieces (biggest $biggest junctions); start joins pieces of ${ns.map { if (it.first < roadNodes) cp.size[cp.comp[it.first]] else -1 }} junctions at ${ns.map { it.second.toInt() }} m; target joins ${ne.map { if (it.first < roadNodes) cp.size[cp.comp[it.first]] else -1 }} at ${ne.map { it.second.toInt() }} m")
             if (ns.isEmpty()) return null to Routing.Failure("No saved road within 3 km of your position. Download a detailed map here (Settings 10).")
             if (ne.isEmpty()) return null to Routing.Failure("No saved road within 3 km of the target. Download a detailed map there (Settings 10).")
             val src = g.newNode(Math.round(from.longitude() * 1e5).toInt(), Math.round(from.latitude() * 1e5).toInt())
@@ -622,7 +622,8 @@ object NovaRouter {
                 }
                 return p
             }
-            val sharedPiece = ns.any { a -> ne.any { b -> cp.comp[a.first] == cp.comp[b.first] } }
+            fun pieceOf(n: Int): Int = if (n < roadNodes) cp.comp[n] else -1 - n
+            val sharedPiece = ns.any { a -> ne.any { b -> pieceOf(a.first) == pieceOf(b.first) } }
             val best = astar(g, src, snk, penFor("time"), jn, banned) ?: run { NovaLog.warn("OFFROUTE", "No way through: start and target ${if (sharedPiece) "are in the same road piece but one-way streets or a missing link block the way" else "are in different road pieces (a gap in the saved map)"}"); return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).") }
             val out = ArrayList<Routing.RouteInfo>()
             val founds = ArrayList<Found>()
