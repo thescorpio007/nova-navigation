@@ -1,0 +1,56 @@
+name: Routing pack list
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/reindex.txt'
+  workflow_dispatch:
+  schedule:
+    - cron: '41 */2 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List of the packs
+        run: |
+          mkdir -p meta
+          gh release download routepacks -R "${{ github.repository }}" -p 'meta-*.json' -D meta --clobber
+          # Repair: a pack file that is on the release but has no meta file gets its meta made here
+          gh release view routepacks -R "${{ github.repository }}" --json assets -q '.assets[].name' > assets.txt
+          for f in $(grep '^routepack-.*\.novapack$' assets.txt); do
+            id=${f#routepack-}; id=${id%.novapack}
+            if [ ! -f "meta/meta-$id.json" ]; then
+              echo "repair $id"
+              mkdir -p fix
+              gh release download routepacks -R "${{ github.repository }}" -p "$f" -D fix --clobber
+              NAME=$(python3 -c "import json;print(next((x['name'] for x in json.load(open('tools/packs.json')) if x['id']=='$id'),'$id'))")
+              python3 - "$id" "$NAME" <<'PY'
+          import json, hashlib, sqlite3, sys
+          pid, name = sys.argv[1], sys.argv[2]
+          f = f'fix/routepack-{pid}.novapack'
+          d = sqlite3.connect(f); m = dict(d.execute('select k,v from meta').fetchall()); d.close()
+          data = open(f, 'rb').read()
+          json.dump({'id': pid, 'name': name, 'w': float(m['w']), 's': float(m['s']), 'e': float(m['e']), 'n': float(m['n']),
+                     'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
+                     'url': f'https://github.com/${{ github.repository }}/releases/download/routepacks/routepack-{pid}.novapack'},
+                    open(f'meta/meta-{pid}.json', 'w'))
+          PY
+              gh release upload routepacks "meta/meta-$id.json" -R "${{ github.repository }}" --clobber
+              rm -f "fix/$f"
+            fi
+          done
+          python3 - <<'PY'
+          import json, glob
+          idx = [json.load(open(f)) for f in sorted(glob.glob('meta/meta-*.json'))]
+          json.dump(idx, open('routepacks.json', 'w'))
+          print(len(idx), 'packs in the list')
+          PY
+          gh release upload routepacks routepacks.json -R "${{ github.repository }}" --clobber

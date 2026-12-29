@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: main map screen: zoom plus and minus on the left only, right buttons grouped at the top, square Menu level with the GPS button, two columns on wide screens, Settings 2.18 size applies here too; fixed the driving-screen zoom buttons staying on the main screen after a trip."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Settings 10.25 Download everything for my country (routing pack, country map, map items; retries by itself; one notice when all is saved); every offline route failure names its source; Gulf routing packs and a pack list repair on GitHub."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

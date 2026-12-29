@@ -518,15 +518,39 @@ object NovaRouter {
 
     // ------------------------------------------------------------------ entry
     /** Routes from the saved Nova maps. Returns null with a reason when there is no map or no road link. */
+    @Volatile private var packNote = ""
+
+    /** Build 195: every offline route failure says where it came from. */
     fun routes(c: Context, from: Point, to: Point, lang: String, avoid: Avoid?): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        packNote = ""
+        val r = routesCore(c, from, to, lang, avoid)
+        val f = r.second ?: return r
+        if (r.first != null || f.message.contains("Source:")) return r
+        val src = StringBuilder("Source: Nova offline router. ")
+        try {
+            val packs = RoutePack.installed(c)
+            val maps = NovaTiles.list(c).filter { it.kind != "route" }
+            src.append(when {
+                packNote.isNotEmpty() -> packNote
+                packs.isEmpty() -> "No routing pack is installed on this phone (Settings 10.25 downloads it), so the drawn map tiles were used."
+                else -> "The installed routing pack(s) (" + packs.joinToString { it.name } + ") do not cover both places, so the drawn map tiles were used."
+            })
+            src.append(" Saved maps: ").append(maps.size).append(".")
+            if (NovaFlavor.LITE) src.append(" Version: Lite.")
+        } catch (_: Throwable) {}
+        return r.first to Routing.Failure(f.message + "\n\n" + src.toString())
+    }
+
+    private fun routesCore(c: Context, from: Point, to: Point, lang: String, avoid: Avoid?): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val t0 = System.currentTimeMillis()
         val pk = try { RoutePack.forRoute(c, from, to) } catch (_: Throwable) { null }
         if (pk != null) {
             try {
                 val r = packRoutes(c, pk, from, to, lang, avoid, t0)
                 if (r.first != null) return r
+                packNote = "The routing pack ${pk.name} found no route (${r.second?.message}), so the drawn map tiles were tried next."
                 NovaLog.warn("OFFROUTE", "The routing pack found no route (${r.second?.message}); trying the saved map tiles")
-            } catch (ex: Throwable) { NovaLog.error("OFFROUTE", "The routing pack failed; trying the saved map tiles", ex) }
+            } catch (ex: Throwable) { packNote = "The routing pack ${pk.name} failed with an error (${ex.message}), so the drawn map tiles were tried next."; NovaLog.error("OFFROUTE", "The routing pack failed; trying the saved map tiles", ex) }
         }
         val maps = try { NovaTiles.list(c) } catch (_: Throwable) { emptyList() }
         if (maps.isEmpty()) return null to Routing.Failure("No internet connection, and there is no saved Nova map for offline routes. Download the map of this country in Settings 10.")

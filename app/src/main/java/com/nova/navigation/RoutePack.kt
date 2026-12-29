@@ -194,15 +194,21 @@ object RoutePack {
     }
 
     // ------------------------------------------------------------------ download
+    @Volatile var lastIndexError: String? = null
+
+    /** Build 195: downloads may run when the chosen connection allows it (Wi-Fi only when Settings 14.12 says Wi-Fi). */
+    fun netOk(c: Context): Boolean = !SimNet.any && (Prefs.dlNet(c) != "wifi" || UpdateFlow.onWifi(c))
+
     fun fetchIndex(): List<Info>? {
-        if (SimNet.noInternet) return null
+        lastIndexError = null
+        if (SimNet.noInternet) { lastIndexError = "no internet (simulation)"; return null }
         return try {
             http.newCall(Request.Builder().url(INDEX).header("User-Agent", "NovaNavigation/1.0 (Android)").build()).execute().use { r ->
-                if (!r.isSuccessful) { NovaLog.warn("PACK", "The routing pack list answered HTTP ${r.code}"); return null }
+                if (!r.isSuccessful) { lastIndexError = "the server answered HTTP ${r.code}"; NovaLog.warn("PACK", "The routing pack list answered HTTP ${r.code}"); return null }
                 val a = JSONArray(r.body?.string() ?: "[]")
                 (0 until a.length()).map { val o = a.getJSONObject(it); Info(o.getString("id"), o.getString("name"), o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.getLong("bytes"), o.getString("sha256"), o.getString("url")) }
             }
-        } catch (e: Throwable) { NovaLog.warn("PACK", "Routing pack list not read: ${e.message}"); null }
+        } catch (e: Throwable) { lastIndexError = e.message ?: e.javaClass.simpleName; NovaLog.warn("PACK", "Routing pack list not read: ${e.message}"); null }
     }
 
     private fun shaOf(f: File): String {
@@ -237,7 +243,7 @@ object RoutePack {
                             val ins = body.byteStream(); val buf = ByteArray(1 shl 16)
                             var done = off; var last = 0
                             while (true) {
-                                if (!UpdateFlow.onWifi(c) || SimNet.any) return "Wi-Fi was lost; it continues at the next Wi-Fi"
+                                if (!netOk(c)) return "The connection was lost or is not allowed (Settings 14.12); it continues by itself"
                                 val n = ins.read(buf); if (n < 0) break
                                 out.write(buf, 0, n); done += n
                                 val pc = (done * 100 / info.bytes).toInt().coerceIn(0, 99)

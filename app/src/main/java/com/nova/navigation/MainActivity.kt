@@ -2204,7 +2204,7 @@ class MainActivity : NovaActivity() {
                 val l = LocationHub.lastLoc
                 val fresh = l != null && System.currentTimeMillis() - l.time < 10 * 60_000L
                 if (nav == null && !simMode) NovaAuto.countryWatch(applicationContext)
-                if (nav == null && !simMode) { NovaTiles.autoUpdateAsync(applicationContext); PendingDl.resumeAsync(applicationContext); PoiStore.autoAsync(applicationContext); RoutePack.autoAsync(applicationContext); NetHealth.tick(applicationContext); NovaAuto.onNetwork(applicationContext) }
+                if (nav == null && !simMode) { NovaTiles.autoUpdateAsync(applicationContext); PendingDl.resumeAsync(applicationContext); PoiStore.autoAsync(applicationContext); RoutePack.autoAsync(applicationContext); OfflineKit.autoAsync(applicationContext); NetHealth.tick(applicationContext); NovaAuto.onNetwork(applicationContext) }
             } catch (_: Throwable) {}
             handler.postDelayed(this, 5 * 60_000L)
         }

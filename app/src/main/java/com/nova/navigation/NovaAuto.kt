@@ -157,18 +157,20 @@ object NovaAuto {
     // ------------------------------------------------------------ country
 
     /** The whole country where the GPS is, once, on Wi-Fi. A small notice tells when it is saved. */
-    fun ensureCountry(c: Context) {
+    @Volatile var lastErr: String? = null
+
+    fun ensureCountry(c: Context, force: Boolean = false) {
         try {
-            if (!Prefs.novaMapAuto(c) || !onWifi(c) || SimNet.any) return
+            if ((!force && !Prefs.novaMapAuto(c)) || !(if (force) RoutePack.netOk(c) else onWifi(c)) || SimNet.any) { lastErr = "the connection is not allowed or the automatic map download is off"; return }
             val now = System.currentTimeMillis()
-            if (now - p(c).getLong("country_try", 0L) < 6L * 3600_000L) return
-            val code = CountryGuard.home(c, null) ?: return
+            if (!force && now - p(c).getLong("country_try", 0L) < 6L * 3600_000L) return
+            val code = CountryGuard.home(c, null) ?: run { lastErr = "the country is not known yet (no GPS position)"; return }
             val label = CountryGuard.label(code)
             val name = CountryNames.name(code)
             if (NovaTiles.list(c).any { it.kind == "country" && (it.name == name || CountryNames.isoOf(it.name) == code) }) return
-            if (NovaTiles.busy) return
+            if (NovaTiles.busy) { lastErr = "another map download is running"; return }
             p(c).edit().putLong("country_try", now).apply()
-            NovaLog.info("NOVAAUTO", "No saved Nova map of $label: downloading it on Wi-Fi")
+            NovaLog.info("NOVAAUTO", "No saved Nova map of $label: downloading it")
             val latch = CountDownLatch(1)
             var found: OfflineMaps.Country? = null
             OfflineMaps.searchCountry(label, "en") { l, _ ->
@@ -176,11 +178,11 @@ object NovaAuto {
                 latch.countDown()
             }
             latch.await(60, TimeUnit.SECONDS)
-            val ct = found ?: run { NovaLog.warn("NOVAAUTO", "Country box for $label not found"); return }
+            val ct = found ?: run { lastErr = "the country box of $label was not found (the place search did not answer)"; NovaLog.warn("NOVAAUTO", "Country box for $label not found"); return }
             val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 14, COUNTRY_CAP)
-            if (err == null) { p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + CountryNames.mapLabel(name)) }
-            else NovaLog.warn("NOVAAUTO", "Country map of $label not saved: $err")
-        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country map failed: ${e.message}") }
+            if (err == null) { lastErr = null; p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + CountryNames.mapLabel(name)) }
+            else { lastErr = err; NovaLog.warn("NOVAAUTO", "Country map of $label not saved: $err") }
+        } catch (e: Throwable) { lastErr = e.message ?: e.javaClass.simpleName; NovaLog.warn("NOVAAUTO", "Country map failed: ${e.message}") }
     }
 
     /** Build 173: a country map saved at zoom 12 shows only main roads; once, on Wi-Fi, it is made again with street detail (zoom 14, up to 500 MB) and replaces the old one only when complete. */

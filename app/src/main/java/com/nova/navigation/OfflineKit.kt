@@ -1,0 +1,140 @@
+package com.nova.navigation
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import kotlin.concurrent.thread
+
+/**
+ * Build 195: "Download everything for my country".
+ * The routing pack, the country map and the map items are fetched one after the other. A step that fails is tried again by itself
+ * (several rounds with waiting time), every failure names its SOURCE, and when everything is saved one notice says so.
+ */
+object OfflineKit {
+    @Volatile var running = false
+    @Volatile var report: String = ""
+    @Volatile private var lastAuto = 0L
+
+    private fun sp(c: Context) = c.getSharedPreferences("offline_kit", Context.MODE_PRIVATE)
+
+    /** The country code: from the GPS / home country, else from a saved country map. */
+    fun country(c: Context): String? {
+        val a = try { CountryGuard.home(c, null) } catch (_: Throwable) { null }
+        if (a != null) return a
+        return try { NovaTiles.list(c).firstOrNull { it.kind == "country" }?.let { CountryNames.isoOf(it.name) } } catch (_: Throwable) { null }
+    }
+
+    fun packOk(c: Context, code: String): Boolean = try { RoutePack.installed(c).any { CountryNames.isosOfPack(it.name).contains(code) } } catch (_: Throwable) { false }
+    fun mapOk(c: Context, code: String): Boolean = try { NovaTiles.list(c).any { it.kind == "country" && CountryNames.isoOf(it.name) == code } } catch (_: Throwable) { false }
+
+    /** What the Settings row shows. */
+    fun status(c: Context): String {
+        if (running) return T.t("downloading") + "…"
+        val code = country(c) ?: return T.t("country not known yet")
+        val shown = CountryNames.name(code)
+        return shown + ": " + T.t("routing pack") + " " + (if (packOk(c, code)) "✔" else "✘") + " · " + T.t("map") + " " + (if (mapOk(c, code)) "✔" else "✘")
+    }
+
+    private fun packStep(c: Context, code: String): String? {
+        if (packOk(c, code)) return null
+        val loc = LocationHub.lastLoc
+        val idx = RoutePack.fetchIndex() ?: return "Source: the routing pack list on GitHub (releases/routepacks): " + (RoutePack.lastIndexError ?: "not reachable")
+        val e = RoutePack.pickFor(idx, code, loc?.longitude, loc?.latitude)
+            ?: return "Source: the routing pack list on GitHub has ${idx.size} packs but none for ${CountryNames.name(code)} (the pack is still being built)"
+        val r = RoutePack.download(c, e.id) ?: return null
+        return "Source: download of the routing pack ${e.name}: $r"
+    }
+
+    private fun mapStep(c: Context, code: String): String? {
+        if (mapOk(c, code)) return null
+        NovaAuto.lastErr = null
+        NovaAuto.ensureCountry(c, true)
+        if (mapOk(c, code)) return null
+        return "Source: download of the country map: " + (NovaAuto.lastErr ?: "not saved (see the NOVAAUTO lines of the log)")
+    }
+
+    private fun itemsStep(c: Context): String? {
+        if (NovaTiles.list(c).none { it.kind != "route" }) return null
+        val r = PoiStore.run(c, false) ?: return null
+        return "Source: map items (Overpass servers): $r"
+    }
+
+    private fun channel(c: Context): NotificationManager {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("offkit", "Nova offline data", NotificationManager.IMPORTANCE_DEFAULT))
+        return nm
+    }
+
+    private fun notice(c: Context, id: Int, title: String, text: String) {
+        try {
+            val n = Notification.Builder(c, "offkit").setSmallIcon(c.applicationInfo.icon)
+                .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setOnlyAlertOnce(true).build()
+            channel(c).notify(id, n)
+        } catch (_: Throwable) {}
+    }
+
+    /** Starts the download of everything for this country. [manual] = the person tapped the row (the notice comes every time). */
+    fun runAsync(c: Context, manual: Boolean, done: ((String) -> Unit)? = null) {
+        val app = c.applicationContext
+        if (running) { done?.invoke("Already running"); return }
+        running = true
+        thread(name = "OfflineKit") {
+            var text = ""
+            try {
+                val waits = longArrayOf(0, 30_000, 60_000, 120_000, 300_000, 600_000)
+                var code: String? = null
+                var errs = ArrayList<String>()
+                for ((round, w) in waits.withIndex()) {
+                    if (w > 0) try { Thread.sleep(w) } catch (_: Throwable) {}
+                    if (SimNet.any) { errs = arrayListOf("Source: the connection is switched off by the simulation (Settings 18)"); continue }
+                    if (!RoutePack.netOk(app)) { errs = arrayListOf("Source: the connection - " + (if (Prefs.dlNet(app) == "wifi") "no Wi-Fi now (Settings 14.12 says Wi-Fi only)" else "no internet now")); continue }
+                    code = country(app)
+                    if (code == null) { errs = arrayListOf("Source: the country is not known (no GPS position yet and no saved country map). Open the map outdoors or search for a place first."); continue }
+                    errs = ArrayList()
+                    NovaLog.info("OFFKIT", "Round ${round + 1}: ${CountryNames.name(code)}")
+                    val e1 = packStep(app, code); if (e1 != null) { errs.add("Routing pack - $e1"); NovaLog.warn("OFFKIT", "Routing pack: $e1") }
+                    val e2 = mapStep(app, code); if (e2 != null) { errs.add("Country map - $e2"); NovaLog.warn("OFFKIT", "Country map: $e2") }
+                    val e3 = itemsStep(app); if (e3 != null) { NovaLog.info("OFFKIT", "Map items: $e3") }
+                    if (errs.isEmpty()) break
+                }
+                val c2 = code
+                if (errs.isEmpty() && c2 != null) {
+                    val shown = CountryNames.name(c2)
+                    text = "$shown: " + T.t("everything is downloaded") + " (" + T.t("routing pack") + " ✔, " + T.t("map") + " ✔). " + T.t("Offline navigation is ready.")
+                    NovaLog.info("OFFKIT", text)
+                    sp(app).edit().putLong("done_$c2", System.currentTimeMillis()).apply()
+                    notice(app, 85, T.t("Nova offline data"), text)
+                    try { CountryBundle.writeManifest(app, c2) } catch (_: Throwable) {}
+                    try { DownloadMirror.run(app) } catch (_: Throwable) {}
+                } else {
+                    text = (if (c2 != null) CountryNames.name(c2) + ": " else "") + T.t("not complete yet") + ".\n" + errs.joinToString("\n") + "\n" + T.t("Nova tries again by itself.")
+                    NovaLog.warn("OFFKIT", text.replace("\n", " | "))
+                    val nowT = System.currentTimeMillis()
+                    if (manual || nowT - sp(app).getLong("err_note", 0L) > 6L * 3600_000L) {
+                        sp(app).edit().putLong("err_note", nowT).apply()
+                        notice(app, 86, T.t("Nova offline data: not complete"), text)
+                    }
+                }
+            } catch (e: Throwable) {
+                text = "Source: the download engine itself: " + (e.message ?: e.javaClass.simpleName)
+                NovaLog.error("OFFKIT", "Offline kit failed", e)
+                notice(app, 86, T.t("Nova offline data: not complete"), text)
+            } finally { running = false; report = text }
+            done?.invoke(text)
+        }
+    }
+
+    /** Called while Nova is open (every few minutes): if the country is not complete, it starts by itself; complete = nothing happens. */
+    fun autoAsync(c: Context) {
+        val app = c.applicationContext
+        if (running || SimNet.any) return
+        val now = System.currentTimeMillis()
+        if (now - lastAuto < 10 * 60_000L) return
+        val code = country(app)
+        if (code != null && packOk(app, code) && mapOk(app, code)) return
+        lastAuto = now
+        runAsync(app, false)
+    }
+}

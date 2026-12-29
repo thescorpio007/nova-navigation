@@ -97,6 +97,7 @@ object SettingsIndex {
         "10.22" to "Internet check by Nova",
         "10.23" to "Downloads (waiting, routing packs, map items)",
         "10.24" to "Routing pack (offline roads)",
+        "10.25" to "Download everything for my country now",
         "11.1" to "Create a backup",
         "11.2" to "Share the last backup",
         "11.3" to "Restore from a backup file",
