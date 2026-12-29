@@ -1,6 +1,6 @@
 package com.nova.navigation
 
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
@@ -130,7 +130,7 @@ class DownloadsActivity : NovaActivity() {
                         setOnClickListener {
                             dlg?.dismiss()
                             confirm(T.t("Download the routing pack of") + " " + i.name + "?", NovaTiles.mb(i.bytes) + ". " + T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Download")) {
-                                RoutePack.downloadAsync(this, i.id) { r -> runOnUiThread { toast(r ?: (T.t("Routing pack saved") + ": " + i.name)) } }
+                                RoutePack.downloadAsync(this@DownloadsActivity, i.id) { r -> runOnUiThread { toast(r ?: (T.t("Routing pack saved") + ": " + i.name)) } }
                                 toast(T.t("Started in the background."))
                             }
                         }
