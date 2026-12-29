@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
 object NovaAuto {
     private const val WEEK = 7L * 24 * 3600 * 1000
     private const val ROUTE_CAP = 150_000_000L
-    private const val COUNTRY_CAP = 400_000_000L
+    private const val COUNTRY_CAP = 500_000_000L
     private const val MAX_ROUTE_MAPS = 10
     @Volatile private var running = false
     /** True while a trip or a simulation runs: nothing is downloaded then. */
@@ -177,10 +177,25 @@ object NovaAuto {
             }
             latch.await(60, TimeUnit.SECONDS)
             val ct = found ?: run { NovaLog.warn("NOVAAUTO", "Country box for $label not found"); return }
-            val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 12, COUNTRY_CAP)
+            val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 14, COUNTRY_CAP)
             if (err == null) { p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + label) }
             else NovaLog.warn("NOVAAUTO", "Country map of $label not saved: $err")
         } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country map failed: ${e.message}") }
+    }
+
+    /** Build 173: a country map saved at zoom 12 shows only main roads; once, on Wi-Fi, it is made again with street detail (zoom 14, up to 500 MB) and replaces the old one only when complete. */
+    fun upgradeCountry(c: Context) {
+        try {
+            if (!Prefs.novaMapAuto(c) || !onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
+            val now = System.currentTimeMillis()
+            if (now - p(c).getLong("country_up_try", 0L) < 30L * 86_400_000L) return
+            val m = NovaTiles.list(c).firstOrNull { it.kind == "country" && it.maxz in 1..12 } ?: return
+            p(c).edit().putLong("country_up_try", now).apply()
+            NovaLog.info("NOVAAUTO", "${m.name} is saved at zoom ${m.maxz} (main roads only): making it again with street detail")
+            val err = fetchBox(c, m.name, "country", m.w, m.s, m.e, m.n, 14, COUNTRY_CAP)
+            if (err == null) { NovaLog.info("NOVAAUTO", "Country map with street detail saved: ${m.name}"); notifyDone(c, T.t("Country map saved with street detail") + ": " + m.name) }
+            else NovaLog.warn("NOVAAUTO", "Country street-detail map not saved: $err")
+        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country upgrade failed: ${e.message}") }
     }
 
     // ------------------------------------------------------------ build 161
@@ -238,6 +253,7 @@ object NovaAuto {
             try { fillRouteMaps(c) } catch (_: Throwable) {}
             try { ensureAround(c) } catch (_: Throwable) {}
             try { ensureCountry(c) } catch (_: Throwable) {}
+            try { upgradeCountry(c) } catch (_: Throwable) {}
             try { NovaTiles.autoUpdateRun(c) } catch (_: Throwable) {}
             try { mapboxWeekly(c) } catch (e: Throwable) { NovaLog.warn("WEEKLY", "Mapbox areas: ${e.message}") }
             p(c).edit().putLong("weekly_at", System.currentTimeMillis()).apply()

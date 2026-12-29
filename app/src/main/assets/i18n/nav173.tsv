@@ -1,0 +1,22 @@
+Main roads (offline)	الطرق الرئيسية (دون اتصال)	Routes principales (hors ligne)
+Without motorways (offline)	بدون طرق سريعة (دون اتصال)	Sans autoroutes (hors ligne)
+Shortest (offline)	الأقصر (دون اتصال)	Le plus court (hors ligne)
+Internet check by Nova	فحص الإنترنت من نوفا	Contrôle d'internet par Nova
+Down: Nova uses the saved maps	لا يعمل: نوفا تستخدم الخرائط المحفوظة	Hors service : Nova utilise les cartes enregistrées
+Working (Nova tests it by itself)	يعمل (نوفا تفحصه بنفسها)	Fonctionne (Nova le teste elle-même)
+Test the internet now?	فحص الإنترنت الآن؟	Tester internet maintenant ?
+Test	فحص	Tester
+Unfinished map downloads	تنزيلات الخرائط غير المكتملة	Téléchargements de cartes inachevés
+Continue the unfinished map downloads now? Wi-Fi is needed.	متابعة تنزيلات الخرائط غير المكتملة الآن؟ يلزم واي فاي.	Continuer les téléchargements de cartes inachevés maintenant ? Le Wi-Fi est nécessaire.
+Continuing the download of	متابعة تنزيل	Reprise du téléchargement de
+download continued and finished	تمت متابعة التنزيل واكتمل	téléchargement repris et terminé
+Country map saved with street detail	تم حفظ خريطة الدولة بتفاصيل الشوارع	Carte du pays enregistrée avec le détail des rues
+saved map	خريطة محفوظة	carte enregistrée
+The voice may stay silent without internet. Install the voice data in Android settings, Text-to-speech.	قد يصمت الصوت بدون إنترنت. ثبّت بيانات الصوت في إعدادات أندرويد، تحويل النص إلى كلام.	La voix peut se taire sans internet. Installez les données vocales dans les réglages Android, synthèse vocale.
+Offline: number of routes	دون اتصال: عدد المسارات	Hors ligne : nombre d'itinéraires
+Offline: driving speed	دون اتصال: سرعة القيادة	Hors ligne : vitesse de conduite
+Offline: junction time	دون اتصال: وقت التقاطعات	Hors ligne : temps aux carrefours
+No internet: these routes are made by Nova from the saved map (no live traffic)	لا إنترنت: نوفا صنعت هذه المسارات من الخريطة المحفوظة (دون حركة مرور مباشرة)	Pas d'internet : Nova a calculé ces itinéraires depuis la carte enregistrée (sans trafic en direct)
+No internet: these places come from your saved maps and saved places	لا إنترنت: هذه الأماكن من خرائطك وأماكنك المحفوظة	Pas d'internet : ces lieux viennent de vos cartes et lieux enregistrés
+No internet: these places come from your saved maps	لا إنترنت: هذه الأماكن من خرائطك المحفوظة	Pas d'internet : ces lieux viennent de vos cartes enregistrées
+routes	مسارات	itinéraires

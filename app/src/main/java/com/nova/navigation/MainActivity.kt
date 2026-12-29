@@ -2138,7 +2138,7 @@ class MainActivity : NovaActivity() {
                 val l = LocationHub.lastLoc
                 val fresh = l != null && System.currentTimeMillis() - l.time < 10 * 60_000L
                 AutoMap.check(applicationContext, if (fresh) Point.fromLngLat(l!!.longitude, l.latitude) else null, nav != null || simMode)
-                if (nav == null && !simMode) { NovaTiles.autoUpdateAsync(applicationContext); NovaAuto.onNetwork(applicationContext) }
+                if (nav == null && !simMode) { NovaTiles.autoUpdateAsync(applicationContext); PendingDl.resumeAsync(applicationContext); NetHealth.tick(applicationContext); NovaAuto.onNetwork(applicationContext) }
             } catch (_: Throwable) {}
             handler.postDelayed(this, 5 * 60_000L)
         }

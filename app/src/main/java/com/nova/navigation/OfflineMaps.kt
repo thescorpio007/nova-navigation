@@ -213,6 +213,7 @@ object OfflineMaps {
     private fun geoFile(c: Context, created: Long): File {
         val d = File(c.filesDir, "offline_geo"); d.mkdirs(); return File(d, "$created.json")
     }
+    fun geoJsonOf(c: Context, created: Long): String? = try { geoFile(c, created).readText() } catch (_: Throwable) { null }
     private fun saveGeo(c: Context, created: Long, json: String) {
         try { geoFile(c, created).writeText(json) } catch (e: Throwable) { NovaLog.warn("OFFLINE", "Could not save the shape: ${e.message}") }
     }
@@ -318,9 +319,12 @@ object OfflineMaps {
         } catch (e: Throwable) { onDone("The border could not be read."); return id }
         if (!makeRoom(c, packsFor(country.areaKm2))) { onDone(overQuotaMessage(c, packsFor(country.areaKm2))); return id }
         saveGeo(c, ts, country.geoJson)
+        // Build 173: written down as unfinished, so Nova continues it by itself if it stops (cancelled by the user = forgotten)
+        PendingDl.mapboxAdd(c, id, country.name, maxZoom, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2))
         load(c, id, geo, maxZoom, false, onProgress, onHandle) { err ->
-            if (err == null) { addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2))); dedupe(c) }
-            else { try { geoFile(c, ts).delete() } catch (_: Throwable) {} }
+            if (err == null) { addMeta(c, Meta(id, country.name, "country", maxZoom, ts, ts, country.w, country.s, country.e, country.n, packsFor(country.areaKm2))); dedupe(c); PendingDl.remove(c, "mb|$id") }
+            else if (err.contains("ancel", true)) { try { geoFile(c, ts).delete() } catch (_: Throwable) {}; PendingDl.remove(c, "mb|$id") }
+            else NovaLog.info("OFFLINE", "Download of ${country.name} stopped ($err): it will continue by itself on Wi-Fi")
             onDone(err)
         }
         return id

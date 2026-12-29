@@ -145,7 +145,7 @@ object NovaTiles {
         } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Maps folder not read: ${ex.message}") }
         for (f in d.listFiles() ?: emptyArray()) {
             if (f.name in seen) continue
-            if (f.name.endsWith(".novamap.part")) { if (System.currentTimeMillis() - f.lastModified() > 3L * 24 * 3600 * 1000) f.delete(); continue }
+            if (f.name.endsWith(".novamap.part")) { if (System.currentTimeMillis() - f.lastModified() > 14L * 24 * 3600 * 1000) f.delete(); continue }
             if (!f.name.endsWith(".novamap")) continue
             if (oldFormat(f)) {
                 try { f.delete(); removedOld++; NovaLog.warn("NOVAMAP", "Removed ${f.name}: saved by build 126 or 127, its tiles are damaged") } catch (_: Throwable) {}
@@ -168,7 +168,7 @@ object NovaTiles {
     }
 
     fun online(c: Context): Boolean = try {
-        if (SimNet.noInternet) false else run {
+        if (SimNet.noInternet) false else if (NetHealth.down) { NetHealth.tick(c); false } else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
@@ -456,6 +456,7 @@ object NovaTiles {
             val fin = File(dir(c), slug(p.name) + ".novamap")
             val part = File(fin.path + ".part")
             try {
+                PendingDl.novaAdd(c, p)
                 val free = dir(c).usableSpace
                 if (p.bytes + p.bytes / 5 + 30_000_000L > free) throw IOException("not enough free space on the phone (needs about ${mb(p.bytes)}, free ${mb(free)})")
                 if (part.exists() && !partMatches(part, p)) part.delete()
@@ -499,7 +500,17 @@ object NovaTiles {
                                 have = q.moveToFirst(); q.close()
                             }
                             if (!have) {
-                                val data = p.rem.range(ch.start, ch.end - ch.start)
+                                var data: ByteArray? = null
+                                var tries = 0
+                                while (data == null) {
+                                    try { data = p.rem.range(ch.start, ch.end - ch.start) }
+                                    catch (ex2: Throwable) {
+                                        tries++
+                                        if (tries >= 4 || cancelled) throw ex2
+                                        NovaLog.info("NOVAMAP", "Piece failed (${ex2.message}), trying again in ${tries * 5} s")
+                                        Thread.sleep(tries * 5000L)
+                                    }
+                                }
                                 synchronized(d) {
                                     d.beginTransaction()
                                     try {
@@ -508,7 +519,7 @@ object NovaTiles {
                                             val o = (a.off - ch.start).toInt()
                                             ins.clearBindings()
                                             ins.bindLong(1, a.z.toLong()); ins.bindLong(2, a.x.toLong()); ins.bindLong(3, a.y.toLong())
-                                            ins.bindBlob(4, data.copyOfRange(o, o + a.len))
+                                            ins.bindBlob(4, data!!.copyOfRange(o, o + a.len))
                                             ins.executeInsert()
                                         }
                                         d.setTransactionSuccessful()
@@ -532,11 +543,13 @@ object NovaTiles {
                 fin.delete()
                 if (!part.renameTo(fin)) throw IOException("could not finish the file")
                 invalidate()
+                PendingDl.remove(c, PendingDl.novaKey(p.name))
                 NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(fin.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}")
                 publish(c, fin)
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
                 try { db?.close() } catch (_: Throwable) {}
+                if (ex.message?.startsWith("Cancelled") == true) { PendingDl.remove(c, PendingDl.novaKey(p.name)); }
                 err = (if (ex.message?.startsWith("Cancelled") == true) "" else "The map download failed: ") + (ex.message ?: ex.javaClass.simpleName).take(160)
             } finally { busy = false; clearProgress(c) }
             onDone(err)
@@ -622,6 +635,8 @@ object NovaTiles {
             try { DownloadStore.cleanPrivate(app) } catch (_: Throwable) {}
             try { migratePrivate(app) } catch (_: Throwable) {}
             try { MapFolder.scan(app) } catch (_: Throwable) {}
+            try { PendingDl.resumeAsync(app) } catch (_: Throwable) {}
+            try { NovaPlaces.prepareAsync(app) } catch (_: Throwable) {}
             try {
                 val code = CountryGuard.home(app, null) ?: return@thread
                 val label = CountryGuard.label(code)

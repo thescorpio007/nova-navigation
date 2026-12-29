@@ -26,7 +26,10 @@ object Brain {
         Rule("resync", "Re-sync banner, Then row and voice", "If the banner has not been refreshed for this long while driving, it is rebuilt from the route position.", true, 3.0, 2.0, 10.0, "seconds", true),
         Rule("follow_repair", "Repair map following", "If the map is not following the car (the car is further than this from the screen centre while following), it is recentred.", true, 150.0, 60.0, 600.0, "metres", true),
         Rule("tunnel_speed", "Tunnel mode: speed to start", "GPS silent while moving faster than this on the route starts tunnel mode (Settings 6.18 must be on).", true, 20.0, 8.0, 60.0, "km/h", true),
-        Rule("tunnel_max", "Tunnel mode: longest estimate", "Longest time Nova keeps the car on the route without GPS.", true, 10.0, 2.0, 20.0, "minutes", true)
+        Rule("tunnel_max", "Tunnel mode: longest estimate", "Longest time Nova keeps the car on the route without GPS.", true, 10.0, 2.0, 20.0, "minutes", true),
+        Rule("off_routes", "Offline: number of routes", "With no internet Nova makes up to this many different routes from the saved map: fastest, main roads, without motorways, shortest and another road.", true, 5.0, 1.0, 5.0, "routes", true),
+        Rule("off_speed", "Offline: driving speed", "Typical speeds Nova uses for each road class with no internet, as a percentage (100 = motorway 105, main road 65, street 30 km/h). Lower it if the time estimates are too short.", true, 100.0, 50.0, 125.0, "percent", true),
+        Rule("off_junction", "Offline: junction time", "Time added at every junction where roads meet, outside motorways, when Nova makes a route with no internet.", true, 4.0, 0.0, 30.0, "seconds", true)
     )
 
     fun rule(id: String): Rule = RULES.first { it.id == id }

@@ -91,6 +91,8 @@ object SettingsIndex {
         "10.19" to "Take maps from a folder",
         "10.20" to "Look for maps now",
         "10.21" to "Offline map always in day colours",
+        "10.22" to "Internet check by Nova",
+        "10.23" to "Unfinished map downloads",
         "11.1" to "Create a backup",
         "11.2" to "Share the last backup",
         "11.3" to "Restore from a backup file",

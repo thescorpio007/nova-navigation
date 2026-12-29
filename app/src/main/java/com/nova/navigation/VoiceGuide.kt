@@ -109,6 +109,18 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
                             Prefs.setTtsMissing(app, l, !ok)
                             if (!ok) NovaLog.warn("VOICE", "This device has no '$l' voice: spoken directions use English until one is installed")
                         }
+                        // Build 173: does the voice you use speak with no internet? (some voices are fetched online)
+                        try {
+                            val vl = Prefs.voiceLang(app)
+                            val loc = when (vl) { "ar" -> Locale("ar"); "fr" -> Locale.FRENCH; else -> Locale.US }
+                            val vs = tt.voices?.filter { it.locale.language == loc.language } ?: emptyList()
+                            val off = vs.any { !it.isNetworkConnectionRequired && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+                            NovaLog.info("VOICE", "Offline voice check for '$vl': ${if (off) "a voice that works without internet is installed" else "no voice that works without internet (${vs.size} voice(s) found)"}")
+                            if (!off && vs.isNotEmpty() && System.currentTimeMillis() - app.getSharedPreferences("nova_auto", Context.MODE_PRIVATE).getLong("voice_off_note", 0L) > 7L * 86_400_000L) {
+                                app.getSharedPreferences("nova_auto", Context.MODE_PRIVATE).edit().putLong("voice_off_note", System.currentTimeMillis()).apply()
+                                NovaTiles.notifyPublic(app, T.t("The voice may stay silent without internet. Install the voice data in Android settings, Text-to-speech."))
+                            }
+                        } catch (_: Throwable) {}
                     }
                     try { tt?.shutdown() } catch (_: Throwable) {}
                 }, Prefs.ttsEngine(app).ifBlank { null })

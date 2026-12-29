@@ -26,9 +26,10 @@ object Net {
         return try {
             slow.newCall(Request.Builder().url(url).header("User-Agent", "NovaNavigation/1.0 (Android)").build()).execute().use { r ->
                 val body = r.body?.string() ?: ""
+                NetHealth.ok()
                 Result(r.code, try { JSONObject(body) } catch (_: Exception) { null }, null, 0L, body.take(500))
             }
-        } catch (e: Throwable) { Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: "")) }
+        } catch (e: Throwable) { NetHealth.fail(c0); Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: "")) }
     }
 
     class Result(val code: Int, val json: JSONObject?, val error: String?, val retryAfterS: Long = 0L, val body: String = "")
@@ -66,6 +67,7 @@ object Net {
                 http.newCall(make()).execute().use { r ->
                     val body = r.body?.string() ?: ""
                     val j = try { JSONObject(body) } catch (_: Exception) { null }
+                    NetHealth.ok()
                     last = Result(r.code, j, null, r.header("retry-after")?.toDoubleOrNull()?.toLong() ?: 0L, body.take(2000))
                     if (r.code in 500..599 && attempt == 1) {
                         NovaLog.warn(tag, "HTTP ${r.code}, retrying")
@@ -76,6 +78,7 @@ object Net {
                 }
             } catch (e: Throwable) {
                 last = Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: ""))
+                NetHealth.fail(c0)
                 NovaLog.warn(tag, "Attempt $attempt failed: ${last.error}")
             }
             if (attempt == 1) Thread.sleep(2000)

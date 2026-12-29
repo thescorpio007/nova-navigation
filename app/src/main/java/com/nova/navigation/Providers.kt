@@ -71,8 +71,19 @@ object Providers {
      */
     /** Build 84: with no result from the providers (no data), the places Nova already knows are offered. */
     fun search(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
+        // Build 173: no working internet: search the saved maps and the known places at once (no waiting for providers)
+        if (!NovaTiles.online(c) && NovaTiles.hasAny(c)) {
+            val mp = try { NovaPlaces.search(c, q0, near) } catch (e: Throwable) { NovaLog.warn("OFFSEARCH", "Failed: ${e.message}"); emptyList() }
+            val kn = try { SavedRoutes.knownPlaces(c, q0) } catch (_: Throwable) { emptyList() }
+            val both = (kn + mp).distinctBy { norm(it.name) + "|" + "%.3f".format(Locale.US, it.point.latitude()) }
+            if (both.isNotEmpty()) { note = "No internet: these places come from your saved maps and saved places"; return both to null }
+        }
         val r = searchNet(c, q0, near, lang)
         if (!r.first.isNullOrEmpty()) return r
+        if (r.second?.message?.startsWith("No internet") == true && NovaTiles.hasAny(c)) {
+            val mp = try { NovaPlaces.search(c, q0, near) } catch (_: Throwable) { emptyList() }
+            if (mp.isNotEmpty()) { note = "No internet: these places come from your saved maps"; return mp to null }
+        }
         val known = try { SavedRoutes.knownPlaces(c, q0) } catch (_: Throwable) { emptyList() }
         if (known.isEmpty()) return r
         NovaLog.info("SEARCH", "Offline search: ${known.size} known place(s) for the typed text" + (if (SavedRoutes.online(c)) "" else " (no data)"))
@@ -192,14 +203,17 @@ object Providers {
 
     fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null, only: List<String>? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val via = via0 ?: activeVia
-        // Build 172: no internet: Nova makes the route itself from the saved maps
-        if (via.isEmpty() && only == null && !NovaTiles.online(c) && NovaTiles.hasAny(c)) {
+        // Build 173: no internet (Android says so, or Nova's own check found it down): Nova makes the route from the saved maps
+        val noNet = !NovaTiles.online(c)
+        if (via.isEmpty() && noNet && NovaTiles.hasAny(c)) {
+            NovaLog.info("ROUTE", "No working internet: routing offline from the saved maps")
             val o = NovaRouter.routes(c, from, to, lang, avoid(c))
-            if (!o.first.isNullOrEmpty()) { note = "No internet: this route is made by Nova from the saved map (no live traffic)"; return o }
+            if (!o.first.isNullOrEmpty()) { note = "No internet: these routes are made by Nova from the saved map (no live traffic)"; return o }
             NovaLog.warn("ROUTE", "Offline route not made: ${o.second?.message}")
             return o
         }
         var fail: Routing.Failure? = null
+        var netFail = false
         val ord = only ?: order(c)
         for ((i, p) in ord.withIndex()) {
             val r = try {
@@ -219,8 +233,16 @@ object Providers {
                 return r
             }
             fail = r.second ?: Routing.Failure("No route found.")
+            if (fail.message.startsWith("No internet")) netFail = true
             NovaLog.warn("ROUTE", "${name(p)} failed: ${fail.message}")
             if (p == Prefs.OSM && ord.size > 1) osmDownUntil = android.os.SystemClock.elapsedRealtime() + 600_000L
+        }
+        // Build 173: every provider failed because nothing could be reached: try the saved maps whatever Android says
+        if (via.isEmpty() && netFail && NovaTiles.hasAny(c)) {
+            NovaLog.info("ROUTE", "Providers could not be reached: routing offline from the saved maps")
+            val o = NovaRouter.routes(c, from, to, lang, avoid(c))
+            if (!o.first.isNullOrEmpty()) { note = "No internet: these routes are made by Nova from the saved map (no live traffic)"; return o }
+            NovaLog.warn("ROUTE", "Offline route not made: ${o.second?.message}")
         }
         return null to (fail ?: Routing.Failure("Routing is not available now."))
     }

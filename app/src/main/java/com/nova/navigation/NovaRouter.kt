@@ -22,7 +22,7 @@ object NovaRouter {
     @Volatile private var keysLogged = false
 
     // ------------------------------------------------------------------ small containers
-    private class IA(cap: Int = 1024) {
+    internal class IA(cap: Int = 1024) {
         var a = IntArray(cap); var n = 0
         fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
     }
@@ -92,7 +92,7 @@ object NovaRouter {
     }
 
     // ------------------------------------------------------------------ vector tile reading (roads layer only)
-    private class Pb(val b: ByteArray, var p: Int, val end: Int) {
+    internal class Pb(val b: ByteArray, var p: Int, val end: Int) {
         fun more() = p < end
         fun varint(): Long {
             var r = 0L; var s = 0
@@ -105,7 +105,7 @@ object NovaRouter {
     private class Road(val kind: String, val detail: String, val name: String, val ref: String, val oneway: Int, val link: Boolean, val maxKmh: Int, val lines: List<IntArray>)
     private class Decoded(val extent: Int, val roads: List<Road>)
 
-    private fun value(b: ByteArray, s: Int, e: Int): Any? {
+    internal fun value(b: ByteArray, s: Int, e: Int): Any? {
         val r = Pb(b, s, e); var out: Any? = null
         while (r.more()) {
             val tag = r.varint().toInt(); val f = tag shr 3; val wt = tag and 7
@@ -122,7 +122,7 @@ object NovaRouter {
         return out
     }
 
-    private fun zz(v: Int) = (v ushr 1) xor -(v and 1)
+    internal fun zz(v: Int) = (v ushr 1) xor -(v and 1)
 
     private fun lines(g: IntArray): List<IntArray> {
         val out = ArrayList<IntArray>()
@@ -218,7 +218,7 @@ object NovaRouter {
     }
 
     /** Typical driving speed in km/h for a road; 0 = not a road for cars. */
-    private fun speedOf(r: Road): Int {
+    private fun speedOf(r: Road, sc: Float): Int {
         if (r.kind == "path" || r.kind == "rail" || r.kind == "ferry" || r.kind == "other" || r.kind == "") return 0
         if (r.detail == "pedestrian" || r.detail == "footway" || r.detail == "cycleway" || r.detail == "steps" || r.detail == "track" || r.detail == "path") return 0
         var s = when {
@@ -230,15 +230,15 @@ object NovaRouter {
             else -> 30
         }
         if (r.maxKmh in 10..140) s = min(s, max(15, (r.maxKmh * 0.92).toInt()))
-        return s
+        return max(5, (s * sc).toInt())
     }
 
     private fun clsOf(r: Road): Int = when { r.kind == "highway" -> 5; r.kind == "major_road" -> 4; r.link -> 3; r.kind == "medium_road" -> 3; else -> 2 }
 
     // ------------------------------------------------------------------ tiles from the saved maps
-    private class Src(val db: SQLiteDatabase, val maxz: Int)
+    internal class Src(val db: SQLiteDatabase, val maxz: Int)
 
-    private fun tile(srcs: List<Src>, z: Int, x: Int, y: Int): ByteArray? {
+    internal fun tile(srcs: List<Src>, z: Int, x: Int, y: Int): ByteArray? {
         for (s in srcs) {
             if (z > s.maxz) continue
             try {
@@ -254,13 +254,13 @@ object NovaRouter {
         return null
     }
 
-    private fun lonOf(z: Int, tx: Int, px: Double, e: Int) = (tx + px / e) / (1 shl z).toDouble() * 360.0 - 180.0
-    private fun latOf(z: Int, ty: Int, py: Double, e: Int): Double {
+    internal fun lonOf(z: Int, tx: Int, px: Double, e: Int) = (tx + px / e) / (1 shl z).toDouble() * 360.0 - 180.0
+    internal fun latOf(z: Int, ty: Int, py: Double, e: Int): Double {
         val n = PI - 2.0 * PI * (ty + py / e) / (1 shl z).toDouble()
         return Math.toDegrees(atan(sinh(n)))
     }
-    private fun tileX(lon: Double, z: Int) = floor((lon + 180.0) / 360.0 * (1 shl z)).toInt()
-    private fun tileY(lat: Double, z: Int): Int {
+    internal fun tileX(lon: Double, z: Int) = floor((lon + 180.0) / 360.0 * (1 shl z)).toInt()
+    internal fun tileY(lat: Double, z: Int): Int {
         val r = Math.toRadians(lat.coerceIn(-85.0, 85.0))
         return floor((1.0 - ln(tan(r) + 1.0 / cos(r)) / PI) / 2.0 * (1 shl z)).toInt()
     }
@@ -284,7 +284,7 @@ object NovaRouter {
         return if (flags[0] || flags[1]) 2 else 1
     }
 
-    private fun addTile(g: Graph, z: Int, tx: Int, ty: Int, data: ByteArray, box: DoubleArray?, avoidHw: Boolean): Int {
+    private fun addTile(g: Graph, z: Int, tx: Int, ty: Int, data: ByteArray, box: DoubleArray?, sc: Float): Int {
         val d = decodeRoads(data) ?: return 0
         val e = d.extent
         val b = if (box == null) doubleArrayOf(0.0, 0.0, e.toDouble(), e.toDouble()) else doubleArrayOf(box[0] * e, box[1] * e, box[2] * e, box[3] * e)
@@ -292,13 +292,13 @@ object NovaRouter {
         val res = DoubleArray(4)
         var segs = 0
         for (r in d.roads) {
-            val sp = speedOf(r)
-            if (sp <= 0) continue
+            val sp0 = speedOf(r, 1f)
+            if (sp0 <= 0) continue
+            val sp = speedOf(r, sc)
             val nm = g.nameOf(r.ref + "|" + r.name)
             val cls = clsOf(r)
             val ms = (sp / 3.6).toFloat()
             val fwd = r.oneway >= 0; val back = r.oneway <= 0
-            val pen = if (avoidHw && r.kind == "highway") 6f else 1f
             for (ln in r.lines) {
                 var k = 0
                 while (k + 3 < ln.size) {
@@ -313,7 +313,7 @@ object NovaRouter {
                         if (fl[1]) { g.joinNode.add(bn); g.joinName.add(nm) }
                     }
                     val len = g.dist(a, bn).toFloat()
-                    g.edge(a, bn, len, len / ms * pen, nm, cls, fwd, back)
+                    g.edge(a, bn, len, len / ms, nm, cls, fwd, back)
                     segs++
                 }
             }
@@ -368,7 +368,7 @@ object NovaRouter {
         return best
     }
 
-    private fun astar(g: Graph, src: Int, snk: Int, pen: FloatArray?): Found? {
+    private fun astar(g: Graph, src: Int, snk: Int, pen: FloatArray?, jn: FloatArray?): Found? {
         val n = g.lon.n
         val dist = FloatArray(n) { INF }
         val prevN = IntArray(n) { -1 }
@@ -392,8 +392,9 @@ object NovaRouter {
             while (e >= 0) {
                 var c = g.ecost.a[e]
                 if (c != INF) {
-                    if (pen != null && e < pen.size) c *= pen[e]
                     val v = g.eto.a[e]
+                    if (pen != null && e < pen.size) c *= pen[e]
+                    if (jn != null) c += jn[v]
                     val nd = dist[u] + c
                     if (nd < dist[v]) {
                         dist[v] = nd; prevN[v] = u; prevE[v] = e
@@ -424,7 +425,7 @@ object NovaRouter {
         return when { a < 25 -> "straight"; a < 60 -> "slight $side"; a < 125 -> side; else -> "sharp $side" }
     }
 
-    private fun build(g: Graph, f: Found, from: Point, to: Point, lang: String, tag: String): Routing.RouteInfo {
+    private fun build(g: Graph, f: Found, from: Point, to: Point, lang: String, tag: String, jn: FloatArray?): Routing.RouteInfo {
         // route points: the real start, every road node, the real target (virtual first and last nodes are left out)
         val pts = ArrayList<Point>()
         pts.add(from)
@@ -437,7 +438,7 @@ object NovaRouter {
         for (i in 0 until pts.size - 1) {
             segLen[i] = Routing.distM(pts[i], pts[i + 1])
             val ei = i // edge i joins nodes[i] and nodes[i+1]; nodes[0] is virtual, so edge i is the walk to the first road node
-            if (ei < f.edges.size) { segSec[i] = g.ecost.a[f.edges[ei]].toDouble(); val nm = g.ename.a[f.edges[ei]]; segName[i] = nm }
+            if (ei < f.edges.size) { segSec[i] = g.ecost.a[f.edges[ei]].toDouble() + (if (jn != null && ei + 1 < f.nodes.size - 1) jn[f.nodes[ei + 1]].toDouble() else 0.0); val nm = g.ename.a[f.edges[ei]]; segName[i] = nm }
         }
         var total = 0.0; var totalS = 0.0
         for (i in segLen.indices) { total += segLen[i]; totalS += segSec[i] }
@@ -506,7 +507,9 @@ object NovaRouter {
                 margin *= 0.8
             }
             val g = Graph()
-            val avoidHw = avoid?.motorway == true
+            val sc = (if (Brain.on(c, "off_speed")) Brain.num(c, "off_speed") / 100.0 else 1.0).toFloat().coerceIn(0.4f, 1.3f)
+            val jsec = (if (Brain.on(c, "off_junction")) Brain.num(c, "off_junction") else 0.0).toFloat().coerceIn(0f, 40f)
+            val maxOut = (if (Brain.on(c, "off_routes")) Brain.num(c, "off_routes").toInt() else 2).coerceIn(1, 5)
             var loTiles = 0; var hiTiles = 0; var segs = 0
             val r = if (zh > Z_LO) 1 shl (zh - Z_LO) else 1
             for (tx in x0..x1) for (ty in y0..y1) {
@@ -516,18 +519,18 @@ object NovaRouter {
                     val missing = ArrayList<IntArray>()
                     for (cx in 0 until r) for (cy in 0 until r) {
                         val hd = tile(srcs, zh, tx * r + cx, ty * r + cy)
-                        if (hd != null) { anyHi = true; hiTiles++; segs += addTile(g, zh, tx * r + cx, ty * r + cy, hd, null, avoidHw) }
+                        if (hd != null) { anyHi = true; hiTiles++; segs += addTile(g, zh, tx * r + cx, ty * r + cy, hd, null, sc) }
                         else missing.add(intArrayOf(cx, cy))
                     }
                     if (lo != null && (!anyHi || missing.isNotEmpty())) {
-                        if (!anyHi) { loTiles++; segs += addTile(g, Z_LO, tx, ty, lo, null, avoidHw) }
+                        if (!anyHi) { loTiles++; segs += addTile(g, Z_LO, tx, ty, lo, null, sc) }
                         else for (m in missing) {
                             val q = 1.0 / r
                             loTiles++
-                            segs += addTile(g, Z_LO, tx, ty, lo, doubleArrayOf(m[0] * q, m[1] * q, (m[0] + 1) * q, (m[1] + 1) * q), avoidHw)
+                            segs += addTile(g, Z_LO, tx, ty, lo, doubleArrayOf(m[0] * q, m[1] * q, (m[0] + 1) * q, (m[1] + 1) * q), sc)
                         }
                     }
-                } else if (lo != null) { loTiles++; segs += addTile(g, Z_LO, tx, ty, lo, null, avoidHw) }
+                } else if (lo != null) { loTiles++; segs += addTile(g, Z_LO, tx, ty, lo, null, sc) }
             }
             if (g.lon.n == 0) return null to Routing.Failure("The saved maps have no roads between these two places. Download the map of this area (Settings 10).")
             joinSeams(g)
@@ -543,24 +546,60 @@ object NovaRouter {
             val nm = g.nameOf("|")
             for ((i, d) in ns) g.edge(src, i, d.toFloat(), (d / walkMs).toFloat(), nm, 1, true, false)
             for ((i, d) in ne) g.edge(i, snk, d.toFloat(), (d / walkMs).toFloat(), nm, 1, true, false)
-            val best = astar(g, src, snk, null) ?: return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).")
-            val out = ArrayList<Routing.RouteInfo>()
-            val main = build(g, best, from, to, lang, "Fastest (offline)")
-            out.add(main)
-            // one other road: the first route is made 2.3 times slower and the search runs again
-            try {
-                val pen = FloatArray(g.eto.n) { 1f }
-                val used = HashSet<Int>()
-                for (e in best.edges) { pen[e] = 2.3f; if (e xor 1 < pen.size) pen[e xor 1] = 2.3f; used.add(e shr 1) }
-                val alt = astar(g, src, snk, pen)
-                if (alt != null) {
-                    var same = 0.0; var all = 0.0
-                    for (e in alt.edges) { val l = g.elen.a[e].toDouble(); all += l; if ((e shr 1) in used) same += l }
-                    val ar = build(g, alt, from, to, lang, "Other road (offline)")
-                    if (all > 0 && same / all < 0.7 && ar.durationS <= main.durationS * 1.4 && !Routing.similar(main, ar)) out.add(ar)
+            // junction time: every crossing where three or more road pieces meet costs a few seconds (not on motorways)
+            val jn: FloatArray? = if (jsec <= 0f) null else FloatArray(g.lon.n).also { arr ->
+                for (i in 0 until g.lon.n) {
+                    var deg = 0; var hw = false; var e = g.head.a[i]
+                    while (e >= 0) { deg++; if (g.ecls.a[e] >= 5) hw = true; e = g.enext.a[e] }
+                    if (deg >= 3 && !hw) arr[i] = jsec
                 }
-            } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "Other road not made: ${ex.message}") }
-            for (rt in out) rt.delta = if (rt === main) "" else "+${Math.round((rt.durationS - main.durationS) / 60.0)} min"
+            }
+            val ne2 = g.eto.n
+            fun penFor(mode: String): FloatArray? {
+                val p = FloatArray(ne2) { 1f }
+                when (mode) {
+                    "time" -> return if (avoid?.motorway == true) p.also { for (e in 0 until ne2) if (g.ecls.a[e] >= 5) it[e] = 6f } else null
+                    "short" -> for (e in 0 until ne2) { val cs = g.ecost.a[e]; if (cs != INF && cs > 0f) p[e] = g.elen.a[e] / cs }
+                    "main" -> for (e in 0 until ne2) p[e] = when (g.ecls.a[e]) { 5, 4 -> 1f; 3 -> 2.2f; 2 -> 4f; else -> 1f }
+                    "nohw" -> for (e in 0 until ne2) if (g.ecls.a[e] >= 5) p[e] = 8f
+                }
+                return p
+            }
+            val best = astar(g, src, snk, penFor("time"), jn) ?: return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).")
+            val out = ArrayList<Routing.RouteInfo>()
+            val founds = ArrayList<Found>()
+            val main = build(g, best, from, to, lang, "Fastest (offline)", jn)
+            out.add(main); founds.add(best)
+            var hwLen = 0.0; var allLen = 0.0
+            for (e in best.edges) { val l = g.elen.a[e].toDouble(); allLen += l; if (g.ecls.a[e] >= 5) hwLen += l }
+            fun sharedWith(f: Found, o: Found): Double {
+                val used = HashSet<Int>(); for (e in o.edges) used.add(e shr 1)
+                var same = 0.0; var all = 0.0
+                for (e in f.edges) { val l = g.elen.a[e].toDouble(); all += l; if ((e shr 1) in used) same += l }
+                return if (all > 0) same / all else 1.0
+            }
+            fun tryAdd(name: String, f: Found?, maxSlow: Double) {
+                if (f == null || out.size >= maxOut) return
+                try {
+                    val rt = build(g, f, from, to, lang, name, jn)
+                    if (rt.durationS > main.durationS * maxSlow) { NovaLog.info("OFFROUTE", "$name left out: much slower"); return }
+                    for ((k, o) in founds.withIndex()) if (sharedWith(f, o) >= 0.7 || Routing.similar(out[k], rt)) { NovaLog.info("OFFROUTE", "$name left out: same road as another route"); return }
+                    out.add(rt); founds.add(f)
+                } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "$name not made: ${ex.message}") }
+            }
+            try {
+                tryAdd("Main roads (offline)", astar(g, src, snk, penFor("main"), jn), 1.6)
+                if (hwLen > 0.05 * allLen && avoid?.motorway != true) tryAdd("Without motorways (offline)", astar(g, src, snk, penFor("nohw"), jn), 1.8)
+                tryAdd("Shortest (offline)", astar(g, src, snk, penFor("short"), jn), 1.8)
+                // one more road: the roads already used get 2.3 times slower and the search runs again
+                val pen = penFor("time") ?: FloatArray(ne2) { 1f }
+                for (f in founds) for (e in f.edges) { pen[e] = pen[e] * 2.3f; if ((e xor 1) < pen.size) pen[e xor 1] = pen[e xor 1] * 2.3f }
+                tryAdd("Other road (offline)", astar(g, src, snk, pen, jn), 1.6)
+            } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "More roads not made: ${ex.message}") }
+            out.sortBy { it.durationS }
+            val fast = out[0]
+            for (rt in out) rt.delta = if (rt === fast) "" else "+${Math.round((rt.durationS - fast.durationS) / 60.0)} min"
+            fast.tag = "Fastest (offline)"
             NovaLog.info("OFFROUTE", "Offline route: ${out.joinToString { "${Math.round(it.distanceM / 1000.0)} km ${Math.round(it.durationS / 60.0)} min" }} in ${System.currentTimeMillis() - t0} ms")
             return out to null
         } catch (ex: Throwable) {

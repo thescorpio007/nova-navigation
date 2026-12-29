@@ -1,0 +1,106 @@
+package com.nova.navigation
+
+import android.content.Context
+import com.mapbox.geojson.MultiPolygon
+import com.mapbox.geojson.Polygon
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Build 173: every map download that did not finish is written down here and continued by itself:
+ * at every start of Nova and when Wi-Fi comes back. Nova maps continue in their .part file (only the missing pieces
+ * are fetched, the exact size is checked again); Mapbox country regions continue from the tiles already stored.
+ * A download the user cancels is forgotten. If the server map changed in between, the part starts again (said in the log).
+ */
+object PendingDl {
+    private fun file(c: Context) = File(c.filesDir, "pending_downloads.json")
+    private fun read(c: Context): JSONArray = try { JSONArray(file(c).readText()) } catch (_: Throwable) { JSONArray() }
+    private fun write(c: Context, a: JSONArray) { try { file(c).writeText(a.toString()) } catch (_: Throwable) {} }
+
+    @Synchronized fun add(c: Context, o: JSONObject) {
+        val a = read(c); val b = JSONArray()
+        for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("key") != o.optString("key")) b.put(x) }
+        b.put(o); write(c, b)
+    }
+    @Synchronized fun remove(c: Context, key: String) {
+        val a = read(c); val b = JSONArray()
+        for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("key") != key) b.put(x) }
+        if (b.length() != a.length()) write(c, b)
+    }
+    fun count(c: Context): Int = read(c).length()
+
+    fun novaKey(name: String) = "nova|$name"
+    fun novaAdd(c: Context, p: NovaTiles.Plan) =
+        add(c, JSONObject().put("key", novaKey(p.name)).put("type", "nova").put("name", p.name).put("kind", p.kind)
+            .put("w", p.w).put("s", p.s).put("e", p.e).put("n", p.n).put("z", p.wantZ).put("at", System.currentTimeMillis()))
+
+    fun mapboxAdd(c: Context, id: String, name: String, maxZoom: Int, ts: Long, w: Double, s: Double, e: Double, n: Double, packs: Int) =
+        add(c, JSONObject().put("key", "mb|$id").put("type", "mapbox").put("id", id).put("name", name).put("z", maxZoom).put("ts", ts)
+            .put("w", w).put("s", s).put("e", e).put("n", n).put("packs", packs).put("at", System.currentTimeMillis()))
+
+    @Volatile private var running = false
+
+    fun resumeAsync(c: Context) {
+        if (running || count(c) == 0 || NovaTiles.busy) return
+        val app = c.applicationContext
+        thread(name = "PendingResume") { try { resumeRun(app) } catch (ex: Throwable) { NovaLog.warn("RESUME", "Resume failed: ${ex.message}") } }
+    }
+
+    private fun resumeRun(c: Context) {
+        if (running) return
+        running = true
+        try {
+            if (!UpdateFlow.onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
+            val a = read(c)
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                if (!UpdateFlow.onWifi(c) || NovaTiles.busy) break
+                if (System.currentTimeMillis() - o.optLong("at") > 14L * 86_400_000L) { remove(c, o.optString("key")); continue }
+                if (o.optString("type") == "nova") resumeNova(c, o) else resumeMapbox(c, o)
+            }
+        } finally { running = false }
+    }
+
+    private fun resumeNova(c: Context, o: JSONObject) {
+        val name = o.getString("name")
+        val part = File(File(NovaTiles.dir(c), NovaTiles.slug(name) + ".novamap").path + ".part")
+        NovaLog.info("RESUME", "Resuming the Nova map $name (saved part: ${NovaTiles.mb(if (part.exists()) part.length() else 0L)})")
+        NovaTiles.notifyPublic(c, T.t("Continuing the download of") + " " + name)
+        val l1 = CountDownLatch(1)
+        var plan: NovaTiles.Plan? = null; var perr: String? = null
+        NovaTiles.plan(c, name, o.optString("kind", "place"), o.getDouble("w"), o.getDouble("s"), o.getDouble("e"), o.getDouble("n"), o.optInt("z", 12), { }) { p, e -> plan = p; perr = e; l1.countDown() }
+        l1.await(20, TimeUnit.MINUTES)
+        val pl = plan ?: run { NovaLog.warn("RESUME", "$name: cannot check the size now: $perr"); return }
+        NovaLog.info("RESUME", "$name: the full map is ${NovaTiles.mb(pl.bytes)}, ${pl.tiles} tiles; the missing pieces are fetched")
+        val l2 = CountDownLatch(1)
+        var res: String? = "x"
+        NovaTiles.execute(c, pl, { }) { e -> res = e; l2.countDown() }
+        l2.await(3, TimeUnit.HOURS)
+        if (res == null) NovaTiles.notifyPublic(c, "$name: " + T.t("download continued and finished"))
+        else NovaLog.warn("RESUME", "$name stopped again: $res")
+    }
+
+    private fun resumeMapbox(c: Context, o: JSONObject) {
+        if (NovaFlavor.LITE || Prefs.mapboxToken(c).isBlank()) { remove(c, o.optString("key")); return }
+        val ts = o.optLong("ts")
+        val geoJson = OfflineMaps.geoJsonOf(c, ts) ?: run { remove(c, o.optString("key")); return }
+        val geo = try { if (JSONObject(geoJson).getString("type") == "MultiPolygon") MultiPolygon.fromJson(geoJson) else Polygon.fromJson(geoJson) } catch (_: Throwable) { remove(c, o.optString("key")); return }
+        val id = o.getString("id"); val name = o.getString("name")
+        NovaLog.info("RESUME", "Resuming the Mapbox download $name (tiles already stored are kept)")
+        val latch = CountDownLatch(1)
+        var res: String? = "x"
+        OfflineMaps.load(c, id, geo, o.optInt("z", 12), false, { pc -> NovaTiles.progressNote(c, name, pc) }, { h -> h }) { e -> res = e; latch.countDown() }
+        latch.await(4, TimeUnit.HOURS)
+        NovaTiles.clearProgress(c)
+        if (res == null) {
+            OfflineMaps.addMeta(c, OfflineMaps.Meta(id, name, "country", o.optInt("z", 12), ts, ts, o.optDouble("w"), o.optDouble("s"), o.optDouble("e"), o.optDouble("n"), o.optInt("packs", 1)))
+            OfflineMaps.dedupe(c)
+            remove(c, o.optString("key"))
+            NovaTiles.notifyPublic(c, "$name: " + T.t("download continued and finished"))
+        } else NovaLog.warn("RESUME", "$name stopped again: $res")
+    }
+}
