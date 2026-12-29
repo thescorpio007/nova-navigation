@@ -1213,7 +1213,7 @@ open class SettingsActivity : NovaActivity() {
                     addSeek("Landscape up / down", mL, -40, 5, 68, "dp") { mL = it }
                     val colBox = android.widget.CheckBox(ctx).apply { text = T.t("Second column when they do not fit"); isChecked = Prefs.rbCols(ctx); setTextColor(p.text) }
                     box.addView(colBox)
-                    val hint = TextView(ctx).apply { text = T.t("Size is added on top of the automatic fit. Up / down moves the buttons between the top and bottom bars; they never touch the bars. Menu stays bigger than the others. With the switch off, the buttons shrink to fit one column."); textSize = 13f; setTextColor(p.sub); setPadding(0, Ui.dp(ctx, 8), 0, 0) }
+                    val hint = TextView(ctx).apply { text = T.t("100 % makes the buttons fill the free space between the top and bottom bars. Below 100 % they get smaller, above 100 % a second column opens. Up / down moves them between the bars. + and − are on the left under Record. Menu is a square at the bottom. With the switch off, the buttons shrink to fit one column."); textSize = 13f; setTextColor(p.sub); setPadding(0, Ui.dp(ctx, 8), 0, 0) }
                     box.addView(hint)
                     val sv = android.widget.ScrollView(ctx); sv.addView(box)
                     val dlg = TBuilder(this).setTitle(T.t("Right buttons: size and position")).setView(sv).setNegativeButton("Cancel", null)
@@ -1230,7 +1230,7 @@ open class SettingsActivity : NovaActivity() {
                     dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
                 }
                 addCard(listOf(scaleRow, btnRow, rbRow))
-                addNote("2.16 and 2.17 (build 190): everything above the map follows the screen: the car screen is the 100 % benchmark and other screens are scaled by their height. The two sliders are added on top, one for portrait and one for landscape. 2.17 chooses which buttons show on the right; the column is fixed at the bottom with the Menu button, so fewer buttons shorten it from the top. 2.18 (build 192) sets the size of the right buttons and moves them up or down, separately for portrait and landscape. When they do not fit in one column Nova adds a second column. The top and bottom bars always use the full width of the screen.")
+                addNote("2.16 and 2.17 (build 190): everything above the map follows the screen: the car screen is the 100 % benchmark and other screens are scaled by their height. The two sliders are added on top, one for portrait and one for landscape. 2.17 chooses which buttons show on the right; the column is fixed at the bottom with the Menu button, so fewer buttons shorten it from the top. 2.18 (build 192, filling the space from build 193) sets the size of the right buttons and moves them up or down, separately for portrait and landscape. When they do not fit in one column Nova adds a second column. The top and bottom bars always use the full width of the screen.")
             }
             "voice" -> {
                 val vls = listOf("en" to "English", "ar" to "العربية", "fr" to "Français")

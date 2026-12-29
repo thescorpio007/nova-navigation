@@ -226,7 +226,8 @@ class NavSession(
     private var satMapBtn: View? = null
 
     // ------------------------------------------------------------------ build 190: fixed right button column + screen scale
-    private val slotOrder = listOf("N", "ZI", "ZO", "IT", "MP", "AI", "GP", "FD", "SN", "SH", "EN")
+    private val slotOrder = listOf("N", "IT", "MP", "AI", "GP", "FD", "SN", "SH", "EN")
+    private var zoomReg = false
     private val origTs = HashMap<View, Float>()
     private var uiF = 1f
     private var barF = 1f
@@ -271,9 +272,10 @@ class NavSession(
 
     private val extraCols = ArrayList<LinearLayout>()
     private var laneH0 = 0
-    private var lastSimF = -1f
+    private var zoomSize = 0
+    private var leftW = 0
 
-    /** Build 192: one column engine for portrait and landscape. The bars are always full width; the buttons use only the free space between the two bars, in as many columns as needed. */
+    /** Build 193: the right buttons fill the free space between the two bars (100 % = exactly full), + and - sit on the left under Record, Menu is a square glued to the bottom bar. Bars are always full width. */
     private fun fitRight() {
         if (!::rightColView.isInitialized || !::rightCol2.isInitialized || !::bottom.isInitialized || !::topBox.isInitialized) return
         val w = root.width; val h = root.height
@@ -285,54 +287,61 @@ class NavSession(
         val shown = slotOrder.filter { it !in off }.mapNotNull { id -> slotView(id)?.let { id to it } }
         val n = shown.size
         val land = uiLand
-        val gap = max(dp(3), (6 * d * uiF).toInt())
+        val gap = max(dp(3), (4 * d * uiF).toInt())
         val edge = dp(8)
         val barVis = (bottom.height * barF).toInt().let { if (it <= 0) dp(60) else it }
         if (laneWrap.height > 0) laneH0 = laneWrap.height
-        val topPad = if (land) (topBox.height * barF).toInt().let { if (it <= 0) dp(40) else it } + ((if (laneH0 > 0) laneH0 else dp(40)) * barF).toInt() + dp(6)
-                     else (dp(144) * barF).toInt() + dp(8)
-        val botBase = if (land) barVis + dp(4) else barVis + dp(44)
+        val topPad = if (land) (topBox.height * barF).toInt().let { if (it <= 0) dp(40) else it } + ((if (laneH0 > 0) laneH0 else dp(40)) * barF).toInt() + dp(4)
+                     else (dp(144) * barF).toInt() + dp(4)
+        val botBase = barVis + dp(2)
         val avail = max(dp(60), h - topPad - botBase)
         val userF = (Prefs.rbSize(act, land).coerceIn(50, 200)) / 100f
-        val s0 = max(dp(24), ((if (land) 48 else 50) * d * uiF * userF).toInt())
         val multi = Prefs.rbCols(act)
         val floorS = dp(24)
-        fun perCol(sz: Int) = max(1, avail / (sz + gap))
-        fun outerK(sz: Int) = max(0, (avail - (sz * 1.25f).toInt()) / (sz + gap))
-        fun colsFor(sz: Int): Int { val rest = n - min(n, outerK(sz)); return if (rest <= 0) 1 else 1 + (rest + perCol(sz) - 1) / perCol(sz) }
-        var s = s0
-        val minOne = max(dp(36), (s0 * 0.78f).toInt())
-        var found = false
-        var t = s0
-        while (t >= minOne) { if (colsFor(t) == 1) { s = t; found = true; break }; t -= 1 }
-        if (!found) {
+        val capS = dp(72)
+        val units = n + 1.1f
+        // size that makes c columns exactly fill the height
+        fun fillFor(c: Int): Int {
+            val kk = max(0, Math.ceil((units / c - 1.1f).toDouble()).toInt())
+            val rest = n - kk
+            val per = if (c > 1) (rest + c - 2) / (c - 1) else 0
+            val um = max(kk + 1.1f, per.toFloat())
+            return ((avail - gap * (um + 1) - 2) / um).toInt()
+        }
+        var base = fillFor(1)
+        if (land || base < dp(34)) {
             if (multi) {
-                s = s0
-                val maxCols = if (w >= h) 3 else 3
-                while (s > floorS && colsFor(s) > maxCols) s -= 1
-            } else {
-                s = s0
-                while (s > floorS && colsFor(s) > 1) s -= 1
+                val want = dp(40)
+                var c = 1
+                base = fillFor(1)
+                while (c < 3 && base < want) { c += 1; base = fillFor(c) }
             }
         }
-        val ms = (s * 1.25f).toInt()
+        base = base.coerceIn(floorS, capS)
+        var s = (base * (if (multi) userF else min(1f, userF))).toInt().coerceIn(floorS, capS * 2)
+        fun perCol(sz: Int) = max(1, avail / (sz + gap))
+        fun outerK(sz: Int) = max(0, (avail - (sz * 1.1f).toInt()) / (sz + gap))
+        fun colsFor(sz: Int): Int { val rest = n - min(n, outerK(sz)); return if (rest <= 0) 1 else 1 + (rest + perCol(sz) - 1) / perCol(sz) }
+        val maxCols = if (multi) 3 else 1
+        while (s > floorS && colsFor(s) > maxCols) s -= 1
+        val ms = (s * 1.1f).toInt()
         val k = min(n, outerK(s))
         val per = perCol(s)
         val rest = n - k
         val nInner = if (rest <= 0) 0 else (rest + per - 1) / per
         val outerW = max(s, ms)
-        // up / down move, kept between the bars
         val tallest = max(k * (s + gap) + ms, if (nInner > 0) min(rest, per) * (s + gap) else 0)
         val moveWant = (Prefs.rbMove(act, land) * d).toInt()
-        val minBot = barVis + dp(2)
+        val minBot = barVis
         val maxBot = max(minBot, h - topPad - tallest)
         val botPad = (botBase + moveWant).coerceIn(minBot, maxBot)
+        val zs = min(s, dp(60))
         val sig = "$land|$s|$gap|$k|$nInner|${shown.joinToString(",") { it.first }}|$topPad|$botPad|$w|$h"
         if (sig != rightSig) {
             rightSig = sig
             rightColView.removeAllViews(); rightCol2.removeAllViews()
             for (c in extraCols) c.removeAllViews()
-            for (id in slotOrder) { val v = slotView(id) ?: continue; (v.parent as? android.view.ViewGroup)?.removeView(v); v.visibility = View.GONE }
+            for (id in slotOrder + listOf("ZI", "ZO")) { val v = slotView(id) ?: continue; (v.parent as? android.view.ViewGroup)?.removeView(v); v.visibility = View.GONE }
             while (extraCols.size < max(0, nInner - 1)) {
                 val c = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; elevation = dp(30).toFloat() }
                 root.addView(c, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM)); extraCols.add(c)
@@ -354,6 +363,7 @@ class NavSession(
             menuBtn?.let { mb ->
                 (mb.parent as? android.view.ViewGroup)?.removeView(mb)
                 if (mb is TextView) { val o = origTs.getOrPut(mb) { mb.textSize }; mb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, o * ms / dp(50)) }
+                mb.background = Ui.round(pal.card, ms * 0.22f, Color.parseColor("#EF9F27"), dp(2))
                 rightColView.addView(mb, mlp)
             }
             val ol = rightColView.layoutParams as FrameLayout.LayoutParams
@@ -363,8 +373,24 @@ class NavSession(
                 il.gravity = Gravity.END or Gravity.BOTTOM; il.setMargins(0, 0, edge + outerW + gap + ci * (s + gap), botPad); c.layoutParams = il
                 c.visibility = if (ci < nInner) View.VISIBLE else View.GONE
             }
-            NovaLog.info("NAV", "Right buttons: ${n} shown, ${s / d} dp each, menu ${ms / d} dp, ${1 + nInner} column(s) ($k + $rest), size ${(userF * 100).toInt()} %, move ${Prefs.rbMove(act, land)} dp, ${if (land) "landscape" else "portrait"} ${(h / d).toInt()} dp high")
+            // zoom + and - on the left, under Record
+            zoomSize = zs
+            for ((zi, zv) in listOf("ZI" to zinBtn, "ZO" to zoutBtn)) {
+                val v = zv ?: continue
+                if (zi in off) { v.visibility = View.GONE; continue }
+                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                v.visibility = View.VISIBLE
+                val lp = FrameLayout.LayoutParams(zs, zs, Gravity.TOP or Gravity.START)
+                if (v is TextView) { val o = origTs.getOrPut(v) { v.textSize }; v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, o * zs / dp(50)) }
+                v.elevation = dp(30).toFloat()
+                if (!zoomReg || v !in ownViews) { ownViews.add(v); views.add(v) }
+                root.addView(v, lp)
+            }
+            zoomReg = true
+            NovaLog.info("NAV", "Right buttons: ${n} shown, ${s / d} dp each, menu square ${ms / d} dp, ${1 + nInner} column(s) ($k + $rest), size ${(userF * 100).toInt()} %, move ${Prefs.rbMove(act, land)} dp, zoom left ${zs / d} dp, ${if (land) "landscape" else "portrait"} ${(h / d).toInt()} dp high")
         }
+        val leftOn = ("ZI" !in off) || ("ZO" !in off)
+        leftW = if (leftOn) edge + zoomSize + dp(8) else 0
         // the bars always use the full width
         val bsig = "0|0|$barF|$w|$h|$outerW|$nInner|$s"
         if (bsig != barsSig) {
@@ -379,26 +405,42 @@ class NavSession(
         } else {
             bottom.pivotY = bottom.height.toFloat()
         }
-        // simulation bar (left edge): below the lane row, above the scale, shrunk to fit
+        // simulation bar (left edge): to the right of the zoom buttons, below the lane row, above the scale, shrunk to fit
         try {
             simBar?.let { sb ->
-                if (land && sb.height > 0) {
-                    val top2 = topPad
-                    val bot2 = barVis + (dp(44) * uiF).toInt()
-                    val f = min(1f, (h - top2 - bot2).toFloat() / sb.height).coerceAtLeast(0.4f)
+                if (sb.height > 0) {
                     val lp = sb.layoutParams as FrameLayout.LayoutParams
-                    if (lp.topMargin != top2 || lastSimF != f) {
-                        lp.gravity = Gravity.START or Gravity.TOP; lp.setMargins(dp(4), top2, 0, 0); sb.layoutParams = lp
-                        sb.pivotX = 0f; sb.pivotY = 0f; sb.scaleX = f; sb.scaleY = f; lastSimF = f
+                    val ml = max(dp(4), leftW)
+                    if (land) {
+                        val top2 = topPad
+                        val bot2 = barVis + (dp(44) * uiF).toInt()
+                        val f = min(1f, (h - top2 - bot2).toFloat() / sb.height).coerceAtLeast(0.4f)
+                        if (lp.topMargin != top2 || lp.leftMargin != ml || sb.scaleX != f) {
+                            lp.gravity = Gravity.START or Gravity.TOP; lp.setMargins(ml, top2, 0, 0); sb.layoutParams = lp
+                            sb.pivotX = 0f; sb.pivotY = 0f; sb.scaleX = f; sb.scaleY = f
+                        }
+                    } else if (lp.leftMargin != ml || sb.scaleX != 1f) {
+                        lp.gravity = Gravity.START or Gravity.CENTER_VERTICAL; lp.setMargins(ml, 0, 0, dp(40)); sb.layoutParams = lp
+                        sb.scaleX = 1f; sb.scaleY = 1f
                     }
-                } else if (!land && lastSimF != 1f) {
-                    val lp = sb.layoutParams as FrameLayout.LayoutParams
-                    lp.gravity = Gravity.START or Gravity.CENTER_VERTICAL; lp.setMargins(dp(4), 0, 0, dp(40)); sb.layoutParams = lp
-                    sb.scaleX = 1f; sb.scaleY = 1f; lastSimF = 1f
                 }
             }
         } catch (_: Throwable) {}
         placeLane()
+    }
+
+    /** Zoom + and - go under the Record button (called from placeBadge with the same top). */
+    private fun placeZoom(top: Int) {
+        if (zoomSize <= 0) return
+        val gap = dp(4)
+        var y = top + dp(44) + dp(6)
+        for (v in listOf(zinBtn, zoutBtn)) {
+            val x = v ?: continue
+            if (x.visibility != View.VISIBLE || x.parent !== root) continue
+            val lp = x.layoutParams as FrameLayout.LayoutParams
+            if (lp.topMargin != y || lp.leftMargin != dp(8) || lp.width != zoomSize) { lp.width = zoomSize; lp.height = zoomSize; lp.setMargins(dp(8), y, 0, 0); x.layoutParams = lp }
+            y += zoomSize + gap
+        }
     }
 
     private fun sizeBar(v: View, f: Float, room: Int, bottomPivot: Boolean) {
@@ -432,7 +474,8 @@ class NavSession(
         fitRight()
         if (topBox.bottom <= 0) return
         val laneH = if (laneWrap.visibility == View.VISIBLE) (laneWrap.height * barF).toInt() + dp(6) else 0
-        placeRec((topBox.height * barF).toInt() + dp(8) + laneH)
+        val recTop = (topBox.height * barF).toInt() + dp(8) + laneH
+        placeRec(recTop); placeZoom(recTop)
     }
 
     /** Build 189: once a second: the link speed text on the bottom bar and the scale bar. */
