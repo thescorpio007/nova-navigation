@@ -1188,8 +1188,49 @@ open class SettingsActivity : NovaActivity() {
                             Ui.setSub(btnRow, btnSub())
                         }.show()
                 }
-                addCard(listOf(scaleRow, btnRow))
-                addNote("2.16 and 2.17 (build 190): everything above the map follows the screen: the car screen is the 100 % benchmark and other screens are scaled by their height. The two sliders are added on top, one for portrait and one for landscape. 2.17 chooses which buttons show on the right; the column is fixed at the bottom with the Menu button, so fewer buttons shorten it from the top.")
+                fun rbSub() = T.t("Portrait") + " " + Prefs.rbSize(ctx, false) + " %" + " · " + T.t("Landscape") + " " + Prefs.rbSize(ctx, true) + " %"
+                val rbRow = Ui.row(ctx, p, "↕️", "#34A853", "2.18", "Right buttons: size and position", rbSub())
+                rbRow.setOnClickListener {
+                    var sP = Prefs.rbSize(ctx, false); var sL = Prefs.rbSize(ctx, true)
+                    var mP = Prefs.rbMove(ctx, false); var mL = Prefs.rbMove(ctx, true)
+                    val seeks = ArrayList<Triple<android.widget.SeekBar, Int, Int>>()
+                    val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; val q = Ui.dp(ctx, 20); setPadding(q, q / 2, q, 0) }
+                    fun addSeek(title: String, start: Int, lo: Int, step: Int, steps: Int, unit: String, set: (Int) -> Unit) {
+                        val t = TextView(ctx).apply { textSize = 15f; setTextColor(p.text); setPadding(0, Ui.dp(ctx, 10), 0, 0) }
+                        val sb = android.widget.SeekBar(ctx).apply { max = steps; progress = ((start - lo) / step).coerceIn(0, steps) }
+                        fun upd() { val v = lo + sb.progress * step; t.text = T.t(title) + ":  " + (if (unit == "dp" && v > 0) "+" else "") + v + " " + unit }
+                        upd()
+                        sb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, u: Boolean) { set(lo + v * step); upd() }
+                            override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                            override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                        })
+                        box.addView(t); box.addView(sb); seeks.add(Triple(sb, (if (unit == "%") 100 else 0) - lo, step))
+                    }
+                    addSeek("Portrait size", sP, 50, 5, 30, "%") { sP = it }
+                    addSeek("Landscape size", sL, 50, 5, 30, "%") { sL = it }
+                    addSeek("Portrait up / down", mP, -40, 5, 68, "dp") { mP = it }
+                    addSeek("Landscape up / down", mL, -40, 5, 68, "dp") { mL = it }
+                    val colBox = android.widget.CheckBox(ctx).apply { text = T.t("Second column when they do not fit"); isChecked = Prefs.rbCols(ctx); setTextColor(p.text) }
+                    box.addView(colBox)
+                    val hint = TextView(ctx).apply { text = T.t("Size is added on top of the automatic fit. Up / down moves the buttons between the top and bottom bars; they never touch the bars. Menu stays bigger than the others. With the switch off, the buttons shrink to fit one column."); textSize = 13f; setTextColor(p.sub); setPadding(0, Ui.dp(ctx, 8), 0, 0) }
+                    box.addView(hint)
+                    val sv = android.widget.ScrollView(ctx); sv.addView(box)
+                    val dlg = TBuilder(this).setTitle(T.t("Right buttons: size and position")).setView(sv).setNegativeButton("Cancel", null)
+                        .setNeutralButton(T.t("Reset"), null)
+                        .setPositiveButton(T.t("Apply")) { _, _ ->
+                            Prefs.setRb(ctx, sP, sL, mP, mL, colBox.isChecked)
+                            Ui.setSub(rbRow, rbSub())
+                        }.create()
+                    dlg.show()
+                    dlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                        for ((i, e) in seeks.withIndex()) e.first.progress = if (i < 2) 10 else 8
+                        colBox.isChecked = true
+                    }
+                    dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+                }
+                addCard(listOf(scaleRow, btnRow, rbRow))
+                addNote("2.16 and 2.17 (build 190): everything above the map follows the screen: the car screen is the 100 % benchmark and other screens are scaled by their height. The two sliders are added on top, one for portrait and one for landscape. 2.17 chooses which buttons show on the right; the column is fixed at the bottom with the Menu button, so fewer buttons shorten it from the top. 2.18 (build 192) sets the size of the right buttons and moves them up or down, separately for portrait and landscape. When they do not fit in one column Nova adds a second column. The top and bottom bars always use the full width of the screen.")
             }
             "voice" -> {
                 val vls = listOf("en" to "English", "ar" to "العربية", "fr" to "Français")

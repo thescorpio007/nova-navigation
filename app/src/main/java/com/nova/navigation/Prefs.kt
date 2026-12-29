@@ -238,6 +238,12 @@ object Prefs {
     fun setUiPct(c: Context, port: Int, land: Int) = sp(c).edit().putInt("ui_pct_port", port).putInt("ui_pct_land", land).apply()
     fun rightOff(c: Context): Set<String> = (sp(c).getString("right_off", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()
     fun setRightOff(c: Context, v: Set<String>) = sp(c).edit().putString("right_off", v.joinToString(",")).apply()
+    /** Build 192 (Settings 2.18): size (50..200 %) and up/down move (dp) of the right buttons, one value each for portrait and landscape. */
+    fun rbSize(c: Context, land: Boolean) = sp(c).getInt(if (land) "rb_size_land" else "rb_size_port", 100)
+    fun rbMove(c: Context, land: Boolean) = sp(c).getInt(if (land) "rb_move_land" else "rb_move_port", 0)
+    fun rbCols(c: Context) = sp(c).getBoolean("rb_cols", true)
+    fun setRb(c: Context, sizePort: Int, sizeLand: Int, movePort: Int, moveLand: Int, cols: Boolean) = sp(c).edit()
+        .putInt("rb_size_port", sizePort).putInt("rb_size_land", sizeLand).putInt("rb_move_port", movePort).putInt("rb_move_land", moveLand).putBoolean("rb_cols", cols).apply()
     fun linkSpeedShow(c: Context) = sp(c).getBoolean("link_speed_show", true)
     fun setLinkSpeedShow(c: Context, v: Boolean) = sp(c).edit().putBoolean("link_speed_show", v).apply()
     fun carLinkOn(c: Context) = sp(c).getBoolean("carlink_on", false)
@@ -403,7 +409,7 @@ object Prefs {
     /** Build 88: settings that belong to one device (screen, Car link, offline maps, update state). A backup from another device does not replace them. */
     private val DEVICE_PLAIN = setOf(
         "badge_pos", "box_orient", "box_scale", "carlink_addr", "carlink_last", "carlink_name", "carlink_on", "carlink_qr", "carlink_role", "carlink_v55",
-        "car_cmd_on", "link_speed_show", "ui_auto", "ui_pct_port", "ui_pct_land", "right_off", "ft_on", "ft_wifi", "net_share", "net_share_force", "vpn_serve", "car_send", "car_use", "ft_sent", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
+        "car_cmd_on", "link_speed_show", "ui_auto", "ui_pct_port", "ui_pct_land", "right_off", "rb_size_port", "rb_size_land", "rb_move_port", "rb_move_land", "rb_cols", "ft_on", "ft_wifi", "net_share", "net_share_force", "vpn_serve", "car_send", "car_use", "ft_sent", "car_expire", "car_secure_only", "linked_phones", "phone_pos_first", "layout_v1", "offline_meta", "offline_asked_day",
         "auto_map_state", "connector_notice", "connector_until", "defaults_v50", "last_lat", "last_lon", "shut_off",
         "auto_boot", "auto_boot_open", "update_notified", "update_seen", "update_snooze", "pip_on", "saved_full", "storage_asked", "defaults_v100", "defaults_v105"
     )

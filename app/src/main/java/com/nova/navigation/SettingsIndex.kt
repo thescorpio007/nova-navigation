@@ -12,6 +12,7 @@ object SettingsIndex {
         "2.4" to "Icon size",
         "2.16" to "Screen size (buttons and bars)",
         "2.17" to "Right buttons",
+        "2.18" to "Right buttons: size and position",
         "3.1" to "Base map",
         "3.2" to "TomTom traffic flow",
         "3.3" to "TomTom traffic incidents",

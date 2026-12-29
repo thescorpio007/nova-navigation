@@ -269,7 +269,11 @@ class NavSession(
         if (v === satBadge?.view) satBadge?.setSize(px)
     }
 
-    /** One column engine for portrait and landscape; positions depend only on the screen and the settings, never on the banner. */
+    private val extraCols = ArrayList<LinearLayout>()
+    private var laneH0 = 0
+    private var lastSimF = -1f
+
+    /** Build 192: one column engine for portrait and landscape. The bars are always full width; the buttons use only the free space between the two bars, in as many columns as needed. */
     private fun fitRight() {
         if (!::rightColView.isInitialized || !::rightCol2.isInitialized || !::bottom.isInitialized || !::topBox.isInitialized) return
         val w = root.width; val h = root.height
@@ -282,44 +286,69 @@ class NavSession(
         val n = shown.size
         val land = uiLand
         val gap = max(dp(3), (6 * d * uiF).toInt())
-        val floorS = dp(28)
-        var s = max(dp(34), ((if (land) 48 else 50) * d * uiF).toInt())
         val edge = dp(8)
         val barVis = (bottom.height * barF).toInt().let { if (it <= 0) dp(60) else it }
-        val topPad = if (land) dp(4) else (dp(144) * barF).toInt() + dp(8)
-        val botPad = if (land) dp(4) else barVis + dp(44)
-        val avail = h - topPad - botPad
-        var k = n
-        var two = false
-        if (!land) {
-            val fit = ((avail - n * gap) / (n + 1.25f)).toInt()
-            s = max(floorS, min(s, fit))
-        } else {
-            fun fits(sz: Int): Boolean {
-                val m = (sz * 1.25f).toInt()
-                val kk = max(0, (avail - m) / (sz + gap))
-                if (n <= kk) return true
-                return n - kk <= avail / (sz + gap)
+        if (laneWrap.height > 0) laneH0 = laneWrap.height
+        val topPad = if (land) (topBox.height * barF).toInt().let { if (it <= 0) dp(40) else it } + ((if (laneH0 > 0) laneH0 else dp(40)) * barF).toInt() + dp(6)
+                     else (dp(144) * barF).toInt() + dp(8)
+        val botBase = if (land) barVis + dp(4) else barVis + dp(44)
+        val avail = max(dp(60), h - topPad - botBase)
+        val userF = (Prefs.rbSize(act, land).coerceIn(50, 200)) / 100f
+        val s0 = max(dp(24), ((if (land) 48 else 50) * d * uiF * userF).toInt())
+        val multi = Prefs.rbCols(act)
+        val floorS = dp(24)
+        fun perCol(sz: Int) = max(1, avail / (sz + gap))
+        fun outerK(sz: Int) = max(0, (avail - (sz * 1.25f).toInt()) / (sz + gap))
+        fun colsFor(sz: Int): Int { val rest = n - min(n, outerK(sz)); return if (rest <= 0) 1 else 1 + (rest + perCol(sz) - 1) / perCol(sz) }
+        var s = s0
+        val minOne = max(dp(36), (s0 * 0.78f).toInt())
+        var found = false
+        var t = s0
+        while (t >= minOne) { if (colsFor(t) == 1) { s = t; found = true; break }; t -= 1 }
+        if (!found) {
+            if (multi) {
+                s = s0
+                val maxCols = if (w >= h) 3 else 3
+                while (s > floorS && colsFor(s) > maxCols) s -= 1
+            } else {
+                s = s0
+                while (s > floorS && colsFor(s) > 1) s -= 1
             }
-            while (s > floorS && !fits(s)) s -= 1
-            val m = (s * 1.25f).toInt()
-            k = min(n, max(0, (avail - m) / (s + gap)))
-            two = n > k
         }
         val ms = (s * 1.25f).toInt()
+        val k = min(n, outerK(s))
+        val per = perCol(s)
+        val rest = n - k
+        val nInner = if (rest <= 0) 0 else (rest + per - 1) / per
         val outerW = max(s, ms)
-        val sig = "$land|$s|$gap|$k|$two|${shown.joinToString(",") { it.first }}|$topPad|$botPad|$w|$h"
+        // up / down move, kept between the bars
+        val tallest = max(k * (s + gap) + ms, if (nInner > 0) min(rest, per) * (s + gap) else 0)
+        val moveWant = (Prefs.rbMove(act, land) * d).toInt()
+        val minBot = barVis + dp(2)
+        val maxBot = max(minBot, h - topPad - tallest)
+        val botPad = (botBase + moveWant).coerceIn(minBot, maxBot)
+        val sig = "$land|$s|$gap|$k|$nInner|${shown.joinToString(",") { it.first }}|$topPad|$botPad|$w|$h"
         if (sig != rightSig) {
             rightSig = sig
             rightColView.removeAllViews(); rightCol2.removeAllViews()
+            for (c in extraCols) c.removeAllViews()
             for (id in slotOrder) { val v = slotView(id) ?: continue; (v.parent as? android.view.ViewGroup)?.removeView(v); v.visibility = View.GONE }
+            while (extraCols.size < max(0, nInner - 1)) {
+                val c = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; elevation = dp(30).toFloat() }
+                root.addView(c, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM)); extraCols.add(c)
+            }
+            val inner = ArrayList<LinearLayout>(); inner.add(rightCol2); inner.addAll(extraCols)
             for ((i, e) in shown.withIndex()) {
                 val v = e.second
                 v.visibility = View.VISIBLE
                 val lp = LinearLayout.LayoutParams(s, s).apply { bottomMargin = gap }
                 setBtnSize(v, s, lp)
                 if (i < k) rightColView.addView(v, lp)
-                else { if (i == n - 1) lp.bottomMargin = 0; rightCol2.addView(v, lp) }
+                else {
+                    val ci = (i - k) / per
+                    if ((i - k) % per == per - 1 || i == n - 1) lp.bottomMargin = 0
+                    inner[ci].addView(v, lp)
+                }
             }
             val mlp = LinearLayout.LayoutParams(ms, ms).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 0 }
             menuBtn?.let { mb ->
@@ -329,29 +358,46 @@ class NavSession(
             }
             val ol = rightColView.layoutParams as FrameLayout.LayoutParams
             ol.gravity = Gravity.END or Gravity.BOTTOM; ol.setMargins(0, 0, edge, botPad); rightColView.layoutParams = ol
-            val il = rightCol2.layoutParams as FrameLayout.LayoutParams
-            il.gravity = Gravity.END or Gravity.BOTTOM; il.setMargins(0, 0, edge + outerW + gap, botPad); rightCol2.layoutParams = il
-            rightCol2.visibility = if (two) View.VISIBLE else View.GONE
-            NovaLog.info("NAV", "Right buttons: ${n} shown, ${s / d} dp each, menu ${ms / d} dp, ${if (two) "two columns ($k + ${n - k})" else "one column"}, ${if (land) "landscape" else "portrait"} ${(h / d).toInt()} dp high")
+            for ((ci, c) in inner.withIndex()) {
+                val il = c.layoutParams as FrameLayout.LayoutParams
+                il.gravity = Gravity.END or Gravity.BOTTOM; il.setMargins(0, 0, edge + outerW + gap + ci * (s + gap), botPad); c.layoutParams = il
+                c.visibility = if (ci < nInner) View.VISIBLE else View.GONE
+            }
+            NovaLog.info("NAV", "Right buttons: ${n} shown, ${s / d} dp each, menu ${ms / d} dp, ${1 + nInner} column(s) ($k + $rest), size ${(userF * 100).toInt()} %, move ${Prefs.rbMove(act, land)} dp, ${if (land) "landscape" else "portrait"} ${(h / d).toInt()} dp high")
         }
-        val colsW = if (two) edge + outerW + gap + s else edge + outerW
-        val roomBoth = colsW + dp(6)
-        val roomOuter = edge + outerW + dp(6)
-        val innerTop = h - botPad - (n - k) * (s + gap)
-        val roomTop = if (!land) 0 else if (two && innerTop > (dp(144) * barF).toInt() + dp(8)) roomOuter else roomBoth
-        val roomBot = if (land) roomBoth else 0
-        val bsig = "$roomTop|$roomBot|$barF|$w|$h"
+        // the bars always use the full width
+        val bsig = "0|0|$barF|$w|$h|$outerW|$nInner|$s"
         if (bsig != barsSig) {
             barsSig = bsig
-            sizeBar(topBox, barF, roomTop, false)
-            sizeBar(laneWrap, barF, roomTop, false)
-            sizeBar(bottom, barF, roomBot, true)
-            (camChip.layoutParams as FrameLayout.LayoutParams).let { it.rightMargin = roomBot; camChip.layoutParams = it }
-            (offerBox.layoutParams as? FrameLayout.LayoutParams)?.let { it.rightMargin = roomBot + dp(12); offerBox.layoutParams = it }
-            (aiBox.layoutParams as? FrameLayout.LayoutParams)?.let { it.rightMargin = roomBot + dp(12); aiBox.layoutParams = it }
+            sizeBar(topBox, barF, 0, false)
+            sizeBar(laneWrap, barF, 0, false)
+            sizeBar(bottom, barF, 0, true)
+            (camChip.layoutParams as FrameLayout.LayoutParams).let { it.rightMargin = 0; camChip.layoutParams = it }
+            val rm = edge + outerW + (if (nInner > 0) nInner * (s + gap) else 0) + dp(12)
+            (offerBox.layoutParams as? FrameLayout.LayoutParams)?.let { it.rightMargin = rm; offerBox.layoutParams = it }
+            (aiBox.layoutParams as? FrameLayout.LayoutParams)?.let { it.rightMargin = rm; aiBox.layoutParams = it }
         } else {
             bottom.pivotY = bottom.height.toFloat()
         }
+        // simulation bar (left edge): below the lane row, above the scale, shrunk to fit
+        try {
+            simBar?.let { sb ->
+                if (land && sb.height > 0) {
+                    val top2 = topPad
+                    val bot2 = barVis + (dp(44) * uiF).toInt()
+                    val f = min(1f, (h - top2 - bot2).toFloat() / sb.height).coerceAtLeast(0.4f)
+                    val lp = sb.layoutParams as FrameLayout.LayoutParams
+                    if (lp.topMargin != top2 || lastSimF != f) {
+                        lp.gravity = Gravity.START or Gravity.TOP; lp.setMargins(dp(4), top2, 0, 0); sb.layoutParams = lp
+                        sb.pivotX = 0f; sb.pivotY = 0f; sb.scaleX = f; sb.scaleY = f; lastSimF = f
+                    }
+                } else if (!land && lastSimF != 1f) {
+                    val lp = sb.layoutParams as FrameLayout.LayoutParams
+                    lp.gravity = Gravity.START or Gravity.CENTER_VERTICAL; lp.setMargins(dp(4), 0, 0, dp(40)); sb.layoutParams = lp
+                    sb.scaleX = 1f; sb.scaleY = 1f; lastSimF = 1f
+                }
+            }
+        } catch (_: Throwable) {}
         placeLane()
     }
 
@@ -2683,7 +2729,7 @@ class NavSession(
                 if (laneWrap.visibility == View.VISIBLE) avoid.add(rectOf(laneWrap, bubbleLayer).also { it.inset(-dp(8).toFloat(), -dp(8).toFloat()) })
                 avoid.add(rectOf(bottom, bubbleLayer))
                 avoid.add(rectOf(rightColView, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
-                if (rightCol2.visibility == View.VISIBLE) avoid.add(rectOf(rightCol2, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
+                for (c in listOf(rightCol2) + extraCols) if (c.visibility == View.VISIBLE) avoid.add(rectOf(c, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
                 avoid.add(rectOf(markerView, bubbleLayer).also { it.inset(-dp(14).toFloat(), -dp(14).toFloat()) })
                 backBtn.takeIf { it.visibility == View.VISIBLE }?.let { avoid.add(rectOf(it, bubbleLayer)) }
             } catch (_: Throwable) {
