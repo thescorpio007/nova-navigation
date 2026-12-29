@@ -1,859 +1,914 @@
 [
-{
-"id": "ARE",
-"name": "United Arab Emirates",
-"pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
-"bbox": [
-51.4,
-22.4,
-56.6,
-26.2
-]
-},
-{
-"id": "albania",
-"name": "Albania",
-"pbf": "https://download.geofabrik.de/europe/albania-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "andorra",
-"name": "Andorra",
-"pbf": "https://download.geofabrik.de/europe/andorra-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "austria",
-"name": "Austria",
-"pbf": "https://download.geofabrik.de/europe/austria-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "belarus",
-"name": "Belarus",
-"pbf": "https://download.geofabrik.de/europe/belarus-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "belgium",
-"name": "Belgium",
-"pbf": "https://download.geofabrik.de/europe/belgium-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "bosnia-herzegovina",
-"name": "Bosnia Herzegovina",
-"pbf": "https://download.geofabrik.de/europe/bosnia-herzegovina-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "bulgaria",
-"name": "Bulgaria",
-"pbf": "https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "croatia",
-"name": "Croatia",
-"pbf": "https://download.geofabrik.de/europe/croatia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "cyprus",
-"name": "Cyprus",
-"pbf": "https://download.geofabrik.de/europe/cyprus-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "czech-republic",
-"name": "Czech Republic",
-"pbf": "https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "denmark",
-"name": "Denmark",
-"pbf": "https://download.geofabrik.de/europe/denmark-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "estonia",
-"name": "Estonia",
-"pbf": "https://download.geofabrik.de/europe/estonia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "faroe-islands",
-"name": "Faroe Islands",
-"pbf": "https://download.geofabrik.de/europe/faroe-islands-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "finland",
-"name": "Finland",
-"pbf": "https://download.geofabrik.de/europe/finland-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "georgia",
-"name": "Georgia",
-"pbf": "https://download.geofabrik.de/europe/georgia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "greece",
-"name": "Greece",
-"pbf": "https://download.geofabrik.de/europe/greece-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "hungary",
-"name": "Hungary",
-"pbf": "https://download.geofabrik.de/europe/hungary-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "iceland",
-"name": "Iceland",
-"pbf": "https://download.geofabrik.de/europe/iceland-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "isle-of-man",
-"name": "Isle Of Man",
-"pbf": "https://download.geofabrik.de/europe/isle-of-man-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "italy",
-"name": "Italy",
-"pbf": "https://download.geofabrik.de/europe/italy-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "kosovo",
-"name": "Kosovo",
-"pbf": "https://download.geofabrik.de/europe/kosovo-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "latvia",
-"name": "Latvia",
-"pbf": "https://download.geofabrik.de/europe/latvia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "liechtenstein",
-"name": "Liechtenstein",
-"pbf": "https://download.geofabrik.de/europe/liechtenstein-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "lithuania",
-"name": "Lithuania",
-"pbf": "https://download.geofabrik.de/europe/lithuania-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "luxembourg",
-"name": "Luxembourg",
-"pbf": "https://download.geofabrik.de/europe/luxembourg-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "macedonia",
-"name": "Macedonia",
-"pbf": "https://download.geofabrik.de/europe/macedonia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "malta",
-"name": "Malta",
-"pbf": "https://download.geofabrik.de/europe/malta-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "moldova",
-"name": "Moldova",
-"pbf": "https://download.geofabrik.de/europe/moldova-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "monaco",
-"name": "Monaco",
-"pbf": "https://download.geofabrik.de/europe/monaco-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "montenegro",
-"name": "Montenegro",
-"pbf": "https://download.geofabrik.de/europe/montenegro-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "netherlands",
-"name": "Netherlands",
-"pbf": "https://download.geofabrik.de/europe/netherlands-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "norway",
-"name": "Norway",
-"pbf": "https://download.geofabrik.de/europe/norway-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "poland",
-"name": "Poland",
-"pbf": "https://download.geofabrik.de/europe/poland-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "portugal",
-"name": "Portugal",
-"pbf": "https://download.geofabrik.de/europe/portugal-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "romania",
-"name": "Romania",
-"pbf": "https://download.geofabrik.de/europe/romania-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "serbia",
-"name": "Serbia",
-"pbf": "https://download.geofabrik.de/europe/serbia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "slovakia",
-"name": "Slovakia",
-"pbf": "https://download.geofabrik.de/europe/slovakia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "slovenia",
-"name": "Slovenia",
-"pbf": "https://download.geofabrik.de/europe/slovenia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "spain",
-"name": "Spain",
-"pbf": "https://download.geofabrik.de/europe/spain-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "sweden",
-"name": "Sweden",
-"pbf": "https://download.geofabrik.de/europe/sweden-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "switzerland",
-"name": "Switzerland",
-"pbf": "https://download.geofabrik.de/europe/switzerland-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "ukraine",
-"name": "Ukraine",
-"pbf": "https://download.geofabrik.de/europe/ukraine-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "ireland-and-northern-ireland",
-"name": "Ireland And Northern Ireland",
-"pbf": "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "azores",
-"name": "Azores",
-"pbf": "https://download.geofabrik.de/europe/azores-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "afghanistan",
-"name": "Afghanistan",
-"pbf": "https://download.geofabrik.de/asia/afghanistan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "armenia",
-"name": "Armenia",
-"pbf": "https://download.geofabrik.de/asia/armenia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "azerbaijan",
-"name": "Azerbaijan",
-"pbf": "https://download.geofabrik.de/asia/azerbaijan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "bangladesh",
-"name": "Bangladesh",
-"pbf": "https://download.geofabrik.de/asia/bangladesh-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "bhutan",
-"name": "Bhutan",
-"pbf": "https://download.geofabrik.de/asia/bhutan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "cambodia",
-"name": "Cambodia",
-"pbf": "https://download.geofabrik.de/asia/cambodia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "iran",
-"name": "Iran",
-"pbf": "https://download.geofabrik.de/asia/iran-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "iraq",
-"name": "Iraq",
-"pbf": "https://download.geofabrik.de/asia/iraq-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "israel-and-palestine",
-"name": "Israel And Palestine",
-"pbf": "https://download.geofabrik.de/asia/israel-and-palestine-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "jordan",
-"name": "Jordan",
-"pbf": "https://download.geofabrik.de/asia/jordan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "kazakhstan",
-"name": "Kazakhstan",
-"pbf": "https://download.geofabrik.de/asia/kazakhstan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "kyrgyzstan",
-"name": "Kyrgyzstan",
-"pbf": "https://download.geofabrik.de/asia/kyrgyzstan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "laos",
-"name": "Laos",
-"pbf": "https://download.geofabrik.de/asia/laos-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "lebanon",
-"name": "Lebanon",
-"pbf": "https://download.geofabrik.de/asia/lebanon-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "malaysia-singapore-brunei",
-"name": "Malaysia Singapore Brunei",
-"pbf": "https://download.geofabrik.de/asia/malaysia-singapore-brunei-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "maldives",
-"name": "Maldives",
-"pbf": "https://download.geofabrik.de/asia/maldives-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "mongolia",
-"name": "Mongolia",
-"pbf": "https://download.geofabrik.de/asia/mongolia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "myanmar",
-"name": "Myanmar",
-"pbf": "https://download.geofabrik.de/asia/myanmar-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "nepal",
-"name": "Nepal",
-"pbf": "https://download.geofabrik.de/asia/nepal-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "pakistan",
-"name": "Pakistan",
-"pbf": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "philippines",
-"name": "Philippines",
-"pbf": "https://download.geofabrik.de/asia/philippines-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "south-korea",
-"name": "South Korea",
-"pbf": "https://download.geofabrik.de/asia/south-korea-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "sri-lanka",
-"name": "Sri Lanka",
-"pbf": "https://download.geofabrik.de/asia/sri-lanka-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "syria",
-"name": "Syria",
-"pbf": "https://download.geofabrik.de/asia/syria-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "taiwan",
-"name": "Taiwan",
-"pbf": "https://download.geofabrik.de/asia/taiwan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "tajikistan",
-"name": "Tajikistan",
-"pbf": "https://download.geofabrik.de/asia/tajikistan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "thailand",
-"name": "Thailand",
-"pbf": "https://download.geofabrik.de/asia/thailand-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "turkmenistan",
-"name": "Turkmenistan",
-"pbf": "https://download.geofabrik.de/asia/turkmenistan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "uzbekistan",
-"name": "Uzbekistan",
-"pbf": "https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "vietnam",
-"name": "Vietnam",
-"pbf": "https://download.geofabrik.de/asia/vietnam-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "yemen",
-"name": "Yemen",
-"pbf": "https://download.geofabrik.de/asia/yemen-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "japan",
-"name": "Japan",
-"pbf": "https://download.geofabrik.de/asia/japan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "algeria",
-"name": "Algeria",
-"pbf": "https://download.geofabrik.de/africa/algeria-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "angola",
-"name": "Angola",
-"pbf": "https://download.geofabrik.de/africa/angola-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "benin",
-"name": "Benin",
-"pbf": "https://download.geofabrik.de/africa/benin-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "botswana",
-"name": "Botswana",
-"pbf": "https://download.geofabrik.de/africa/botswana-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "burkina-faso",
-"name": "Burkina Faso",
-"pbf": "https://download.geofabrik.de/africa/burkina-faso-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "burundi",
-"name": "Burundi",
-"pbf": "https://download.geofabrik.de/africa/burundi-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "cameroon",
-"name": "Cameroon",
-"pbf": "https://download.geofabrik.de/africa/cameroon-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "cape-verde",
-"name": "Cape Verde",
-"pbf": "https://download.geofabrik.de/africa/cape-verde-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "central-african-republic",
-"name": "Central African Republic",
-"pbf": "https://download.geofabrik.de/africa/central-african-republic-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "chad",
-"name": "Chad",
-"pbf": "https://download.geofabrik.de/africa/chad-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "comores",
-"name": "Comores",
-"pbf": "https://download.geofabrik.de/africa/comores-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "congo-brazzaville",
-"name": "Congo Brazzaville",
-"pbf": "https://download.geofabrik.de/africa/congo-brazzaville-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "congo-democratic-republic",
-"name": "Congo Democratic Republic",
-"pbf": "https://download.geofabrik.de/africa/congo-democratic-republic-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "djibouti",
-"name": "Djibouti",
-"pbf": "https://download.geofabrik.de/africa/djibouti-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "egypt",
-"name": "Egypt",
-"pbf": "https://download.geofabrik.de/africa/egypt-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "equatorial-guinea",
-"name": "Equatorial Guinea",
-"pbf": "https://download.geofabrik.de/africa/equatorial-guinea-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "eritrea",
-"name": "Eritrea",
-"pbf": "https://download.geofabrik.de/africa/eritrea-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "ethiopia",
-"name": "Ethiopia",
-"pbf": "https://download.geofabrik.de/africa/ethiopia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "gabon",
-"name": "Gabon",
-"pbf": "https://download.geofabrik.de/africa/gabon-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "ghana",
-"name": "Ghana",
-"pbf": "https://download.geofabrik.de/africa/ghana-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "guinea",
-"name": "Guinea",
-"pbf": "https://download.geofabrik.de/africa/guinea-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "guinea-bissau",
-"name": "Guinea Bissau",
-"pbf": "https://download.geofabrik.de/africa/guinea-bissau-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "ivory-coast",
-"name": "Ivory Coast",
-"pbf": "https://download.geofabrik.de/africa/ivory-coast-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "kenya",
-"name": "Kenya",
-"pbf": "https://download.geofabrik.de/africa/kenya-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "lesotho",
-"name": "Lesotho",
-"pbf": "https://download.geofabrik.de/africa/lesotho-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "liberia",
-"name": "Liberia",
-"pbf": "https://download.geofabrik.de/africa/liberia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "libya",
-"name": "Libya",
-"pbf": "https://download.geofabrik.de/africa/libya-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "madagascar",
-"name": "Madagascar",
-"pbf": "https://download.geofabrik.de/africa/madagascar-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "malawi",
-"name": "Malawi",
-"pbf": "https://download.geofabrik.de/africa/malawi-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "mali",
-"name": "Mali",
-"pbf": "https://download.geofabrik.de/africa/mali-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "mauritania",
-"name": "Mauritania",
-"pbf": "https://download.geofabrik.de/africa/mauritania-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "mauritius",
-"name": "Mauritius",
-"pbf": "https://download.geofabrik.de/africa/mauritius-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "morocco",
-"name": "Morocco",
-"pbf": "https://download.geofabrik.de/africa/morocco-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "mozambique",
-"name": "Mozambique",
-"pbf": "https://download.geofabrik.de/africa/mozambique-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "namibia",
-"name": "Namibia",
-"pbf": "https://download.geofabrik.de/africa/namibia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "niger",
-"name": "Niger",
-"pbf": "https://download.geofabrik.de/africa/niger-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "nigeria",
-"name": "Nigeria",
-"pbf": "https://download.geofabrik.de/africa/nigeria-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "rwanda",
-"name": "Rwanda",
-"pbf": "https://download.geofabrik.de/africa/rwanda-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "senegal-and-gambia",
-"name": "Senegal And Gambia",
-"pbf": "https://download.geofabrik.de/africa/senegal-and-gambia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "seychelles",
-"name": "Seychelles",
-"pbf": "https://download.geofabrik.de/africa/seychelles-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "sierra-leone",
-"name": "Sierra Leone",
-"pbf": "https://download.geofabrik.de/africa/sierra-leone-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "somalia",
-"name": "Somalia",
-"pbf": "https://download.geofabrik.de/africa/somalia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "south-africa",
-"name": "South Africa",
-"pbf": "https://download.geofabrik.de/africa/south-africa-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "south-sudan",
-"name": "South Sudan",
-"pbf": "https://download.geofabrik.de/africa/south-sudan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "sudan",
-"name": "Sudan",
-"pbf": "https://download.geofabrik.de/africa/sudan-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "swaziland",
-"name": "Swaziland",
-"pbf": "https://download.geofabrik.de/africa/swaziland-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "tanzania",
-"name": "Tanzania",
-"pbf": "https://download.geofabrik.de/africa/tanzania-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "togo",
-"name": "Togo",
-"pbf": "https://download.geofabrik.de/africa/togo-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "tunisia",
-"name": "Tunisia",
-"pbf": "https://download.geofabrik.de/africa/tunisia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "uganda",
-"name": "Uganda",
-"pbf": "https://download.geofabrik.de/africa/uganda-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "zambia",
-"name": "Zambia",
-"pbf": "https://download.geofabrik.de/africa/zambia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "zimbabwe",
-"name": "Zimbabwe",
-"pbf": "https://download.geofabrik.de/africa/zimbabwe-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "turkey",
-"name": "Turkey",
-"pbf": "https://download.geofabrik.de/europe/turkey-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "canada",
-"name": "Canada",
-"pbf": "https://download.geofabrik.de/north-america/canada-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "mexico",
-"name": "Mexico",
-"pbf": "https://download.geofabrik.de/north-america/mexico-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "argentina",
-"name": "Argentina",
-"pbf": "https://download.geofabrik.de/south-america/argentina-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "bolivia",
-"name": "Bolivia",
-"pbf": "https://download.geofabrik.de/south-america/bolivia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "chile",
-"name": "Chile",
-"pbf": "https://download.geofabrik.de/south-america/chile-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "colombia",
-"name": "Colombia",
-"pbf": "https://download.geofabrik.de/south-america/colombia-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "ecuador",
-"name": "Ecuador",
-"pbf": "https://download.geofabrik.de/south-america/ecuador-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "paraguay",
-"name": "Paraguay",
-"pbf": "https://download.geofabrik.de/south-america/paraguay-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "peru",
-"name": "Peru",
-"pbf": "https://download.geofabrik.de/south-america/peru-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "suriname",
-"name": "Suriname",
-"pbf": "https://download.geofabrik.de/south-america/suriname-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "uruguay",
-"name": "Uruguay",
-"pbf": "https://download.geofabrik.de/south-america/uruguay-latest.osm.pbf",
-"bbox": null
-},
-{
-"id": "venezuela",
-"name": "Venezuela",
-"pbf": "https://download.geofabrik.de/south-america/venezuela-latest.osm.pbf",
-"bbox": null
-}
+ {
+  "id": "ARE",
+  "name": "United Arab Emirates",
+  "pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+  "bbox": [
+   51.4,
+   22.4,
+   56.6,
+   26.2
+  ]
+ },
+ {
+  "id": "OMN",
+  "name": "Oman",
+  "pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+  "bbox": [
+   51.8,
+   16.6,
+   60.0,
+   26.5
+  ]
+ },
+ {
+  "id": "QAT",
+  "name": "Qatar",
+  "pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+  "bbox": [
+   50.6,
+   24.4,
+   51.7,
+   26.3
+  ]
+ },
+ {
+  "id": "KWT",
+  "name": "Kuwait",
+  "pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+  "bbox": [
+   46.4,
+   28.4,
+   48.6,
+   30.2
+  ]
+ },
+ {
+  "id": "BHR",
+  "name": "Bahrain",
+  "pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+  "bbox": [
+   50.3,
+   25.5,
+   50.9,
+   26.4
+  ]
+ },
+ {
+  "id": "SAU",
+  "name": "Saudi Arabia",
+  "pbf": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+  "bbox": [
+   34.4,
+   15.5,
+   55.8,
+   32.3
+  ]
+ },
+ {
+  "id": "albania",
+  "name": "Albania",
+  "pbf": "https://download.geofabrik.de/europe/albania-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "andorra",
+  "name": "Andorra",
+  "pbf": "https://download.geofabrik.de/europe/andorra-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "austria",
+  "name": "Austria",
+  "pbf": "https://download.geofabrik.de/europe/austria-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "belarus",
+  "name": "Belarus",
+  "pbf": "https://download.geofabrik.de/europe/belarus-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "belgium",
+  "name": "Belgium",
+  "pbf": "https://download.geofabrik.de/europe/belgium-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "bosnia-herzegovina",
+  "name": "Bosnia Herzegovina",
+  "pbf": "https://download.geofabrik.de/europe/bosnia-herzegovina-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "bulgaria",
+  "name": "Bulgaria",
+  "pbf": "https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "croatia",
+  "name": "Croatia",
+  "pbf": "https://download.geofabrik.de/europe/croatia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "cyprus",
+  "name": "Cyprus",
+  "pbf": "https://download.geofabrik.de/europe/cyprus-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "czech-republic",
+  "name": "Czech Republic",
+  "pbf": "https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "denmark",
+  "name": "Denmark",
+  "pbf": "https://download.geofabrik.de/europe/denmark-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "estonia",
+  "name": "Estonia",
+  "pbf": "https://download.geofabrik.de/europe/estonia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "faroe-islands",
+  "name": "Faroe Islands",
+  "pbf": "https://download.geofabrik.de/europe/faroe-islands-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "finland",
+  "name": "Finland",
+  "pbf": "https://download.geofabrik.de/europe/finland-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "georgia",
+  "name": "Georgia",
+  "pbf": "https://download.geofabrik.de/europe/georgia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "greece",
+  "name": "Greece",
+  "pbf": "https://download.geofabrik.de/europe/greece-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "hungary",
+  "name": "Hungary",
+  "pbf": "https://download.geofabrik.de/europe/hungary-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "iceland",
+  "name": "Iceland",
+  "pbf": "https://download.geofabrik.de/europe/iceland-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "isle-of-man",
+  "name": "Isle Of Man",
+  "pbf": "https://download.geofabrik.de/europe/isle-of-man-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "italy",
+  "name": "Italy",
+  "pbf": "https://download.geofabrik.de/europe/italy-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "kosovo",
+  "name": "Kosovo",
+  "pbf": "https://download.geofabrik.de/europe/kosovo-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "latvia",
+  "name": "Latvia",
+  "pbf": "https://download.geofabrik.de/europe/latvia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "liechtenstein",
+  "name": "Liechtenstein",
+  "pbf": "https://download.geofabrik.de/europe/liechtenstein-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "lithuania",
+  "name": "Lithuania",
+  "pbf": "https://download.geofabrik.de/europe/lithuania-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "luxembourg",
+  "name": "Luxembourg",
+  "pbf": "https://download.geofabrik.de/europe/luxembourg-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "macedonia",
+  "name": "Macedonia",
+  "pbf": "https://download.geofabrik.de/europe/macedonia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "malta",
+  "name": "Malta",
+  "pbf": "https://download.geofabrik.de/europe/malta-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "moldova",
+  "name": "Moldova",
+  "pbf": "https://download.geofabrik.de/europe/moldova-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "monaco",
+  "name": "Monaco",
+  "pbf": "https://download.geofabrik.de/europe/monaco-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "montenegro",
+  "name": "Montenegro",
+  "pbf": "https://download.geofabrik.de/europe/montenegro-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "netherlands",
+  "name": "Netherlands",
+  "pbf": "https://download.geofabrik.de/europe/netherlands-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "norway",
+  "name": "Norway",
+  "pbf": "https://download.geofabrik.de/europe/norway-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "poland",
+  "name": "Poland",
+  "pbf": "https://download.geofabrik.de/europe/poland-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "portugal",
+  "name": "Portugal",
+  "pbf": "https://download.geofabrik.de/europe/portugal-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "romania",
+  "name": "Romania",
+  "pbf": "https://download.geofabrik.de/europe/romania-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "serbia",
+  "name": "Serbia",
+  "pbf": "https://download.geofabrik.de/europe/serbia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "slovakia",
+  "name": "Slovakia",
+  "pbf": "https://download.geofabrik.de/europe/slovakia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "slovenia",
+  "name": "Slovenia",
+  "pbf": "https://download.geofabrik.de/europe/slovenia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "spain",
+  "name": "Spain",
+  "pbf": "https://download.geofabrik.de/europe/spain-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "sweden",
+  "name": "Sweden",
+  "pbf": "https://download.geofabrik.de/europe/sweden-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "switzerland",
+  "name": "Switzerland",
+  "pbf": "https://download.geofabrik.de/europe/switzerland-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "ukraine",
+  "name": "Ukraine",
+  "pbf": "https://download.geofabrik.de/europe/ukraine-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "ireland-and-northern-ireland",
+  "name": "Ireland And Northern Ireland",
+  "pbf": "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "azores",
+  "name": "Azores",
+  "pbf": "https://download.geofabrik.de/europe/azores-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "afghanistan",
+  "name": "Afghanistan",
+  "pbf": "https://download.geofabrik.de/asia/afghanistan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "armenia",
+  "name": "Armenia",
+  "pbf": "https://download.geofabrik.de/asia/armenia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "azerbaijan",
+  "name": "Azerbaijan",
+  "pbf": "https://download.geofabrik.de/asia/azerbaijan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "bangladesh",
+  "name": "Bangladesh",
+  "pbf": "https://download.geofabrik.de/asia/bangladesh-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "bhutan",
+  "name": "Bhutan",
+  "pbf": "https://download.geofabrik.de/asia/bhutan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "cambodia",
+  "name": "Cambodia",
+  "pbf": "https://download.geofabrik.de/asia/cambodia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "iran",
+  "name": "Iran",
+  "pbf": "https://download.geofabrik.de/asia/iran-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "iraq",
+  "name": "Iraq",
+  "pbf": "https://download.geofabrik.de/asia/iraq-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "israel-and-palestine",
+  "name": "Israel And Palestine",
+  "pbf": "https://download.geofabrik.de/asia/israel-and-palestine-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "jordan",
+  "name": "Jordan",
+  "pbf": "https://download.geofabrik.de/asia/jordan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "kazakhstan",
+  "name": "Kazakhstan",
+  "pbf": "https://download.geofabrik.de/asia/kazakhstan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "kyrgyzstan",
+  "name": "Kyrgyzstan",
+  "pbf": "https://download.geofabrik.de/asia/kyrgyzstan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "laos",
+  "name": "Laos",
+  "pbf": "https://download.geofabrik.de/asia/laos-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "lebanon",
+  "name": "Lebanon",
+  "pbf": "https://download.geofabrik.de/asia/lebanon-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "malaysia-singapore-brunei",
+  "name": "Malaysia Singapore Brunei",
+  "pbf": "https://download.geofabrik.de/asia/malaysia-singapore-brunei-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "maldives",
+  "name": "Maldives",
+  "pbf": "https://download.geofabrik.de/asia/maldives-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "mongolia",
+  "name": "Mongolia",
+  "pbf": "https://download.geofabrik.de/asia/mongolia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "myanmar",
+  "name": "Myanmar",
+  "pbf": "https://download.geofabrik.de/asia/myanmar-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "nepal",
+  "name": "Nepal",
+  "pbf": "https://download.geofabrik.de/asia/nepal-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "pakistan",
+  "name": "Pakistan",
+  "pbf": "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "philippines",
+  "name": "Philippines",
+  "pbf": "https://download.geofabrik.de/asia/philippines-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "south-korea",
+  "name": "South Korea",
+  "pbf": "https://download.geofabrik.de/asia/south-korea-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "sri-lanka",
+  "name": "Sri Lanka",
+  "pbf": "https://download.geofabrik.de/asia/sri-lanka-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "syria",
+  "name": "Syria",
+  "pbf": "https://download.geofabrik.de/asia/syria-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "taiwan",
+  "name": "Taiwan",
+  "pbf": "https://download.geofabrik.de/asia/taiwan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "tajikistan",
+  "name": "Tajikistan",
+  "pbf": "https://download.geofabrik.de/asia/tajikistan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "thailand",
+  "name": "Thailand",
+  "pbf": "https://download.geofabrik.de/asia/thailand-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "turkmenistan",
+  "name": "Turkmenistan",
+  "pbf": "https://download.geofabrik.de/asia/turkmenistan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "uzbekistan",
+  "name": "Uzbekistan",
+  "pbf": "https://download.geofabrik.de/asia/uzbekistan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "vietnam",
+  "name": "Vietnam",
+  "pbf": "https://download.geofabrik.de/asia/vietnam-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "yemen",
+  "name": "Yemen",
+  "pbf": "https://download.geofabrik.de/asia/yemen-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "japan",
+  "name": "Japan",
+  "pbf": "https://download.geofabrik.de/asia/japan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "algeria",
+  "name": "Algeria",
+  "pbf": "https://download.geofabrik.de/africa/algeria-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "angola",
+  "name": "Angola",
+  "pbf": "https://download.geofabrik.de/africa/angola-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "benin",
+  "name": "Benin",
+  "pbf": "https://download.geofabrik.de/africa/benin-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "botswana",
+  "name": "Botswana",
+  "pbf": "https://download.geofabrik.de/africa/botswana-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "burkina-faso",
+  "name": "Burkina Faso",
+  "pbf": "https://download.geofabrik.de/africa/burkina-faso-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "burundi",
+  "name": "Burundi",
+  "pbf": "https://download.geofabrik.de/africa/burundi-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "cameroon",
+  "name": "Cameroon",
+  "pbf": "https://download.geofabrik.de/africa/cameroon-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "cape-verde",
+  "name": "Cape Verde",
+  "pbf": "https://download.geofabrik.de/africa/cape-verde-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "central-african-republic",
+  "name": "Central African Republic",
+  "pbf": "https://download.geofabrik.de/africa/central-african-republic-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "chad",
+  "name": "Chad",
+  "pbf": "https://download.geofabrik.de/africa/chad-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "comores",
+  "name": "Comores",
+  "pbf": "https://download.geofabrik.de/africa/comores-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "congo-brazzaville",
+  "name": "Congo Brazzaville",
+  "pbf": "https://download.geofabrik.de/africa/congo-brazzaville-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "congo-democratic-republic",
+  "name": "Congo Democratic Republic",
+  "pbf": "https://download.geofabrik.de/africa/congo-democratic-republic-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "djibouti",
+  "name": "Djibouti",
+  "pbf": "https://download.geofabrik.de/africa/djibouti-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "egypt",
+  "name": "Egypt",
+  "pbf": "https://download.geofabrik.de/africa/egypt-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "equatorial-guinea",
+  "name": "Equatorial Guinea",
+  "pbf": "https://download.geofabrik.de/africa/equatorial-guinea-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "eritrea",
+  "name": "Eritrea",
+  "pbf": "https://download.geofabrik.de/africa/eritrea-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "ethiopia",
+  "name": "Ethiopia",
+  "pbf": "https://download.geofabrik.de/africa/ethiopia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "gabon",
+  "name": "Gabon",
+  "pbf": "https://download.geofabrik.de/africa/gabon-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "ghana",
+  "name": "Ghana",
+  "pbf": "https://download.geofabrik.de/africa/ghana-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "guinea",
+  "name": "Guinea",
+  "pbf": "https://download.geofabrik.de/africa/guinea-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "guinea-bissau",
+  "name": "Guinea Bissau",
+  "pbf": "https://download.geofabrik.de/africa/guinea-bissau-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "ivory-coast",
+  "name": "Ivory Coast",
+  "pbf": "https://download.geofabrik.de/africa/ivory-coast-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "kenya",
+  "name": "Kenya",
+  "pbf": "https://download.geofabrik.de/africa/kenya-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "lesotho",
+  "name": "Lesotho",
+  "pbf": "https://download.geofabrik.de/africa/lesotho-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "liberia",
+  "name": "Liberia",
+  "pbf": "https://download.geofabrik.de/africa/liberia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "libya",
+  "name": "Libya",
+  "pbf": "https://download.geofabrik.de/africa/libya-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "madagascar",
+  "name": "Madagascar",
+  "pbf": "https://download.geofabrik.de/africa/madagascar-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "malawi",
+  "name": "Malawi",
+  "pbf": "https://download.geofabrik.de/africa/malawi-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "mali",
+  "name": "Mali",
+  "pbf": "https://download.geofabrik.de/africa/mali-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "mauritania",
+  "name": "Mauritania",
+  "pbf": "https://download.geofabrik.de/africa/mauritania-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "mauritius",
+  "name": "Mauritius",
+  "pbf": "https://download.geofabrik.de/africa/mauritius-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "morocco",
+  "name": "Morocco",
+  "pbf": "https://download.geofabrik.de/africa/morocco-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "mozambique",
+  "name": "Mozambique",
+  "pbf": "https://download.geofabrik.de/africa/mozambique-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "namibia",
+  "name": "Namibia",
+  "pbf": "https://download.geofabrik.de/africa/namibia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "niger",
+  "name": "Niger",
+  "pbf": "https://download.geofabrik.de/africa/niger-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "nigeria",
+  "name": "Nigeria",
+  "pbf": "https://download.geofabrik.de/africa/nigeria-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "rwanda",
+  "name": "Rwanda",
+  "pbf": "https://download.geofabrik.de/africa/rwanda-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "senegal-and-gambia",
+  "name": "Senegal And Gambia",
+  "pbf": "https://download.geofabrik.de/africa/senegal-and-gambia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "seychelles",
+  "name": "Seychelles",
+  "pbf": "https://download.geofabrik.de/africa/seychelles-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "sierra-leone",
+  "name": "Sierra Leone",
+  "pbf": "https://download.geofabrik.de/africa/sierra-leone-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "somalia",
+  "name": "Somalia",
+  "pbf": "https://download.geofabrik.de/africa/somalia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "south-africa",
+  "name": "South Africa",
+  "pbf": "https://download.geofabrik.de/africa/south-africa-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "south-sudan",
+  "name": "South Sudan",
+  "pbf": "https://download.geofabrik.de/africa/south-sudan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "sudan",
+  "name": "Sudan",
+  "pbf": "https://download.geofabrik.de/africa/sudan-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "swaziland",
+  "name": "Swaziland",
+  "pbf": "https://download.geofabrik.de/africa/swaziland-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "tanzania",
+  "name": "Tanzania",
+  "pbf": "https://download.geofabrik.de/africa/tanzania-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "togo",
+  "name": "Togo",
+  "pbf": "https://download.geofabrik.de/africa/togo-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "tunisia",
+  "name": "Tunisia",
+  "pbf": "https://download.geofabrik.de/africa/tunisia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "uganda",
+  "name": "Uganda",
+  "pbf": "https://download.geofabrik.de/africa/uganda-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "zambia",
+  "name": "Zambia",
+  "pbf": "https://download.geofabrik.de/africa/zambia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "zimbabwe",
+  "name": "Zimbabwe",
+  "pbf": "https://download.geofabrik.de/africa/zimbabwe-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "turkey",
+  "name": "Turkey",
+  "pbf": "https://download.geofabrik.de/europe/turkey-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "canada",
+  "name": "Canada",
+  "pbf": "https://download.geofabrik.de/north-america/canada-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "mexico",
+  "name": "Mexico",
+  "pbf": "https://download.geofabrik.de/north-america/mexico-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "argentina",
+  "name": "Argentina",
+  "pbf": "https://download.geofabrik.de/south-america/argentina-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "bolivia",
+  "name": "Bolivia",
+  "pbf": "https://download.geofabrik.de/south-america/bolivia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "chile",
+  "name": "Chile",
+  "pbf": "https://download.geofabrik.de/south-america/chile-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "colombia",
+  "name": "Colombia",
+  "pbf": "https://download.geofabrik.de/south-america/colombia-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "ecuador",
+  "name": "Ecuador",
+  "pbf": "https://download.geofabrik.de/south-america/ecuador-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "paraguay",
+  "name": "Paraguay",
+  "pbf": "https://download.geofabrik.de/south-america/paraguay-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "peru",
+  "name": "Peru",
+  "pbf": "https://download.geofabrik.de/south-america/peru-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "suriname",
+  "name": "Suriname",
+  "pbf": "https://download.geofabrik.de/south-america/suriname-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "uruguay",
+  "name": "Uruguay",
+  "pbf": "https://download.geofabrik.de/south-america/uruguay-latest.osm.pbf",
+  "bbox": null
+ },
+ {
+  "id": "venezuela",
+  "name": "Venezuela",
+  "pbf": "https://download.geofabrik.de/south-america/venezuela-latest.osm.pbf",
+  "bbox": null
+ }
 ]
