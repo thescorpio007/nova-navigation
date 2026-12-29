@@ -223,6 +223,7 @@ object SavedRoutes {
     private val mapBusy = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun ensureMap(c: Context, id: String) {
+        if (!Prefs.routeMapStrip(c)) return   // build 184: a saved trip keeps its directions only; the map strip is saved only when the switch is on
         if (!onWifi(c)) return                // build 160: the map strip is fetched on Wi-Fi only; the route is kept meanwhile
         if (!mapBusy.add(id)) return          // build 94: one download per route at a time
         val item = list(c).firstOrNull { x -> x.id == id } ?: run { mapBusy.remove(id); return }
@@ -272,6 +273,24 @@ object SavedRoutes {
     }
 
     /** Routes saved without their map get it now (Wi-Fi only). */
+    /** Build 184: removes every map strip of saved routes (and any \"Saved ...\" Mapbox area left without a route). The routes and their directions stay. Returns how many areas were removed. */
+    fun removeAllStrips(c: Context): Int {
+        var n = 0
+        try {
+            val ids = HashSet<String>()
+            for (it in list(c)) if (it.mapId.isNotEmpty()) ids.add(it.mapId)
+            for (m in OfflineMaps.metas(c)) if (m.name.startsWith("Saved ")) ids.add(m.id)
+            n = ids.size
+            writeList(c, list(c).map { x -> x.also { y -> y.mapId = "" } })
+            for (id in ids) main.post { try { OfflineMaps.remove(c, id) } catch (_: Throwable) {} }
+            Prefs.setSavedFull(c, false)
+            NovaLog.info("SAVEDROUTE", "Removed $n map strip(s) of saved routes; the routes and directions are kept")
+        } catch (e: Throwable) { NovaLog.warn("SAVEDROUTE", "Removing the map strips failed: ${e.message}") }
+        return n
+    }
+
+    fun stripCount(c: Context): Int = try { OfflineMaps.metas(c).count { m -> m.name.startsWith("Saved ") } } catch (_: Throwable) { 0 }
+
     fun fillMissing(c: Context) {
         if (!Prefs.saveRoutes(c) || !onWifi(c)) return
         for (it in list(c)) if (!mapReady(c, it)) ensureMap(c, it.id)
@@ -291,7 +310,7 @@ object SavedRoutes {
                 val have = list(c)
                 for (d in dests) {
                     val old = have.firstOrNull { it.kind != "mine" && km(it.dest(), d.point) < 0.15 && km(it.from(), home) < 1.5 }
-                    if (old != null && now - old.created < DAY && mapReady(c, old)) continue
+                    if (old != null && now - old.created < DAY && (mapReady(c, old) || !Prefs.routeMapStrip(c))) continue
                     val (rs, fail) = Providers.routes(c, home, d.point, Prefs.voiceLangSpoken(c))
                     val r = rs?.firstOrNull()
                     if (r == null) { NovaLog.warn("SAVEDROUTE", "Usual route to ${d.name} not made: ${fail?.message}"); continue }

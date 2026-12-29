@@ -132,6 +132,12 @@ class TripsHubActivity : HubBase() {
         val sw = Ui.switchRow(this, p, "💾", "#34A853", "", T.t("Save a map strip with saved trips"), Prefs.routeMapStrip(this)) { Prefs.setRouteMapStrip(this, it) }
         sw.getChildAt(1).visibility = View.GONE
         group(sw)
+        val sc = SavedRoutes.stripCount(this)
+        group(hubRow("🧹", "#E53935", "Remove all route map strips", "$sc " + T.t("map strips") + " · " + T.t("routes and directions are kept")) {
+            AlertDialog.Builder(this).setTitle(T.t("Remove all route map strips") + "?").setMessage(T.t("The map strips of saved routes are deleted from this phone. The routes and their directions stay.")).setNegativeButton(T.t("Cancel"), null)
+                .setPositiveButton(T.t("Remove")) { _, _ -> val n = SavedRoutes.removeAllStrips(this); T.toast(this, T.t("Removed") + ": $n", android.widget.Toast.LENGTH_LONG).show(); content.postDelayed({ content.removeAllViews(); render() }, 800) }
+                .create().also { d -> d.show(); d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus() }
+        })
         content.addView(Ui.note(this, p, T.t("Off: a saved trip keeps its route line and directions only. Download the country map once instead. On: a small map strip is also saved for each trip on Wi-Fi.")))
         section("Share and backup")
         group(hubRow("📤", "#7E57C2", "Share and backup", T.t("Send to phone, save files")) { settings("backup") })
