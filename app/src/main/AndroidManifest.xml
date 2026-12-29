@@ -241,6 +241,11 @@
             android:label="Linked phones" />
 
         <activity
+            android:name=".DownloadsActivity"
+            android:exported="false"
+            android:label="Downloads" />
+
+        <activity
             android:name=".NovaMapsActivity"
             android:exported="false"
             android:label="Nova offline maps" />

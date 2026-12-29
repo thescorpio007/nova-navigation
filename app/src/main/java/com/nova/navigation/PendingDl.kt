@@ -23,8 +23,28 @@ object PendingDl {
 
     @Synchronized fun add(c: Context, o: JSONObject) {
         val a = read(c); val b = JSONArray()
-        for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("key") != o.optString("key")) b.put(x) }
+        for (i in 0 until a.length()) {
+            val x = a.getJSONObject(i)
+            if (x.optString("key") != o.optString("key")) b.put(x)
+            else if (!o.has("pct") && x.has("pct")) o.put("pct", x.optInt("pct"))   // a restart keeps the percentage already reached
+        }
         b.put(o); write(c, b)
+    }
+
+    /** Removes a waiting download and the half-saved file it left (the user asked for it). */
+    fun discard(c: Context, key: String) {
+        try {
+            val a = read(c)
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                if (o.optString("key") != key) continue
+                when (o.optString("type")) {
+                    "nova" -> File(File(NovaTiles.dir(c), NovaTiles.slug(o.optString("name")) + ".novamap").path + ".part").delete()
+                    "pack" -> File(RoutePack.file(c, o.optString("id")).path + ".part").delete()
+                }
+            }
+        } catch (_: Throwable) {}
+        remove(c, key)
     }
     @Synchronized fun remove(c: Context, key: String) {
         val a = read(c); val b = JSONArray()
@@ -50,6 +70,11 @@ object PendingDl {
             val part = File(File(NovaTiles.dir(c), NovaTiles.slug(o.optString("name")) + ".novamap").path + ".part")
             if (by > 0 && part.exists()) pc = maxOf(pc, (part.length() * 100 / by).toInt().coerceIn(0, 99))
         }
+        if (o.optString("type") == "pack") {
+            val by = o.optLong("bytes", 0L)
+            val part = File(RoutePack.file(c, o.optString("id")).path + ".part")
+            if (by > 0 && part.exists()) pc = maxOf(pc, (part.length() * 100 / by).toInt().coerceIn(0, 99))
+        }
         return pc
     }
 
@@ -62,7 +87,7 @@ object PendingDl {
             val kind = when (t) { "nova" -> "Nova map"; "mapbox" -> "Mapbox area"; "poi" -> "Map items"; "pack" -> "Routing pack"; else -> t }
             val pc = pctOf(c, o)
             val by = o.optLong("bytes", 0L)
-            val det = T.t(kind) + (if (t == "nova" && by > 0 && pc >= 0) " · " + NovaTiles.mb(by * pc / 100) + " / " + NovaTiles.mb(by) else "")
+            val det = T.t(kind) + (if ((t == "nova" || t == "pack") && by > 0 && pc >= 0) " · " + NovaTiles.mb(by * pc / 100) + " / " + NovaTiles.mb(by) else "")
             Item(o.optString("name"), t, o.optLong("at"), pc, det, o.optString("key"))
         }.sortedByDescending { it.pct }
     }
@@ -78,7 +103,9 @@ object PendingDl {
 
     @Volatile private var running = false
 
-    fun resumeAsync(c: Context) {
+    @Volatile private var firstKey: String? = null
+    fun resumeAsync(c: Context, first: String? = null) {
+        if (first != null) firstKey = first
         if (running || count(c) == 0 || NovaTiles.busy) return
         val app = c.applicationContext
         thread(name = "PendingResume") { try { resumeRun(app) } catch (ex: Throwable) { NovaLog.warn("RESUME", "Resume failed: ${ex.message}") } }
@@ -90,7 +117,8 @@ object PendingDl {
         try {
             if (!UpdateFlow.onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
             val a0 = read(c)
-            val order = (0 until a0.length()).map { a0.getJSONObject(it) }.sortedByDescending { pctOf(c, it) }
+            val order = (0 until a0.length()).map { a0.getJSONObject(it) }.sortedWith(compareByDescending<JSONObject> { it.optString("key") == firstKey }.thenByDescending { pctOf(c, it) })
+            firstKey = null
             val a = JSONArray(); for (o in order) a.put(o)
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)

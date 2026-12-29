@@ -14,9 +14,47 @@ permissions:
   contents: write
 
 jobs:
-  packs:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure the release exists
+        run: gh release view routepacks >/dev/null 2>&1 || gh release create routepacks --title "Nova routing packs" --notes "Offline routing packs built from OpenStreetMap. Nova downloads these by itself."
+      - name: Matrix of packs (big countries are left out)
+        id: m
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, os
+          out = []
+          for r in json.load(open('tools/packs.json')):
+              try:
+                  h = subprocess.run(['curl', '-sIL', '-m', '30', r['pbf']], capture_output=True, text=True).stdout
+                  sizes = [int(l.split(':')[1]) for l in h.splitlines() if l.lower().startswith('content-length:')]
+                  size = sizes[-1] if sizes else 0
+              except Exception:
+                  size = 0
+              if size <= 0 or size > 700_000_000:
+                  print('skip', r['id'], size)
+                  continue
+              out.append({'id': r['id'], 'name': r['name'], 'pbf': r['pbf'], 'bbox': ','.join(map(str, r['bbox'])) if r.get('bbox') else 'auto'})
+          print(len(out), 'packs')
+          open(os.environ['GITHUB_OUTPUT'], 'a').write('matrix=' + json.dumps(out) + '\n')
+          PY
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -24,30 +62,49 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool
           pip install osmium
-      - name: Build the packs
+      - name: Build the pack
         run: |
           mkdir -p out work
-          python3 - <<'PY'
-          import json, subprocess, hashlib, os
-          index = []
-          for r in json.load(open('tools/packs.json')):
-              pid = r['id']; w, s, e, n = r['bbox']
-              pbf = 'work/' + pid + '.src.pbf'; sub = 'work/' + pid + '.pbf'
-              subprocess.check_call(['curl', '-sSL', '--retry', '4', '-o', pbf, r['pbf']])
-              subprocess.check_call(['osmium', 'extract', '-b', f'{w},{s},{e},{n}', pbf, '-o', sub, '--overwrite'])
-              os.remove(pbf)
-              out = f'out/routepack-{pid}.novapack'
-              subprocess.check_call(['python3', 'tools/buildpack.py', sub, out, pid, r['name'], str(w), str(s), str(e), str(n)])
-              data = open(out, 'rb').read()
-              index.append({'id': pid, 'name': r['name'], 'w': w, 's': s, 'e': e, 'n': n, 'bytes': len(data),
-                            'sha256': hashlib.sha256(data).hexdigest(),
-                            'url': f'https://github.com/${{ github.repository }}/releases/download/routepacks/routepack-{pid}.novapack'})
-              print(pid, len(data) // 1000000, 'MB')
-          json.dump(index, open('out/routepacks.json', 'w'))
-          PY
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
+          curl -sSL --retry 4 -o work/src.pbf "${{ matrix.pbf }}"
+          SRC=work/src.pbf
+          if [ "${{ matrix.bbox }}" != "auto" ]; then
+            osmium extract -b "${{ matrix.bbox }}" work/src.pbf -o work/sub.pbf --overwrite
+            SRC=work/sub.pbf
+          fi
+          if [ "${{ matrix.bbox }}" = "auto" ]; then BB="auto auto auto auto"; else BB=$(echo "${{ matrix.bbox }}" | tr ',' ' '); fi
+          python3 tools/buildpack.py $SRC "out/routepack-${{ matrix.id }}.novapack" "${{ matrix.id }}" "${{ matrix.name }}" $BB
+      - name: Publish this pack
         run: |
-          gh release delete routepacks --yes --cleanup-tag || true
-          gh release create routepacks out/* --title "Nova routing packs" --notes "Offline routing packs built from OpenStreetMap ($(date +%F)). Nova downloads these by itself."
+          python3 - <<'PY'
+          import json, hashlib, sqlite3
+          pid = "${{ matrix.id }}"
+          f = f'out/routepack-{pid}.novapack'
+          d = sqlite3.connect(f)
+          m = dict(d.execute('select k,v from meta').fetchall())
+          d.close()
+          data = open(f, 'rb').read()
+          json.dump({'id': pid, 'name': "${{ matrix.name }}", 'w': float(m['w']), 's': float(m['s']), 'e': float(m['e']), 'n': float(m['n']),
+                     'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
+                     'url': f'https://github.com/${{ github.repository }}/releases/download/routepacks/routepack-{pid}.novapack'},
+                    open(f'out/meta-{pid}.json', 'w'))
+          PY
+          gh release upload routepacks "out/routepack-${{ matrix.id }}.novapack" --clobber
+          gh release upload routepacks "out/meta-${{ matrix.id }}.json" --clobber
+  index:
+    needs: [plan, build]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: List of the packs
+        run: |
+          mkdir -p meta
+          gh release download routepacks -R "${{ github.repository }}" -p 'meta-*.json' -D meta --clobber
+          python3 - <<'PY'
+          import json, glob
+          idx = [json.load(open(f)) for f in sorted(glob.glob('meta/meta-*.json'))]
+          json.dump(idx, open('routepacks.json', 'w'))
+          print(len(idx), 'packs in the list')
+          PY
+          gh release upload routepacks routepacks.json -R "${{ github.repository }}" --clobber

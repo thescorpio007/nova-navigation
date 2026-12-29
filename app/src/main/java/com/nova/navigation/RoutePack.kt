@@ -284,6 +284,13 @@ object RoutePack {
         }
     }
 
+    fun downloadAsync(c: Context, id: String, done: (String?) -> Unit) {
+        val app = c.applicationContext
+        if (busy) { done("A routing pack download is already running"); return }
+        if (!UpdateFlow.onWifi(app)) { done("Wi-Fi is needed"); return }
+        thread(name = "RoutePackOne") { done(download(app, id)) }
+    }
+
     fun status(c: Context): String {
         val l = installed(c)
         if (l.isEmpty()) return if (busy) T.t("downloading") + " " + progress else T.t("not downloaded yet")

@@ -248,7 +248,8 @@ class Pass2(osmium.SimpleHandler):
 
 def main():
     src, out, pid, pname, w, s, e, n = sys.argv[1:9]
-    bbox = (float(w), float(s), float(e), float(n))
+    auto = (w == 'auto')
+    bbox = (-180.0, -90.0, 180.0, 90.0) if auto else (float(w), float(s), float(e), float(n))
     t0 = time.time()
     p1 = Pass1()
     p1.apply_file(src)
@@ -311,6 +312,12 @@ def main():
         k = ''.join(ch for ch in unicodedata.normalize('NFD', (nm + ' ' + ne + ' ' + na).lower()) if unicodedata.category(ch) != 'Mn').strip()
         db.execute('insert into names values(?,?,?,?,?,?,?,?)', (k, nm, ne, na, t, round(lat, 6), round(lon, 6), c))
     db.execute('create index names_k on names(t)')
+    if auto:
+        xs = []; ys = []
+        for (lvl, cx, cy) in p2.buckets:
+            xs.append(cx); ys.append(cy)
+        w, e = str(round(min(xs) * CELL, 3)), str(round((max(xs) + 1) * CELL, 3))
+        s, n = str(round(min(ys) * CELL, 3)), str(round((max(ys) + 1) * CELL, 3))
     meta = {'id': pid, 'name': pname, 'w': w, 's': s, 'e': e, 'n': n, 'cell': str(CELL), 'version': '1',
             'built': time.strftime('%Y-%m-%d'), 'pieces': str(p2.pieces), 'restrictions': str(nr), 'names': str(len(rows))}
     for k, v in meta.items():

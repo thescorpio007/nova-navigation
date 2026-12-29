@@ -92,7 +92,7 @@ object SettingsIndex {
         "10.20" to "Look for maps now",
         "10.21" to "Offline map always in day colours",
         "10.22" to "Internet check by Nova",
-        "10.23" to "Unfinished map downloads",
+        "10.23" to "Downloads (waiting, routing packs, map items)",
         "10.24" to "Routing pack (offline roads)",
         "11.1" to "Create a backup",
         "11.2" to "Share the last backup",

@@ -1591,18 +1591,11 @@ open class SettingsActivity : NovaActivity() {
                         T.toast(ctx, "Testing… the state is in the next screen refresh.", Toast.LENGTH_SHORT).show()
                     }.show()
                 }
-                val resumeRow = Ui.row(ctx, p, "⏯", "#1EA7E8", "10.23", "Unfinished map downloads", PendingDl.items(ctx).let { l -> if (l.isEmpty()) "None waiting" else l.joinToString("\n") { (if (it.pct >= 0) "${it.pct} %  " else "") + it.name } + "\n" + T.t("They continue by themselves on Wi-Fi.") }) {
-                    val top = PendingDl.items(ctx).firstOrNull()
-                    android.app.AlertDialog.Builder(ctx).setMessage(if (top == null) T.t("Nothing is waiting.") else T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "? " + T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed.")).setNegativeButton(T.t("Cancel"), null).setPositiveButton(T.t("Continue")) { _, _ ->
-                        PendingDl.resumeAsync(ctx)
-                        T.toast(ctx, if (PendingDl.count(ctx) == 0) "Nothing is waiting." else "Continuing in the background. A notification shows the progress.", Toast.LENGTH_LONG).show()
-                    }.show()
+                val resumeRow = Ui.row(ctx, p, "⏯", "#1EA7E8", "10.23", "Downloads (waiting, routing packs, map items)", PendingDl.count(ctx).toString() + " " + T.t("waiting") + " · " + T.t("tap to see the list with percentages")) {
+                    startActivity(Intent(ctx, DownloadsActivity::class.java))
                 }
-                val packRow = Ui.row(ctx, p, "\uD83D\uDEE3", "#1EA7E8", "10.24", "Routing pack (offline roads)", RoutePack.status(ctx) + " · " + T.t("Offline routes and search use it. It downloads by itself on Wi-Fi.")) {
-                    android.app.AlertDialog.Builder(ctx).setMessage(T.t("Download or update the routing pack now? Wi-Fi is needed (about 45 MB for the Emirates).")).setNegativeButton(T.t("Cancel"), null).setPositiveButton(T.t("Download")) { _, _ ->
-                        RoutePack.runNow(ctx) { r -> runOnUiThread { T.toast(ctx, if (r == null) "Routing pack saved." else r, Toast.LENGTH_LONG).show() } }
-                        T.toast(ctx, "Started in the background. A notification shows the progress.", Toast.LENGTH_LONG).show()
-                    }.show()
+                val packRow = Ui.row(ctx, p, "\uD83D\uDEE3", "#1EA7E8", "10.24", "Routing pack (offline roads)", RoutePack.status(ctx) + " · " + T.t("tap to choose a country")) {
+                    startActivity(Intent(ctx, DownloadsActivity::class.java))
                 }
                 addCard(listOf(mapsSend, mapsFolderRow, mapsScan, dayRow, netCheckRow, resumeRow, packRow))
                 addNote("10.24 (build 177): offline roads now come from the Nova Routing Pack, built each month from OpenStreetMap: the real shape of every road, one-way streets, banned turns, speeds and road names, and a list of streets and places for offline search. Routes follow real roads (not the simplified drawn map). If a road is missing from OpenStreetMap it is missing here too, and there is no live traffic offline. Unfinished downloads show their percentage; Continue starts the one with the highest percentage and the others follow by themselves.")

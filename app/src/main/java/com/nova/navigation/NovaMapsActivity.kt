@@ -261,6 +261,7 @@ class NovaMapsActivity : NovaActivity() {
         if (pend.isEmpty()) content.addView(NTextView(this).apply { text = T.t("None. Everything is saved."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
         else {
             val c = infoCard("${pend.size} " + T.t("waiting"), pend.map { (if (it.pct >= 0) "${it.pct} %  " else "") + it.name + " · " + it.detail + " · " + T.t("started") + " " + dft.format(Date(it.at)) } + listOf(T.t("They continue by themselves on Wi-Fi, the one with the highest percentage first, also with the next Mapbox key if one is refused.")), 0xFFFB8C00.toInt())
+            btn(c, "📋 " + T.t("Open the downloads page")) { startActivity(android.content.Intent(this, DownloadsActivity::class.java)) }
             val top = pend.first()
             btn(c, "⏯ " + T.t("Continue now")) { confirm(T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) } }
         }
