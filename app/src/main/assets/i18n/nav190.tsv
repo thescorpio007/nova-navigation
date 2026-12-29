@@ -1,0 +1,20 @@
+Screen size (buttons and bars)	حجم الشاشة (الأزرار والأشرطة)	Taille de l'écran (boutons et barres)
+of	من	sur
+shown	ظاهرة	affichés
+Menu is always on	القائمة تظهر دائماً	Le menu est toujours affiché
+Automatic screen size (car screen = 100 %)	حجم الشاشة التلقائي (شاشة السيارة = 100 %)	Taille automatique de l'écran (écran de voiture = 100 %)
+The percentage is added on top of the automatic fit. The map is not scaled. Buttons never go below a safe tapping size.	النسبة تضاف فوق الضبط التلقائي. الخريطة لا تتغير. الأزرار لا تصغر عن حجم آمن للضغط.	Le pourcentage s'ajoute à l'ajustement automatique. La carte n'est pas modifiée. Les boutons ne descendent jamais sous une taille de toucher sûre.
+Screen size	حجم الشاشة	Taille de l'écran
+Reset to 0 %	إعادة إلى 0 %	Remettre à 0 %
+N  Compass	N  البوصلة	N  Boussole
++  Zoom in	+  تكبير	+  Zoom avant
+−  Zoom out	−  تصغير	−  Zoom arrière
+Items  Map items	عناصر  عناصر الخريطة	Éléments  Éléments de carte
+Map  Satellite / map	خريطة  قمر صناعي / خريطة	Carte  Satellite / carte
+AI  Ask AI	AI  اسأل الذكاء الاصطناعي	IA  Demander à l'IA
+GPS  Satellites badge	GPS  شارة الأقمار	GPS  Badge satellites
+Find  Search	بحث  بحث	Chercher  Recherche
+Sound  Voice, beeps, mute	صوت  صوت، تنبيهات، كتم	Son  Voix, bips, muet
+Share  Share route	مشاركة  مشاركة المسار	Partager  Partager l'itinéraire
+End  End navigation	إنهاء  إنهاء الملاحة	Fin  Terminer la navigation
+2.16 and 2.17 (build 190): everything above the map follows the screen: the car screen is the 100 % benchmark and other screens are scaled by their height. The two sliders are added on top, one for portrait and one for landscape. 2.17 chooses which buttons show on the right; the column is fixed at the bottom with the Menu button, so fewer buttons shorten it from the top.	2.16 و 2.17 (النسخة 190): كل ما فوق الخريطة يتبع الشاشة: شاشة السيارة هي المعيار 100 % وتُضبط الشاشات الأخرى حسب ارتفاعها. المنزلقان يضافان فوق ذلك، واحد للعمودي وآخر للأفقي. 2.17 يختار الأزرار الظاهرة على اليمين؛ العمود ثابت من الأسفل مع زر القائمة، فعند تقليل الأزرار يقصر من الأعلى.	2.16 et 2.17 (version 190) : tout ce qui est au-dessus de la carte suit l'écran : l'écran de voiture est la référence à 100 % et les autres écrans sont ajustés selon leur hauteur. Les deux curseurs s'ajoutent, un pour le portrait et un pour le paysage. 2.17 choisit les boutons affichés à droite ; la colonne est fixée en bas avec le bouton Menu, donc moins de boutons la raccourcit par le haut.

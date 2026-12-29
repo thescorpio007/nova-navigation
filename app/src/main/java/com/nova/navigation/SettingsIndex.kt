@@ -10,6 +10,8 @@ object SettingsIndex {
         "2.2" to "Map direction",
         "2.3" to "Vehicle icon",
         "2.4" to "Icon size",
+        "2.16" to "Screen size (buttons and bars)",
+        "2.17" to "Right buttons",
         "3.1" to "Base map",
         "3.2" to "TomTom traffic flow",
         "3.3" to "TomTom traffic incidents",

@@ -27,6 +27,7 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal, private val c
     }
     private val l: () -> Unit = { update() }
     private var on = false
+    private var sizePx = Ui.dp(c, 50)
 
     init {
         val d = Ui.dp(c, 50)
@@ -67,7 +68,7 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal, private val c
         if (ap && !wasApprox) { try { T.toast(c, "No satellites. Showing the approximate position from Wi-Fi and the mobile network.", Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
         wasApprox = ap
         val col = if (dist) 0xFFE53935.toInt() else when (q) { 2 -> 0xFF2E9E4F.toInt(); 1 -> 0xFFFFA000.toInt(); else -> 0xFFE53935.toInt() }
-        circle.background = if (compact) Ui.round(pal.card, Ui.dp(c, 25).toFloat()) else Ui.round(pal.card, Ui.dp(c, 25).toFloat(), col, Ui.dp(c, 4))
+        circle.background = Ui.round(pal.card, sizePx / 2f, col, Ui.dp(c, if (compact) 3 else 4))
         count.setTextColor(col)
         count.text = used.toString()
         val loc = LocationHub.lastLoc
@@ -91,6 +92,19 @@ class SatBadge(private val c: Context, private val pal: Theme.Pal, private val c
             .setNegativeButton("Close", null)
             .setPositiveButton("GPS status") { _, _ -> c.startActivity(android.content.Intent(c, GpsActivity::class.java)) }
             .show()
+    }
+
+    /** Build 190: the column engine sets the size; the texts follow. */
+    fun setSize(px: Int) {
+        if (px == sizePx) return
+        sizePx = px
+        val lp = circle.layoutParams as LinearLayout.LayoutParams
+        lp.width = px; lp.height = px; circle.layoutParams = lp
+        val k = px / Ui.dp(c, 50).toFloat()
+        icon.textSize = (if (compact) 13f else 17f) * k
+        count.textSize = (if (compact) 14f else 15f) * k
+        acc.textSize = (if (compact) 9f else 11f) * k
+        update()
     }
 
     fun visible(v: Boolean) { view.visibility = if (v) View.VISIBLE else View.GONE }

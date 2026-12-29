@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: landscape right bars (two fixed bars, N kept), scale bar, link speed on the bottom bar, 7-day link record, speed test (Settings 16.12-16.14), Bluetooth retry fix."
+            --notes "Build ${NOVA_BUILD_NUMBER}: fixed right button column (portrait and landscape), screen size scaling (Settings 2.16), choose the right buttons (2.17), slim landscape bars, car layout."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

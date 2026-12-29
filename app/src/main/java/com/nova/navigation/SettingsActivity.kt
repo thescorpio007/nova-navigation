@@ -1139,6 +1139,57 @@ open class SettingsActivity : NovaActivity() {
                 }
                 addCard(listOf(row, dirRow, iconRow, sizeRow))
                 addNote("2.3 and 2.4 change the vehicle on the map from the next trip. The default is the arrow. The compass button on the driving screen changes this too. Auto switches at sunrise and sunset where you are, worked out on the phone. Day and Night stay as you set them. It changes the map and every screen. During a trip the map keeps the colours it started with.")
+                fun pctLbl(v: Int) = (if (v > 0) "+" else if (v < 0) "−" else "") + Math.abs(v) + " %"
+                fun scaleSub() = T.t("Portrait") + " " + pctLbl(Prefs.uiPctPort(ctx)) + " · " + T.t("Landscape") + " " + pctLbl(Prefs.uiPctLand(ctx))
+                val btnNames = listOf("N" to "N  Compass", "ZI" to "+  Zoom in", "ZO" to "−  Zoom out", "IT" to "Items  Map items", "MP" to "Map  Satellite / map", "AI" to "AI  Ask AI",
+                    "GP" to "GPS  Satellites badge", "FD" to "Find  Search", "SN" to "Sound  Voice, beeps, mute", "SH" to "Share  Share route", "EN" to "End  End navigation")
+                fun btnSub() = (btnNames.size - Prefs.rightOff(ctx).count { id -> btnNames.any { it.first == id } }).toString() + " " + T.t("of") + " " + btnNames.size + " " + T.t("shown") + " · " + T.t("Menu is always on")
+                val scaleRow = Ui.row(ctx, p, "📐", "#34A853", "2.16", "Screen size (buttons and bars)", scaleSub())
+                val btnRow = Ui.row(ctx, p, "🔘", "#34A853", "2.17", "Right buttons", btnSub())
+                scaleRow.setOnClickListener {
+                    var port = Prefs.uiPctPort(ctx); var land = Prefs.uiPctLand(ctx)
+                    val seeks = ArrayList<android.widget.SeekBar>()
+                    val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; val q = Ui.dp(ctx, 20); setPadding(q, q / 2, q, 0) }
+                    fun addSeek(title: String, start: Int, set: (Int) -> Unit) {
+                        val t = TextView(ctx).apply { textSize = 16f; setTextColor(p.text); setPadding(0, Ui.dp(ctx, 12), 0, 0) }
+                        val sb = android.widget.SeekBar(ctx).apply { max = 20; progress = (start + 50) / 5 }
+                        fun upd() { t.text = T.t(title) + ":  " + pctLbl(sb.progress * 5 - 50) }
+                        upd()
+                        sb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, u: Boolean) { set(v * 5 - 50); upd() }
+                            override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                            override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                        })
+                        box.addView(t); box.addView(sb); seeks.add(sb)
+                    }
+                    addSeek("Portrait", port) { port = it }
+                    addSeek("Landscape", land) { land = it }
+                    val autoBox = android.widget.CheckBox(ctx).apply { text = T.t("Automatic screen size (car screen = 100 %)"); isChecked = Prefs.uiAuto(ctx); setTextColor(p.text) }
+                    box.addView(autoBox)
+                    val hint = TextView(ctx).apply { text = T.t("The percentage is added on top of the automatic fit. The map is not scaled. Buttons never go below a safe tapping size."); textSize = 13f; setTextColor(p.sub); setPadding(0, Ui.dp(ctx, 8), 0, 0) }
+                    box.addView(hint)
+                    val dlg = TBuilder(this).setTitle(T.t("Screen size")).setView(box).setNegativeButton("Cancel", null)
+                        .setNeutralButton(T.t("Reset to 0 %"), null)
+                        .setPositiveButton(T.t("Apply")) { _, _ ->
+                            Prefs.setUiPct(ctx, port, land); Prefs.setUiAuto(ctx, autoBox.isChecked)
+                            Ui.setSub(scaleRow, scaleSub())
+                        }.create()
+                    dlg.show()
+                    dlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { for (sb in seeks) sb.progress = 10 }
+                    dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+                }
+                btnRow.setOnClickListener {
+                    val off = Prefs.rightOff(ctx)
+                    val checked = BooleanArray(btnNames.size) { btnNames[it].first !in off }
+                    TBuilder(this).setTitle(T.t("Right buttons")).setMultiChoiceItems(btnNames.map { T.t(it.second) }.toTypedArray(), checked) { _, i, c -> checked[i] = c }
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton(T.t("Save")) { _, _ ->
+                            Prefs.setRightOff(ctx, btnNames.indices.filter { !checked[it] }.map { btnNames[it].first }.toSet())
+                            Ui.setSub(btnRow, btnSub())
+                        }.show()
+                }
+                addCard(listOf(scaleRow, btnRow))
+                addNote("2.16 and 2.17 (build 190): everything above the map follows the screen: the car screen is the 100 % benchmark and other screens are scaled by their height. The two sliders are added on top, one for portrait and one for landscape. 2.17 chooses which buttons show on the right; the column is fixed at the bottom with the Menu button, so fewer buttons shorten it from the top.")
             }
             "voice" -> {
                 val vls = listOf("en" to "English", "ar" to "العربية", "fr" to "Français")

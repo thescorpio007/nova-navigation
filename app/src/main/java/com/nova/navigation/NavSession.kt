@@ -211,8 +211,6 @@ class NavSession(
     private var endBtn: View? = null
     private var menuBtn: View? = null
     private lateinit var rightCol2: LinearLayout
-    private var splitBars = false
-    private var rightOrder: List<View> = emptyList()
     private lateinit var scaleView: ScaleView
     private lateinit var linkSpeed: NTextView
     private var shareBtn: View? = null
@@ -227,103 +225,175 @@ class NavSession(
     private var itemsBtn: View? = null
     private var satMapBtn: View? = null
 
-    private fun badgeDefaultLp() {
-        val b = satBadge ?: return
-        val lp = (b.view.layoutParams as? FrameLayout.LayoutParams) ?: return
-        lp.gravity = Gravity.TOP or Gravity.END
-        lp.width = dp(50); lp.height = dp(62)
-        lp.leftMargin = 0; lp.rightMargin = dp(12)
-        b.view.layoutParams = lp
-    }
+    // ------------------------------------------------------------------ build 190: fixed right button column + screen scale
+    private val slotOrder = listOf("N", "ZI", "ZO", "IT", "MP", "AI", "GP", "FD", "SN", "SH", "EN")
+    private val origTs = HashMap<View, Float>()
+    private var uiF = 1f
+    private var barF = 1f
+    private var uiLand = false
+    private var rightSig = ""
+    private var barsSig = ""
+    private var screenLogged = ""
 
-    /** Default place of the badge: just under the banner and the lane row; skipped while the person has moved it. */
-    private fun placeBadge() {
-        val b = satBadge ?: return
-        if (!::topBox.isInitialized || !::laneWrap.isInitialized) return
-        barsFor(!pipMode && root.width > root.height && root.width > 0)
-        val bt = topBox.bottom
-        if (bt <= 0) return
-        val laneH = if (laneWrap.visibility == View.VISIBLE) laneWrap.height + dp(6) else 0
-        val want = bt + dp(8) + laneH
-        if (splitBars) { placeRec(want); fitBars(b); return }
-        val lp = b.view.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (lp.topMargin != want) { lp.topMargin = want; b.view.layoutParams = lp }
-        placeRec(want)
-        fitRightButtons(want + dp(62))
-    }
-
-    /** Build 189: landscape = two fixed bars at the right edge (all buttons, N included, always in front); the banner, lane row, alert strip and bottom bar stop before them. */
-    private fun barsFor(land: Boolean) {
-        if (!::rightColView.isInitialized || !::rightCol2.isInitialized || land == splitBars) return
-        splitBars = land
-        if (land) {
-            rightOrder = (0 until rightColView.childCount).map { rightColView.getChildAt(it) }
-            val inner = listOfNotNull(searchBtn, itemsBtn, satMapBtn, muteBtn, shareBtn, endBtn)
-            val outer = listOfNotNull(robotBtn, zinBtn, zoutBtn, compassView, menuBtn)
-            rightCol2.removeAllViews(); rightColView.removeAllViews()
-            for (v in inner) rightCol2.addView(v, LinearLayout.LayoutParams(dp(44), dp(44)))
-            for (v in outer) rightColView.addView(v, LinearLayout.LayoutParams(dp(44), dp(44)))
-            rightCol2.visibility = View.VISIBLE
-            NovaLog.info("NAV", "Landscape: two right bars (all buttons, N kept)")
-        } else {
-            rightCol2.removeAllViews(); rightColView.removeAllViews()
-            for (v in rightOrder) rightColView.addView(v, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
-            rightCol2.visibility = View.GONE
-            (rightColView.layoutParams as FrameLayout.LayoutParams).apply { gravity = Gravity.END or Gravity.BOTTOM; setMargins(0, 0, dp(12), liftPx) }.also { rightColView.layoutParams = it }
-            (satBadge?.view?.layoutParams as? FrameLayout.LayoutParams)?.let { it.gravity = Gravity.TOP or Gravity.END; it.setMargins(0, dp(190), dp(12), 0); satBadge?.view?.layoutParams = it }
-            edgeMargins(0, dp(12))
-            placeBadge()
+    private fun slotView(id: String): View? = try {
+        when (id) {
+            "N" -> if (::compassView.isInitialized) compassView else null
+            "ZI" -> zinBtn; "ZO" -> zoutBtn; "IT" -> itemsBtn; "MP" -> satMapBtn; "AI" -> robotBtn
+            "GP" -> satBadge?.view; "FD" -> searchBtn
+            "SN" -> if (::muteBtn.isInitialized) muteBtn else null
+            "SH" -> shareBtn; "EN" -> endBtn
+            else -> null
         }
+    } catch (_: Throwable) { null }
+
+    private fun computeScale() {
+        val d = act.resources.displayMetrics.density
+        val w = root.width; val h = root.height
+        val land = w > h
+        val pct = (if (land) Prefs.uiPctLand(act) else Prefs.uiPctPort(act)) / 100f
+        val auto = if (land && Prefs.uiAuto(act)) ((h / d) / 450f).coerceIn(0.7f, 1.2f) else 1f
+        val nu = (auto * (1f + pct)).coerceIn(0.5f, 1.6f)
+        val nb = if (land) (0.5f * nu).coerceIn(0.3f, 0.9f) else (1f + pct).coerceIn(0.6f, 1.3f)
+        if (nu != uiF || nb != barF || land != uiLand) lastBarH = -1
+        uiF = nu; barF = nb; uiLand = land
+        val sg = "$w x $h px, density $d, ${(w / d).toInt()} x ${(h / d).toInt()} dp, auto ${"%.2f".format(Locale.US, auto)}, user ${(pct * 100).toInt()} %, buttons ${"%.2f".format(Locale.US, uiF)}, bars ${"%.2f".format(Locale.US, barF)}"
+        if (sg != screenLogged) { screenLogged = sg; NovaLog.info("SCREEN", sg) }
     }
 
-    private fun edgeMargins(wide: Int, boxes: Int) {
-        if (::topBox.isInitialized) setRightMargin(topBox, wide)
-        if (::laneWrap.isInitialized) setRightMargin(laneWrap, wide)
-        if (::bottom.isInitialized) setRightMargin(bottom, wide)
-        if (::camChip.isInitialized) setRightMargin(camChip, wide)
-        if (::offerBox.isInitialized) setRightMargin(offerBox, boxes)
-        if (::aiBox.isInitialized) setRightMargin(aiBox, boxes)
+    private fun setBtnSize(v: View, px: Int, lp: LinearLayout.LayoutParams) {
+        lp.width = px; lp.height = px; lp.gravity = Gravity.CENTER_HORIZONTAL
+        if (v is TextView) {
+            val o = origTs.getOrPut(v) { v.textSize }
+            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, o * px / dp(50))
+        }
+        if (v === satBadge?.view) satBadge?.setSize(px)
     }
 
-    private fun setRightMargin(v: View?, px: Int) {
-        val lp = v?.layoutParams as? android.view.ViewGroup.MarginLayoutParams ?: return
-        if (lp.rightMargin != px) { lp.rightMargin = px; v.layoutParams = lp }
-    }
-
-    private fun fitBars(b: SatBadge) {
-        val h = root.height
-        if (h <= 0) return
-        val gap = dp(8)
-        val badgeH = dp(62)
-        val availH = h - dp(12)
-        val size = minOf(dp(44), (availH - badgeH - 5 * gap) / 5, (availH - 5 * gap) / 6).coerceAtLeast(dp(30))
+    /** One column engine for portrait and landscape; positions depend only on the screen and the settings, never on the banner. */
+    private fun fitRight() {
+        if (!::rightColView.isInitialized || !::rightCol2.isInitialized || !::bottom.isInitialized || !::topBox.isInitialized) return
+        val w = root.width; val h = root.height
+        if (w <= 0 || h <= 0) return
+        if (pipMode) { resetBars(); return }
+        computeScale()
+        val d = act.resources.displayMetrics.density
+        val off = Prefs.rightOff(act)
+        val shown = slotOrder.filter { it !in off }.mapNotNull { id -> slotView(id)?.let { id to it } }
+        val n = shown.size
+        val land = uiLand
+        val gap = max(dp(3), (6 * d * uiF).toInt())
+        val floorS = dp(28)
+        var s = max(dp(34), ((if (land) 48 else 50) * d * uiF).toInt())
         val edge = dp(8)
-        val bl = b.view.layoutParams as FrameLayout.LayoutParams
-        val bm = edge - (dp(50) - size) / 2
-        if (bl.gravity != (Gravity.TOP or Gravity.END) || bl.topMargin != dp(6) || bl.rightMargin != bm) { bl.gravity = Gravity.TOP or Gravity.END; bl.setMargins(0, dp(6), bm, 0); b.view.layoutParams = bl }
-        val ol = rightColView.layoutParams as FrameLayout.LayoutParams
-        val ot = dp(6) + badgeH + gap
-        if (ol.gravity != (Gravity.END or Gravity.TOP) || ol.topMargin != ot || ol.rightMargin != edge || ol.bottomMargin != 0) { ol.gravity = Gravity.END or Gravity.TOP; ol.setMargins(0, ot, edge, 0); rightColView.layoutParams = ol }
-        val il = rightCol2.layoutParams as FrameLayout.LayoutParams
-        val ir = edge + size + gap
-        if (il.topMargin != dp(6) || il.rightMargin != ir) { il.gravity = Gravity.END or Gravity.TOP; il.setMargins(0, dp(6), ir, 0); rightCol2.layoutParams = il }
-        var changed = false
-        for (col in listOf(rightColView, rightCol2)) for (i in 0 until col.childCount) {
-            val v = col.getChildAt(i)
-            v.visibility = View.VISIBLE
-            val lp = v.layoutParams as LinearLayout.LayoutParams
-            val bm2 = if (i == col.childCount - 1) 0 else gap
-            if (lp.width != size || lp.height != size || lp.bottomMargin != bm2) { lp.width = size; lp.height = size; lp.bottomMargin = bm2; v.layoutParams = lp; changed = true }
+        val barVis = (bottom.height * barF).toInt().let { if (it <= 0) dp(60) else it }
+        val topPad = if (land) dp(4) else (dp(144) * barF).toInt() + dp(8)
+        val botPad = if (land) dp(4) else barVis + dp(44)
+        val avail = h - topPad - botPad
+        var k = n
+        var two = false
+        if (!land) {
+            val fit = ((avail - n * gap) / (n + 1.25f)).toInt()
+            s = max(floorS, min(s, fit))
+        } else {
+            fun fits(sz: Int): Boolean {
+                val m = (sz * 1.25f).toInt()
+                val kk = max(0, (avail - m) / (sz + gap))
+                if (n <= kk) return true
+                return n - kk <= avail / (sz + gap)
+            }
+            while (s > floorS && !fits(s)) s -= 1
+            val m = (s * 1.25f).toInt()
+            k = min(n, max(0, (avail - m) / (s + gap)))
+            two = n > k
         }
-        val room = edge + size * 2 + gap + dp(10)
-        edgeMargins(room, room + dp(12))
-        if (changed) NovaLog.info("NAV", "Right bars fitted: ${size / act.resources.displayMetrics.density} dp, screen ${h / act.resources.displayMetrics.density} dp high")
+        val ms = (s * 1.25f).toInt()
+        val outerW = max(s, ms)
+        val sig = "$land|$s|$gap|$k|$two|${shown.joinToString(",") { it.first }}|$topPad|$botPad|$w|$h"
+        if (sig != rightSig) {
+            rightSig = sig
+            rightColView.removeAllViews(); rightCol2.removeAllViews()
+            for (id in slotOrder) { val v = slotView(id) ?: continue; (v.parent as? android.view.ViewGroup)?.removeView(v); v.visibility = View.GONE }
+            for ((i, e) in shown.withIndex()) {
+                val v = e.second
+                v.visibility = View.VISIBLE
+                val lp = LinearLayout.LayoutParams(s, s).apply { bottomMargin = gap }
+                setBtnSize(v, s, lp)
+                if (i < k) rightColView.addView(v, lp)
+                else { if (i == n - 1) lp.bottomMargin = 0; rightCol2.addView(v, lp) }
+            }
+            val mlp = LinearLayout.LayoutParams(ms, ms).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 0 }
+            menuBtn?.let { mb ->
+                (mb.parent as? android.view.ViewGroup)?.removeView(mb)
+                if (mb is TextView) { val o = origTs.getOrPut(mb) { mb.textSize }; mb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, o * ms / dp(50)) }
+                rightColView.addView(mb, mlp)
+            }
+            val ol = rightColView.layoutParams as FrameLayout.LayoutParams
+            ol.gravity = Gravity.END or Gravity.BOTTOM; ol.setMargins(0, 0, edge, botPad); rightColView.layoutParams = ol
+            val il = rightCol2.layoutParams as FrameLayout.LayoutParams
+            il.gravity = Gravity.END or Gravity.BOTTOM; il.setMargins(0, 0, edge + outerW + gap, botPad); rightCol2.layoutParams = il
+            rightCol2.visibility = if (two) View.VISIBLE else View.GONE
+            NovaLog.info("NAV", "Right buttons: ${n} shown, ${s / d} dp each, menu ${ms / d} dp, ${if (two) "two columns ($k + ${n - k})" else "one column"}, ${if (land) "landscape" else "portrait"} ${(h / d).toInt()} dp high")
+        }
+        val colsW = if (two) edge + outerW + gap + s else edge + outerW
+        val roomBoth = colsW + dp(6)
+        val roomOuter = edge + outerW + dp(6)
+        val innerTop = h - botPad - (n - k) * (s + gap)
+        val roomTop = if (!land) 0 else if (two && innerTop > (dp(144) * barF).toInt() + dp(8)) roomOuter else roomBoth
+        val roomBot = if (land) roomBoth else 0
+        val bsig = "$roomTop|$roomBot|$barF|$w|$h"
+        if (bsig != barsSig) {
+            barsSig = bsig
+            sizeBar(topBox, barF, roomTop, false)
+            sizeBar(laneWrap, barF, roomTop, false)
+            sizeBar(bottom, barF, roomBot, true)
+            (camChip.layoutParams as FrameLayout.LayoutParams).let { it.rightMargin = roomBot; camChip.layoutParams = it }
+            (offerBox.layoutParams as? FrameLayout.LayoutParams)?.let { it.rightMargin = roomBot + dp(12); offerBox.layoutParams = it }
+            (aiBox.layoutParams as? FrameLayout.LayoutParams)?.let { it.rightMargin = roomBot + dp(12); aiBox.layoutParams = it }
+        } else {
+            bottom.pivotY = bottom.height.toFloat()
+        }
+        placeLane()
+    }
+
+    private fun sizeBar(v: View, f: Float, room: Int, bottomPivot: Boolean) {
+        val lp = v.layoutParams as FrameLayout.LayoutParams
+        val ww = if (f == 1f && room == 0) -1 else ((root.width - room) / f).toInt()
+        if (lp.width != ww) { lp.width = ww; v.layoutParams = lp }
+        v.pivotX = 0f; v.pivotY = if (bottomPivot) v.height.toFloat() else 0f
+        v.scaleX = f; v.scaleY = f
+    }
+
+    private fun resetBars() {
+        if (barsSig == "pip") return
+        barsSig = "pip"; rightSig = ""
+        for (v in listOf<View?>(topBox, laneWrap, bottom)) {
+            val x = v ?: continue
+            val lp = x.layoutParams as FrameLayout.LayoutParams
+            lp.width = -1; x.layoutParams = lp; x.scaleX = 1f; x.scaleY = 1f
+        }
+    }
+
+    private fun placeLane() {
+        if (!::laneWrap.isInitialized || !::topBox.isInitialized || topBox.height <= 0) return
+        val jl = laneWrap.layoutParams as FrameLayout.LayoutParams
+        val want = (topBox.height * barF).toInt()
+        if (jl.topMargin != want) { jl.topMargin = want; laneWrap.layoutParams = jl }
+    }
+
+    /** Called on every layout change of the banner, lane row and bottom bar. */
+    private fun placeBadge() {
+        if (!::topBox.isInitialized || !::laneWrap.isInitialized) return
+        fitRight()
+        if (topBox.bottom <= 0) return
+        val laneH = if (laneWrap.visibility == View.VISIBLE) (laneWrap.height * barF).toInt() + dp(6) else 0
+        placeRec((topBox.height * barF).toInt() + dp(8) + laneH)
     }
 
     /** Build 189: once a second: the link speed text on the bottom bar and the scale bar. */
     private val uiTick = object : Runnable {
         override fun run() {
             if (ended) return
+            try { placeBadge() } catch (_: Throwable) {}
             try {
                 val t = if (Prefs.linkSpeedShow(act)) LinkStats.liveText() else ""
                 if (t.isEmpty()) { if (linkSpeed.visibility != View.GONE) linkSpeed.visibility = View.GONE }
@@ -423,51 +493,6 @@ class NavSession(
     }
 
 
-    /** The round buttons share the height between the satellite badge and the speed sign: 38 to 50 dp each. */
-    private fun fitRightButtons(topLimit: Int) {
-        if (splitBars) return
-        val h = root.height
-        if (h <= 0 || !::rightColView.isInitialized) return
-        val rp = rightColView.layoutParams as FrameLayout.LayoutParams
-        val barH = if (::bottom.isInitialized && bottom.height > 0) bottom.height else dp(90)
-        val lift = barH + dp(44)          // the alert strip (36 dp) sits between the column and the bottom bar
-        if (rp.bottomMargin != lift) { rp.bottomMargin = lift; rightColView.layoutParams = rp }
-        val avail = h - lift - topLimit
-        val gap = dp(8)
-        var count = rightColView.childCount
-        var size = (avail - gap * (count - 1)) / count
-        searchBtn?.visibility = View.VISIBLE
-        itemsBtn?.visibility = View.VISIBLE
-        if (size < dp(38)) {
-            searchBtn?.visibility = View.GONE
-            count = rightColView.childCount - 1
-            size = (avail - gap * (count - 1)) / count
-        }
-        if (size < dp(34)) {
-            itemsBtn?.visibility = View.GONE
-            count -= 1
-            size = (avail - gap * (count - 1)) / count
-        }
-        satMapBtn?.visibility = View.VISIBLE
-        if (size < dp(34) && satMapBtn != null) {
-            satMapBtn?.visibility = View.GONE
-            count -= 1
-            size = (avail - gap * (count - 1)) / count
-        }
-        // Build 156: Share and End are never hidden; on a very short screen the compass, then the AI button, give way
-        compassView.visibility = View.VISIBLE; robotBtn?.visibility = View.VISIBLE
-        if (size < dp(34)) { compassView.visibility = View.GONE; count -= 1; size = (avail - gap * (count - 1)) / count }
-        if (size < dp(34)) { robotBtn?.visibility = View.GONE; count -= 1; size = (avail - gap * (count - 1)) / count }
-        size = size.coerceIn(dp(34), dp(50))
-        var changed = false
-        for (i in 0 until rightColView.childCount) {
-            val v = rightColView.getChildAt(i)
-            if (v.visibility == View.GONE) continue
-            val lp = v.layoutParams as LinearLayout.LayoutParams
-            if (lp.width != size || lp.height != size || lp.bottomMargin != gap) { lp.width = size; lp.height = size; lp.bottomMargin = gap; v.layoutParams = lp; changed = true }
-        }
-        if (changed) NovaLog.info("NAV", "Right buttons fitted: ${size / act.resources.displayMetrics.density} dp, search ${if (searchBtn?.visibility == View.GONE) "in the AI menu" else "shown"}")
-    }
     private lateinit var thenRow: LinearLayout
     private lateinit var distRow: LinearLayout
     private lateinit var junctionBox: LinearLayout
@@ -1477,7 +1502,7 @@ class NavSession(
         topBox.addOnLayoutChangeListener { _, _, _, _, bt, _, _, _, _ ->
             if (bt > 0) {
                 val jl = laneWrap.layoutParams as FrameLayout.LayoutParams
-                val want = bt   // build 75: the lane strip touches the banner, no gap
+                val want = (bt * barF).toInt()   // build 75: the lane strip touches the banner, no gap (build 190: visual height)
                 if (jl.topMargin != want) { jl.topMargin = want; laneWrap.layoutParams = jl }
                 placeBadge()
             }
@@ -1568,11 +1593,7 @@ class NavSession(
         // ---- right buttons: compass, sound, end
         val rightCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         rightColView = rightCol
-        satBadge = SatBadge(act, pal).also { b ->
-            // default place: under the banner and the lane row, at the right edge
-            val lp = FrameLayout.LayoutParams(dp(50), dp(62), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(190), dp(12), 0) }
-            add(b.view, lp)
-        }
+        satBadge = SatBadge(act, pal, true)
         robotBtn = circleText("🤖", pal.card).apply { setOnClickListener { if (searchBtn?.visibility == View.GONE) TBuilder(act).setItems(T.arr(arrayOf("🤖  Ask AI", "🔍  Search")), { _, i -> if (i == 0) act.startActivity(android.content.Intent(act, AskActivity::class.java)) else openSearch() }).show() else act.startActivity(android.content.Intent(act, AskActivity::class.java)) } }
         rightCol.addView(robotBtn!!,
             LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(10) })
@@ -1634,9 +1655,10 @@ class NavSession(
         add(backBtn, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(4), 0, 0, dp(lift + 76)) })
         add(rightCol, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(12), dp(lift)) })
         rightCol.elevation = dp(30).toFloat()      // build 152: the menu button in this column is always on top
-        // Build 189: landscape = two bars (this second one is empty and hidden in portrait)
+        // Build 190: second column (landscape or many buttons); empty and hidden otherwise
         rightCol2 = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; elevation = dp(30).toFloat() }
-        add(rightCol2, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.TOP))
+        add(rightCol2, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob -> if (r - l != orr - ol || b - t != ob - ot) try { placeBadge() } catch (_: Throwable) {} }
 
         // ---- speed limit sign and current speed
         signView = NTextView(act).apply {
@@ -2661,7 +2683,7 @@ class NavSession(
                 if (laneWrap.visibility == View.VISIBLE) avoid.add(rectOf(laneWrap, bubbleLayer).also { it.inset(-dp(8).toFloat(), -dp(8).toFloat()) })
                 avoid.add(rectOf(bottom, bubbleLayer))
                 avoid.add(rectOf(rightColView, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
-                if (splitBars) avoid.add(rectOf(rightCol2, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
+                if (rightCol2.visibility == View.VISIBLE) avoid.add(rectOf(rightCol2, bubbleLayer).also { it.inset(-dp(10).toFloat(), -dp(10).toFloat()) })
                 avoid.add(rectOf(markerView, bubbleLayer).also { it.inset(-dp(14).toFloat(), -dp(14).toFloat()) })
                 backBtn.takeIf { it.visibility == View.VISIBLE }?.let { avoid.add(rectOf(it, bubbleLayer)) }
             } catch (_: Throwable) {
@@ -3408,23 +3430,29 @@ class NavSession(
     /** The strip sits right above the bottom bar; the speed sign and the Back button move up by its height while it shows. */
     private fun placeStrip(extra: Int) {
         if (!::camChip.isInitialized || !::backBtn.isInitialized) return
-        val bh = if (::bottom.isInitialized && bottom.height > 0) bottom.height else dp(90)
+        val bh = if (::bottom.isInitialized && bottom.height > 0) (bottom.height * barF).toInt() else dp(90)
         val lp = camChip.layoutParams as FrameLayout.LayoutParams
         if (lp.bottomMargin != bh) { lp.bottomMargin = bh; camChip.layoutParams = lp }
         if (extra == stripExtra && bh == lastBarH) return
         stripExtra = extra
         lastBarH = bh
         // build 66: speed chip and limit sign sit right above the bottom bar (bar height + 6 dp), at the left corner
+        // build 190: the scale bar sits directly above the bar, the chip and sign above it; all follow the screen scale
         val base = bh + dp(6)
-        val scaleLift = if (::scaleView.isInitialized) dp(32) else 0
-        for (v in listOf(signView, speedChip)) {
+        val scaleH = if (::scaleView.isInitialized) (dp(26) * uiF).toInt() + dp(6) else 0
+        val chipW = (dp(66) * uiF).toInt()
+        for (v in listOf<View>(signView, speedChip)) {
             val l = v.layoutParams as FrameLayout.LayoutParams
-            l.bottomMargin = base + extra + scaleLift
+            l.bottomMargin = base + extra + scaleH
+            if (v === signView) l.leftMargin = dp(16) + chipW + dp(8) else l.leftMargin = dp(16)
             v.layoutParams = l
+            v.pivotX = 0f; v.pivotY = v.layoutParams.height.toFloat(); v.scaleX = uiF; v.scaleY = uiF
         }
         if (::scaleView.isInitialized) {
             val l = scaleView.layoutParams as FrameLayout.LayoutParams
-            if (l.bottomMargin != base + extra) { l.bottomMargin = base + extra; scaleView.layoutParams = l }
+            l.bottomMargin = base + extra; l.leftMargin = dp(16)
+            scaleView.layoutParams = l
+            scaleView.pivotX = 0f; scaleView.pivotY = dp(26).toFloat(); scaleView.scaleX = uiF; scaleView.scaleY = uiF
         }
     }
     private var lastBarH = 0
