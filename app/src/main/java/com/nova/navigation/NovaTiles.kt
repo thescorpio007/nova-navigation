@@ -547,6 +547,7 @@ object NovaTiles {
                 NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(fin.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}")
                 if (p.kind == "country") keepPrevious(c, fin.name)
                 publish(c, fin)
+                if (p.kind == "country") try { OfflineKit.afterMap(c, p.name) } catch (_: Throwable) {}
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
                 try { db?.close() } catch (_: Throwable) {}

@@ -15,7 +15,7 @@ import kotlin.math.*
 object PoiStore {
     private const val BLOCK = 0.2
     private const val CELL = 0.025
-    private const val REFRESH_MS = 30L * 86_400_000L
+    private const val REFRESH_MS = 7L * 86_400_000L
 
     private fun dir(c: Context): File { val d = File(c.filesDir, "poi_store"); d.mkdirs(); return d }
     private fun bkey(i: Int, j: Int) = "b_${i}_$j"
@@ -57,6 +57,38 @@ object PoiStore {
     fun cell(c: Context, i: Int, j: Int, cats: Set<String>): List<PoiMap.Item> {
         val b = block(c, bIdx((i + 0.5) * CELL), bIdx((j + 0.5) * CELL)) ?: return emptyList()
         return b.cells[cellKey(i, j)]?.filter { it.cat in cats } ?: emptyList()
+    }
+
+    /** Build 196: blocks saved before this build have no traffic lights; one full refresh makes them. */
+    private fun lightsFlag(c: Context) = File(dir(c), "lights196.flag")
+
+    /**
+     * Build 196: the saved items of one kind close to a route ("camera", "lights"...). Null when the saved blocks do not cover the whole route
+     * (the caller then asks the internet). The caller still checks the distance to the road.
+     */
+    fun alongRoute(c: Context, cat: String, route: List<Point>): List<Point>? {
+        if (route.size < 2) return null
+        if (cat == "lights" && !lightsFlag(c).exists()) return null
+        val fine = HashSet<Long>()
+        var lastB = ""
+        for (p in route) {
+            val bk = bkey(bIdx(p.latitude()), bIdx(p.longitude()))
+            if (bk != lastB) { lastB = bk; if (!bfile(c, bIdx(p.latitude()), bIdx(p.longitude())).exists()) return null }
+            val fi = floor(p.latitude() / 0.0005).toLong(); val fj = floor(p.longitude() / 0.0005).toLong()
+            for (di in -1..1) for (dj in -1..1) fine.add((fi + di) * 1_000_000L + (fj + dj))
+        }
+        val out = ArrayList<Point>(); val seen = HashSet<Long>()
+        val cells = HashSet<Pair<Int, Int>>()
+        for (p in route) cells.add(Pair(floor(p.latitude() / CELL).toInt(), floor(p.longitude() / CELL).toInt()))
+        for ((i, j) in cells) {
+            for (it in cell(c, i, j, setOf(cat))) {
+                val k = floor(it.lat / 0.0005).toLong() * 1_000_000L + floor(it.lon / 0.0005).toLong()
+                if (!fine.contains(k)) continue
+                val id = (it.lat * 1e6).toLong() * 31L + (it.lon * 1e6).toLong()
+                if (seen.add(id)) out.add(Point.fromLngLat(it.lon, it.lat))
+            }
+        }
+        return out
     }
 
     fun hasData(c: Context): Boolean = (dir(c).listFiles()?.any { it.name.endsWith(".tsv") }) ?: false
@@ -115,7 +147,7 @@ object PoiStore {
             val bx = boxes(c)
             if (bx.isEmpty()) { PendingDl.remove(c, pendingKey()); return "no saved map yet" }
             val todo = wanted(c, bx).filter { b ->
-                val f = bfile(c, b[0], b[1]); !f.exists() || (force && System.currentTimeMillis() - f.lastModified() > 3600_000L) || System.currentTimeMillis() - f.lastModified() > REFRESH_MS
+                val f = bfile(c, b[0], b[1]); !f.exists() || !lightsFlag(c).exists() || (force && System.currentTimeMillis() - f.lastModified() > 3600_000L) || System.currentTimeMillis() - f.lastModified() > REFRESH_MS
             }
             if (todo.isEmpty()) { PendingDl.remove(c, pendingKey()); progress = ""; return null }
             PendingDl.add(c, JSONObject().put("key", pendingKey()).put("type", "poi").put("name", T.t("Map items")).put("at", System.currentTimeMillis()))
@@ -133,6 +165,7 @@ object PoiStore {
             }
             NovaTiles.clearProgress(c)
             progress = ""
+            try { lightsFlag(c).writeText("1") } catch (_: Throwable) {}
             PendingDl.remove(c, pendingKey())
             NovaLog.info("POI", "Offline map items saved: ${todo.size} block(s), $items items, ${mb(c)}")
             NovaTiles.notifyPublic(c, T.t("Map items saved for offline use") + ": " + mb(c))
@@ -150,7 +183,8 @@ object PoiStore {
             val bbox = "$s0,$w0,${s0 + size},${w0 + size}"
             val sb = StringBuilder("[out:json][timeout:90];(")
             for (cat in PoiMap.cats) for (q in cat.q) sb.append("nwr").append(q).append("($bbox);")
-            sb.append(");out tags center 40000;")
+            sb.append("node[\"highway\"=\"traffic_signals\"]($bbox);")
+            sb.append(");out tags center 80000;")
             var els: org.json.JSONArray? = null
             for (n in PoiMap.MIRRORS.indices) {
                 val r = Net.getJsonOnce("POI", PoiMap.MIRRORS[n] + Net.enc(sb.toString()))
@@ -166,7 +200,7 @@ object PoiStore {
             for (k in 0 until els.length()) {
                 val e = els.getJSONObject(k)
                 val t = e.optJSONObject("tags") ?: continue
-                val cat = PoiMap.catOf(t) ?: continue
+                val cat = PoiMap.catOf(t) ?: (if (t.optString("highway") == "traffic_signals") "lights" else null) ?: continue
                 val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat") ?: continue
                 val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon") ?: continue
                 val name = t.optString("name", t.optString("brand", t.optString("operator", ""))).replace('\t', ' ').replace('\n', ' ')

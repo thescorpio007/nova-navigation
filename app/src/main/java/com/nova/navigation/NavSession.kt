@@ -3605,11 +3605,13 @@ class NavSession(
         lightAl = emptyList()
         thread {
             val tn = Tunnels.compute(eng)
-            val pts = if (wantCams) Cameras.fetch(eng.route.points) + PoiMap.userCams(act).map { Point.fromLngLat(it.lon, it.lat) } else emptyList()
+            val storedCams = if (wantCams) try { PoiStore.alongRoute(act, "camera", eng.route.points) } catch (_: Throwable) { null } else null
+            if (wantCams) NovaLog.info("CAMERAS", if (storedCams != null) "Cameras from the saved map items (offline): ${storedCams.size} near the route" else "Saved map items do not cover this route: cameras from the internet")
+            val pts = if (wantCams) (storedCams ?: Cameras.fetch(eng.route.points)) + PoiMap.userCams(act).map { Point.fromLngLat(it.lon, it.lat) } else emptyList()
             // build 84: Mapbox routes carry the traffic signals of the road they really use; Overpass is the fallback
             val own = if (wantLights && eng.route.provider == Prefs.MAPBOX) Tunnels.signalPoints(eng.route) else emptyList()
             if (wantLights && eng.route.provider == Prefs.MAPBOX) NovaLog.info("LIGHTS", "Mapbox route signals: ${own.size}${if (own.isEmpty()) "; using OpenStreetMap" else ""}")
-            val lights = if (!wantLights) emptyList() else if (own.isNotEmpty()) own else Cameras.fetchLights(eng.route.points)
+            val lights = if (!wantLights) emptyList() else if (own.isNotEmpty()) own else ((try { PoiStore.alongRoute(act, "lights", eng.route.points) } catch (_: Throwable) { null }) ?: Cameras.fetchLights(eng.route.points))
             act.runOnUiThread {
                 if (ended || eng !== engine) return@runOnUiThread
                 tun = tn

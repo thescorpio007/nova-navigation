@@ -37,9 +37,9 @@ object OfflineKit {
         return shown + ": " + T.t("routing pack") + " " + (if (packOk(c, code)) "✔" else "✘") + " · " + T.t("map") + " " + (if (mapOk(c, code)) "✔" else "✘")
     }
 
-    private fun packStep(c: Context, code: String): String? {
+    private fun packStep(c: Context, code: String, byPlace: Boolean): String? {
         if (packOk(c, code)) return null
-        val loc = LocationHub.lastLoc
+        val loc = if (byPlace) LocationHub.lastLoc else null
         val idx = RoutePack.fetchIndex() ?: return "Source: the routing pack list on GitHub (releases/routepacks): " + (RoutePack.lastIndexError ?: "not reachable")
         val e = RoutePack.pickFor(idx, code, loc?.longitude, loc?.latitude)
             ?: return "Source: the routing pack list on GitHub has ${idx.size} packs but none for ${CountryNames.name(code)} (the pack is still being built)"
@@ -76,7 +76,7 @@ object OfflineKit {
     }
 
     /** Starts the download of everything for this country. [manual] = the person tapped the row (the notice comes every time). */
-    fun runAsync(c: Context, manual: Boolean, done: ((String) -> Unit)? = null) {
+    fun runAsync(c: Context, manual: Boolean, forCode: String? = null, done: ((String) -> Unit)? = null) {
         val app = c.applicationContext
         if (running) { done?.invoke("Already running"); return }
         running = true
@@ -90,11 +90,11 @@ object OfflineKit {
                     if (w > 0) try { Thread.sleep(w) } catch (_: Throwable) {}
                     if (SimNet.any) { errs = arrayListOf("Source: the connection is switched off by the simulation (Settings 18)"); continue }
                     if (!RoutePack.netOk(app)) { errs = arrayListOf("Source: the connection - " + (if (Prefs.dlNet(app) == "wifi") "no Wi-Fi now (Settings 14.12 says Wi-Fi only)" else "no internet now")); continue }
-                    code = country(app)
+                    code = forCode ?: country(app)
                     if (code == null) { errs = arrayListOf("Source: the country is not known (no GPS position yet and no saved country map). Open the map outdoors or search for a place first."); continue }
                     errs = ArrayList()
                     NovaLog.info("OFFKIT", "Round ${round + 1}: ${CountryNames.name(code)}")
-                    val e1 = packStep(app, code); if (e1 != null) { errs.add("Routing pack - $e1"); NovaLog.warn("OFFKIT", "Routing pack: $e1") }
+                    val e1 = packStep(app, code, forCode == null); if (e1 != null) { errs.add("Routing pack - $e1"); NovaLog.warn("OFFKIT", "Routing pack: $e1") }
                     val e2 = mapStep(app, code); if (e2 != null) { errs.add("Country map - $e2"); NovaLog.warn("OFFKIT", "Country map: $e2") }
                     val e3 = itemsStep(app); if (e3 != null) { NovaLog.info("OFFKIT", "Map items: $e3") }
                     if (errs.isEmpty()) break
@@ -126,6 +126,13 @@ object OfflineKit {
         }
     }
 
+    /** Build 196: a country map was saved (by search, by hand or by itself): its routing pack and map items follow at once. */
+    fun afterMap(c: Context, mapName: String) {
+        val code = CountryNames.isoOf(mapName) ?: return
+        NovaLog.info("OFFKIT", "Country map saved ($mapName): now its routing pack and map items")
+        runAsync(c, false, code)
+    }
+
     /** Called while Nova is open (every few minutes): if the country is not complete, it starts by itself; complete = nothing happens. */
     fun autoAsync(c: Context) {
         val app = c.applicationContext
@@ -133,7 +140,10 @@ object OfflineKit {
         val now = System.currentTimeMillis()
         if (now - lastAuto < 10 * 60_000L) return
         val code = country(app)
-        if (code != null && packOk(app, code) && mapOk(app, code)) return
+        if (code != null && packOk(app, code) && mapOk(app, code)) {
+            // complete: once a week the map items are refreshed too (the pack and the map have their own weekly check)
+            if (now - sp(app).getLong("done_$code", 0L) < 7L * 86_400_000L) return
+        }
         lastAuto = now
         runAsync(app, false)
     }
