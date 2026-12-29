@@ -323,7 +323,7 @@ object NovaRouter {
 
     private fun joinSeams(g: Graph) {
         val cells = HashMap<Long, IA>()
-        fun ck(lo: Int, la: Int) = (lo / 70).toLong() * 1_000_000L + (la / 70).toLong()
+        fun ck(lo: Int, la: Int) = (lo / 200).toLong() * 1_000_000L + (la / 200).toLong()
         for (i in 0 until g.joinNode.n) {
             val n = g.joinNode.a[i]
             cells.getOrPut(ck(g.lon.a[n], g.lat.a[n])) { IA(4) }.add(i)
@@ -331,7 +331,7 @@ object NovaRouter {
         var joined = 0
         for (i in 0 until g.joinNode.n) {
             val a = g.joinNode.a[i]
-            val cx = g.lon.a[a] / 70; val cy = g.lat.a[a] / 70
+            val cx = g.lon.a[a] / 200; val cy = g.lat.a[a] / 200
             for (dx in -1..1) for (dy in -1..1) {
                 val list = cells[cx.toLong() * 1_000_000L + cy.toLong() + dx * 1_000_000L + dy] ?: continue
                 for (t in 0 until list.n) {
@@ -341,7 +341,7 @@ object NovaRouter {
                     val na = g.joinName.a[i]; val nb = g.joinName.a[j]
                     if (na != nb && g.names[na].length > 1 && g.names[nb].length > 1) continue
                     val d = g.dist(a, b)
-                    if (d > 9.0 || d < 0.01) continue
+                    if (d > 16.0 || d < 0.01) continue
                     g.edge(a, b, d.toFloat(), (d / 8.0).toFloat(), na, 2, true, true)
                     joined++
                 }
@@ -366,6 +366,36 @@ object NovaRouter {
             }
         }
         return best
+    }
+
+    /** Connected pieces of the road network (direction ignored): comp[node] = piece number, size[piece] = junctions in it. */
+    private class Comps(val comp: IntArray, val size: IntArray)
+    private fun components(g: Graph, n: Int): Comps {
+        val par = IntArray(n) { it }
+        fun find(x: Int): Int { var r = x; while (par[r] != r) { par[r] = par[par[r]]; r = par[r] }; return r }
+        for (e in 0 until g.eto.n) {
+            val a = g.eto.a[e xor 1]; val b = g.eto.a[e]
+            if (a >= n || b >= n) continue
+            val ra = find(a); val rb = find(b)
+            if (ra != rb) par[ra] = rb
+        }
+        val comp = IntArray(n); val size = IntArray(n)
+        for (i in 0 until n) { val r = find(i); comp[i] = r; size[r]++ }
+        return Comps(comp, size)
+    }
+
+    /** The nearest road junction of each of the biggest road pieces near a point (so a snap onto a lonely side road never blocks the route). */
+    private fun snapPoints(g: Graph, cp: Comps, lo: Double, la: Double, maxM: Double, n: Int): List<Pair<Int, Double>> {
+        val qx = Math.round(lo * 1e5).toInt(); val qy = Math.round(la * 1e5).toInt()
+        val best = HashMap<Int, Pair<Int, Double>>()
+        for (i in 0 until n) {
+            if (g.head.a[i] < 0 || cp.size[cp.comp[i]] < 60) continue
+            val d = distE5(qx, qy, g.lon.a[i], g.lat.a[i])
+            if (d > maxM) continue
+            val cur = best[cp.comp[i]]
+            if (cur == null || d < cur.second) best[cp.comp[i]] = i to d
+        }
+        return best.values.sortedBy { it.second }.take(5)
     }
 
     private fun astar(g: Graph, src: Int, snk: Int, pen: FloatArray?, jn: FloatArray?): Found? {
@@ -536,8 +566,12 @@ object NovaRouter {
             joinSeams(g)
             NovaLog.info("OFFROUTE", "Road network: ${g.lon.n} junctions, ${g.eto.n / 2} road pieces from $loTiles wide and $hiTiles detailed tiles in ${System.currentTimeMillis() - t0} ms")
             val roadNodes = g.lon.n
-            val ns = nearest(g, from.longitude(), from.latitude(), 6, 3000.0, roadNodes)
-            val ne = nearest(g, to.longitude(), to.latitude(), 6, 3000.0, roadNodes)
+            val cp = components(g, roadNodes)
+            var pieces = 0; var biggest = 0
+            for (i in 0 until roadNodes) if (cp.comp[i] == i) { pieces++; if (cp.size[i] > biggest) biggest = cp.size[i] }
+            val ns = snapPoints(g, cp, from.longitude(), from.latitude(), 3000.0, roadNodes)
+            val ne = snapPoints(g, cp, to.longitude(), to.latitude(), 3000.0, roadNodes)
+            NovaLog.info("OFFROUTE", "Road pieces: $pieces (biggest $biggest junctions); start joins pieces of ${ns.map { cp.size[cp.comp[it.first]] }} junctions at ${ns.map { it.second.toInt() }} m; target joins ${ne.map { cp.size[cp.comp[it.first]] }} at ${ne.map { it.second.toInt() }} m")
             if (ns.isEmpty()) return null to Routing.Failure("No saved road within 3 km of your position. Download a detailed map here (Settings 10).")
             if (ne.isEmpty()) return null to Routing.Failure("No saved road within 3 km of the target. Download a detailed map there (Settings 10).")
             val src = g.newNode(Math.round(from.longitude() * 1e5).toInt(), Math.round(from.latitude() * 1e5).toInt())
@@ -565,7 +599,8 @@ object NovaRouter {
                 }
                 return p
             }
-            val best = astar(g, src, snk, penFor("time"), jn) ?: return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).")
+            val sharedPiece = ns.any { a -> ne.any { b -> cp.comp[a.first] == cp.comp[b.first] } }
+            val best = astar(g, src, snk, penFor("time"), jn) ?: run { NovaLog.warn("OFFROUTE", "No way through: start and target ${if (sharedPiece) "are in the same road piece but one-way streets or a missing link block the way" else "are in different road pieces (a gap in the saved map)"}"); return null to Routing.Failure("The saved maps have no connected road between these two places. A map piece may be missing: download the whole country or the route area (Settings 10).") }
             val out = ArrayList<Routing.RouteInfo>()
             val founds = ArrayList<Found>()
             val main = build(g, best, from, to, lang, "Fastest (offline)", jn)
