@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Bluetooth is only for GPS, pairing and the Wi-Fi addresses; internet sharing, files, maps, trips and routes go over Wi-Fi only (no Bluetooth fallback, no Bluetooth tethering helper). Stronger Wi-Fi link: heartbeat every 5 s, a dead path is dropped after 16 s and opened again every 3 s, the hotspot gateway address is tried, shorter 25 s request wait, clear No Wi-Fi path message."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Maps and trips hub (top of Settings): vertical icon rows for Map, Trips and Automatic; Offline maps and downloads page; Trips options page. Saved trips keep their directions and no longer download a map strip by themselves (new switch, off); route maps are no longer updated or resumed automatically; Remove all unfinished route maps button; Settings 3.11 is for country maps only."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

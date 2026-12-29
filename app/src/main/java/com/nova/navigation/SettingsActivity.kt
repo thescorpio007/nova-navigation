@@ -303,6 +303,11 @@ open class SettingsActivity : NovaActivity() {
         }
         content.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, Ui.dp(this@SettingsActivity, 8), 0, Ui.dp(this@SettingsActivity, 4)) })
 
+        run {
+            val hubCard = Ui.card(this, p)
+            Ui.fill(this, p, hubCard, listOf(Ui.row(this, p, "🗺", "#1EA7E8", "", "Maps and trips", "Map style, offline maps and downloads, saved routes, trip history") { startActivity(Intent(this, MapsTripsActivity::class.java)) }))
+            content.addView(hubCard, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, Ui.dp(this@SettingsActivity, 4), 0, Ui.dp(this@SettingsActivity, 4)) })
+        }
         val rowsById = HashMap<String, View>()
         fun rowFor(g: Group): View {
             val r = Ui.row(this, p, g.icon, g.color, g.num, g.title, null) { open(g.id) }
@@ -927,7 +932,7 @@ open class SettingsActivity : NovaActivity() {
         val r10 = Ui.row(ctx, p, "🗺", "#5C6BC0", "3.10", "Nova offline maps", NovaTiles.info(ctx)) {
             startActivity(Intent(ctx, NovaMapsActivity::class.java))
         }
-        val r11 = Ui.switchRow(ctx, p, "🔄", "#5C6BC0", "3.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(ctx)) { Prefs.setNovaMapAuto(ctx, it) }
+        val r11 = Ui.switchRow(ctx, p, "🔄", "#5C6BC0", "3.11", "Update the country maps by themselves on Wi-Fi", Prefs.novaMapAuto(ctx)) { Prefs.setNovaMapAuto(ctx, it) }
         val satIds = listOf("mb_satellite", "mb_satstreets", "sat_s2y", "sat_nasa", "sat_s2l")
         val satTitles = satIds.map { id -> BaseMaps.bases.first { it.id == id }.title }
         val r12 = Ui.row(ctx, p, "🛰", "#5C6BC0", "3.12", "Satellite source", BaseMaps.satTitle(ctx)) {

@@ -18,7 +18,7 @@ object SettingsIndex {
         "3.6" to "Hide flow when zoomed in",
         "3.7" to "Mapbox traffic layer",
         "3.10" to "Nova offline maps",
-        "3.11" to "Update the maps by themselves on Wi-Fi",
+        "3.11" to "Update the country maps by themselves on Wi-Fi",
         "3.12" to "Satellite source",
         "3.13" to "Normal view for the button",
         "3.14" to "Map / Satellite button",

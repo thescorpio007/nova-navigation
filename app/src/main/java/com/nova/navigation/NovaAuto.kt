@@ -87,7 +87,7 @@ object NovaAuto {
     }
 
     private fun routeMap(c: Context, id: String, points: List<Point>, destName: String) {
-        if (!Prefs.novaMapAuto(c) || points.size < 2) return
+        if (!Prefs.novaMapAuto(c) || !Prefs.routeMapStrip(c) || points.size < 2) return
         if (!onWifi(c)) { NovaLog.info("NOVAAUTO", "Route map for $destName waits for Wi-Fi"); return }
         val name = routeName(id)
         if (NovaTiles.list(c).any { it.name == name }) return
@@ -146,7 +146,7 @@ object NovaAuto {
 
     /** Saved routes that have no Nova map yet get it now (Wi-Fi only). */
     fun fillRouteMaps(c: Context) {
-        if (!Prefs.novaMapAuto(c) || !onWifi(c)) return
+        if (!Prefs.novaMapAuto(c) || !Prefs.routeMapStrip(c) || !onWifi(c)) return
         for (it in SavedRoutes.list(c)) {
             if (NovaTiles.list(c).any { m -> m.name == routeName(it.id) }) continue
             val r = SavedRoutes.get(c, it.id) ?: continue

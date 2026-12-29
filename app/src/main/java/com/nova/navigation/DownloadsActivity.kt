@@ -76,9 +76,13 @@ class DownloadsActivity : NovaActivity() {
         if (pend.isNotEmpty()) {
             val top = pend.first()
             btn(card(), "⏯ " + T.t("Continue the highest") + (if (top.pct >= 0) " (${top.pct} %)" else "")) {
-                confirm(T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) }
+                confirm(T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed."), T.t("Continue")) { PendingDl.resumeAsync(this, top.key); toast(T.t("Continuing in the background.")) }
             }
             if (!wifi) line(card(), T.t("No Wi-Fi now: they continue when Wi-Fi is back."))
+            val routeMaps = pend.filter { it.name.startsWith("Route ") }
+            if (routeMaps.isNotEmpty()) btn(card(), "🧹 " + T.t("Remove all unfinished route maps") + " (${routeMaps.size})") {
+                confirm(T.t("Remove all unfinished route maps") + "?", T.t("The part already downloaded is deleted. You can download it again later."), T.t("Remove")) { for (d in routeMaps) PendingDl.discard(this, d.key); render() }
+            }
         }
         head(T.t("Available to download"))
         val rp = card()

@@ -118,11 +118,13 @@ object PendingDl {
             if (!UpdateFlow.onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
             val a0 = read(c)
             val order = (0 until a0.length()).map { a0.getJSONObject(it) }.sortedWith(compareByDescending<JSONObject> { it.optString("key") == firstKey }.thenByDescending { pctOf(c, it) })
+            val man = firstKey
             firstKey = null
             val a = JSONArray(); for (o in order) a.put(o)
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
                 if (!UpdateFlow.onWifi(c) || NovaTiles.busy) break
+                if (!Prefs.routeMapStrip(c) && o.optString("type") == "nova" && o.optString("name").startsWith("Route ") && o.optString("key") != man) continue   // build 183: route map strips are not resumed by themselves
                 if (System.currentTimeMillis() - o.optLong("at") > 14L * 86_400_000L) { remove(c, o.optString("key")); continue }
                 when (o.optString("type")) { "nova" -> resumeNova(c, o); "poi" -> { NovaLog.info("RESUME", "Continuing the offline map items"); PoiStore.run(c) }; "pack" -> { NovaLog.info("RESUME", "Continuing the routing pack ${o.optString("name")}"); RoutePack.download(c, o.optString("id")) }; else -> resumeMapbox(c, o) }
             }

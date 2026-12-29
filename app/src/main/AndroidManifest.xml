@@ -241,6 +241,19 @@
             android:label="Linked phones" />
 
         <activity
+            android:name=".MapsTripsActivity"
+            android:exported="false"
+            android:label="Maps and trips" />
+        <activity
+            android:name=".OfflineHubActivity"
+            android:exported="false"
+            android:label="Offline maps and downloads" />
+        <activity
+            android:name=".TripsHubActivity"
+            android:exported="false"
+            android:label="Trips" />
+
+        <activity
             android:name=".DownloadsActivity"
             android:exported="false"
             android:label="Downloads" />

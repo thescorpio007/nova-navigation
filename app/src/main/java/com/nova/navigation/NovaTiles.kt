@@ -681,7 +681,7 @@ object NovaTiles {
         try {
             if (!Prefs.novaMapAuto(c) || autoRunning || busy) return
             if (!UpdateFlow.onWifi(c)) return
-            val due = list(c).filter { System.currentTimeMillis() - it.updated > MAX_AGE }
+            val due = list(c).filter { System.currentTimeMillis() - it.updated > MAX_AGE && (it.kind != "route" || Prefs.routeMapStrip(c)) }
             if (due.isEmpty()) return
             autoRunning = true
             for (m in due) {
