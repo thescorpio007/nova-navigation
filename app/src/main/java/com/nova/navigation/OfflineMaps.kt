@@ -84,12 +84,53 @@ object OfflineMaps {
         }
     }
 
+    /** The raw error means "this Mapbox key cannot serve now": refused, wrong, over its limit or out of tile room. */
+    private fun keyBad(e: String?): Boolean =
+        e != null && (Keys.isKeyFailure(e) || e.contains("allows only", true) || e.contains("maximum allowed", true) || e.contains("limit", true) || e.contains("quota", true))
+
+    /**
+     * Build 176: every Mapbox download runs with the keys of Settings 17.2 in the rotation order. When Mapbox refuses a key
+     * (401, 403, 429, limit, no tile room) the key rests and the SAME region continues with the next key (tiles already stored are kept).
+     * When every key is refused the download stays recorded as unfinished and Nova tries again by itself later.
+     */
     private fun loadInner(
         c: Context, id: String, geometry: Geometry, maxZoom: Int, acceptExpired: Boolean,
         onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit
     ) {
+        val tried = HashSet<String>()
+        var lastErr: String? = null
+        fun next() {
+            val ks = Keys.usable(c, Prefs.MAPBOX).ifEmpty { Keys.list(c, Prefs.MAPBOX).map { it.key }.take(1) }
+            val key = ks.firstOrNull { it !in tried } ?: (if (tried.isEmpty()) Prefs.mapboxToken(c).takeIf { it.isNotBlank() } else null)
+            if (key == null) {
+                onDone(if (lastErr == null) "No Mapbox key. Add one in Settings 17.2." else lastErr + " All saved Mapbox keys were refused (${tried.size}); Nova tries again later by itself.")
+                return
+            }
+            tried.add(key)
+            val nm = Keys.list(c, Prefs.MAPBOX).firstOrNull { it.key == key }?.name ?: "key"
+            runOnce(c, key, id, geometry, maxZoom, acceptExpired, onProgress, onHandle) { err ->
+                if (err != null && keyBad(err)) {
+                    lastErr = err
+                    Keys.markFailed(c, Prefs.MAPBOX, key, err.take(60))
+                    val more = Keys.usable(c, Prefs.MAPBOX).any { it !in tried }
+                    NovaLog.warn("OFFLINE", "Mapbox $nm refused the download ($err)" + (if (more) ": continuing with the next key" else ": no other key left"))
+                    if (more) {
+                        val nn = Keys.list(c, Prefs.MAPBOX).firstOrNull { k -> k.key == Keys.usable(c, Prefs.MAPBOX).first { it !in tried } }?.name ?: "next key"
+                        try { NovaTiles.notifyPublic(c, "Mapbox $nm refused: continuing with $nn") } catch (_: Throwable) {}
+                    }
+                    next()
+                } else onDone(err)
+            }
+        }
+        next()
+    }
+
+    private fun runOnce(
+        c: Context, key: String, id: String, geometry: Geometry, maxZoom: Int, acceptExpired: Boolean,
+        onProgress: (Int) -> Unit, onHandle: (Cancelable) -> Cancelable, onDone: (String?) -> Unit
+    ) {
         try {
-            MapboxOptions.accessToken = Prefs.mapboxToken(c)
+            MapboxOptions.accessToken = key
             val manager = OfflineManager()
             val store = TileStore.create()
             val descriptors = styles.map {

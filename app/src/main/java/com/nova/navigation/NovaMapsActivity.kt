@@ -66,6 +66,7 @@ class NovaMapsActivity : NovaActivity() {
             text = "Maps drawn by Nova itself from the free OpenStreetMap data (Protomaps). They are stored on this phone and have no tile limit. Mapbox stays the online map: with no internet, Nova shows its own map wherever a saved map covers you. Routing and search still need internet."
             textSize = 13f; setTextColor(p.sub); setPadding(dp(4), dp(2), dp(4), dp(6))
         })
+        summarySections()
         action("📍", T.t("Around me"), T.t("A map around your position (10, 25 or 50 km each side)")) { aroundMe() }
         action("🔎", T.t("Search a place or a country"), T.t("A city, a region or a whole country")) { searchDialog() }
         action("⭐", T.t("Around a saved or recent place"), T.t("Home, Work, favourites and recent destinations")) { aroundSaved() }
@@ -87,12 +88,17 @@ class NovaMapsActivity : NovaActivity() {
                 text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + dft.format(Date(m.updated)) + " · " + age + " " + T.t("days old") + " · " + T.t(NovaTiles.detail(m)) + " (z" + m.maxz + ")"
                 textSize = 12f; setTextColor(p.sub)
             })
+            val left = 7L - age
+            card.addView(NTextView(this).apply {
+                text = T.t("Next update") + ": " + (if (!Prefs.novaMapAuto(context)) T.t("automatic update is off") else if (left <= 0L) T.t("at the next Wi-Fi") else "$left " + T.t("day(s)"))
+                textSize = 12f; setTextColor(0xFF43A047.toInt())
+            })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
             fun tv(t: String, color: Int, f: () -> Unit) = NTextView(this).apply {
                 text = t; textSize = 14f; setTextColor(color); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener { f() }
             }
-            row.addView(tv("⟳ " + T.t("Update"), 0xFF1E88E5.toInt()) { start(m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz) })
+            row.addView(tv("⟳ " + T.t("Update"), 0xFF1E88E5.toInt()) { confirm(T.t("Update this map now?"), m.name + " (" + NovaTiles.mb(m.bytes) + ")", T.t("Update")) { start(m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz) } })
             row.addView(tv("📁 " + T.t("Folder"), 0xFF1E88E5.toInt()) { askCopy(m) })
             row.addView(tv("✕ " + T.t("Delete"), 0xFFE53935.toInt()) { askDelete(m) })
             card.addView(row)
@@ -214,6 +220,65 @@ class NovaMapsActivity : NovaActivity() {
         thread {
             val ok = NovaTiles.publish(this, m.file)
             runOnUiThread { toast(if (ok) "Saved in Download/NovaNavigation/Maps ✔" else "It could not be moved. It stays in the app folder."); render() }
+        }
+    }
+
+
+    // ------------------------------------------------------------------ build 176: one page for every map number
+
+    private fun confirm(title: String, msg: String, yes: String, go: () -> Unit) {
+        val d = TBuilder(this).setTitle(title).setMessage(msg).setNegativeButton("Cancel", null).setPositiveButton(yes) { _, _ -> go() }.create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
+    private fun infoCard(title: String, lines: List<String>, color: Int = 0): LinearLayout {
+        val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(10), dp(10)) }
+        card.addView(NTextView(this).apply { text = title; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+        for (l in lines) card.addView(NTextView(this).apply { text = l; textSize = 12f; setTextColor(if (color != 0) color else p.sub); setPadding(0, dp(2), 0, 0) })
+        content.addView(card)
+        return card
+    }
+
+    private fun btn(card: LinearLayout, t: String, f: () -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+        row.addView(NTextView(this).apply { text = t; textSize = 14f; setTextColor(0xFF1E88E5.toInt()); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8)); setOnClickListener { f() } })
+        card.addView(row)
+    }
+
+    private fun summarySections() {
+        val dft = SimpleDateFormat("d MMM yyyy HH:mm", Locale.US)
+        val maps = NovaTiles.list(this)
+        val mb = try { OfflineMaps.metas(this) } catch (_: Throwable) { emptyList() }
+        val poi = PoiStore.status(this)
+        content.addView(Ui.header(this, p, T.t("Summary")))
+        infoCard(T.t("Saved maps") + ": ${maps.size} · " + T.t("Mapbox areas") + ": ${mb.size}", listOf(
+            T.t("Space used by Nova maps") + ": " + NovaTiles.mb(NovaTiles.totalBytes(this)),
+            T.t("Map items (services)") + ": " + (if (poi.blocks == 0) T.t("not downloaded yet") else NovaTiles.mb(poi.bytes) + " · ${poi.blocks} " + T.t("blocks") + " · " + dft.format(Date(poi.updated))),
+            T.t("Internet") + ": " + (if (NetHealth.down) T.t("down (Nova uses the saved maps)") else T.t("working"))))
+        val pend = PendingDl.items(this)
+        content.addView(Ui.header(this, p, T.t("Unfinished downloads")))
+        if (pend.isEmpty()) content.addView(NTextView(this).apply { text = T.t("None. Everything is saved."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
+        else {
+            val c = infoCard("${pend.size} " + T.t("waiting"), pend.map { it.name + " · " + T.t("started") + " " + dft.format(Date(it.at)) } + listOf(T.t("They continue by themselves on Wi-Fi, also with the next Mapbox key if one is refused.")), 0xFFFB8C00.toInt())
+            btn(c, "⏯ " + T.t("Continue now")) { confirm(T.t("Continue the unfinished downloads now?"), T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) } }
+        }
+        content.addView(Ui.header(this, p, T.t("Map items (services)")))
+        val pc = infoCard(T.t("Speed cameras, petrol stations, mosques, hospitals, supermarkets, garages and more"), listOf(
+            if (poi.blocks == 0) T.t("Not downloaded yet. It downloads by itself on Wi-Fi after a map is saved.") else NovaTiles.mb(poi.bytes) + " · ${poi.blocks} " + T.t("blocks") + " · " + T.t("saved") + " " + dft.format(Date(poi.updated)),
+            T.t("Offline they show by themselves in the layers chosen in Map items. Data: OpenStreetMap, some places may be missing.") + (if (PoiStore.progress.isNotEmpty()) " · " + PoiStore.progress else "")))
+        btn(pc, "⟳ " + T.t("Download or update now")) { confirm(T.t("Download the map items now?"), T.t("Wi-Fi is needed. It can take several minutes for a country."), T.t("Download")) { PoiStore.runAsync(this, true) { r -> runOnUiThread { toast(r ?: T.t("Map items saved.")); render() } }; toast(T.t("Started in the background.")) } }
+        if (!NovaFlavor.LITE) {
+            content.addView(Ui.header(this, p, T.t("Mapbox areas")))
+            if (mb.isEmpty()) content.addView(NTextView(this).apply { text = T.t("None."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
+            for (m in mb) {
+                val age = (System.currentTimeMillis() - m.updated) / 86_400_000L
+                infoCard(m.name, listOf(m.kind + " · z" + m.maxZoom + " · " + m.packs + " " + T.t("tile packs"), T.t("saved") + " " + dft.format(Date(m.updated)) + " · $age " + T.t("days old") + " · " + T.t("next update") + ": " + (if (m.kind == "country") (30 - age).coerceAtLeast(0).toString() + " " + T.t("day(s)") else T.t("when you update it"))))
+            }
+            content.addView(Ui.header(this, p, T.t("Mapbox keys (automatic rotation)")))
+            val seq = Keys.sequence(this, Prefs.MAPBOX)
+            if (seq.isEmpty()) content.addView(NTextView(this).apply { text = T.t("No Mapbox key saved. Add one in Settings 17.2."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
+            else infoCard("${seq.size} " + T.t("keys"), seq.map { it.key.name + " · " + T.t(it.state) + (if (it.key.coolUntil > System.currentTimeMillis()) " · " + T.t("rests until") + " " + dft.format(Date(it.key.coolUntil)) else "") } + listOf(T.t("When Mapbox refuses a key, Nova continues the same download with the next key by itself.")))
         }
     }
 

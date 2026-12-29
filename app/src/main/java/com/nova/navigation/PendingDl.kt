@@ -32,6 +32,8 @@ object PendingDl {
         if (b.length() != a.length()) write(c, b)
     }
     fun count(c: Context): Int = read(c).length()
+    class Item(val name: String, val type: String, val at: Long)
+    fun items(c: Context): List<Item> { val a = read(c); return (0 until a.length()).map { val o = a.getJSONObject(it); Item(o.optString("name"), o.optString("type"), o.optLong("at")) } }
 
     fun novaKey(name: String) = "nova|$name"
     fun novaAdd(c: Context, p: NovaTiles.Plan) =
@@ -60,7 +62,7 @@ object PendingDl {
                 val o = a.getJSONObject(i)
                 if (!UpdateFlow.onWifi(c) || NovaTiles.busy) break
                 if (System.currentTimeMillis() - o.optLong("at") > 14L * 86_400_000L) { remove(c, o.optString("key")); continue }
-                if (o.optString("type") == "nova") resumeNova(c, o) else resumeMapbox(c, o)
+                when (o.optString("type")) { "nova" -> resumeNova(c, o); "poi" -> { NovaLog.info("RESUME", "Continuing the offline map items"); PoiStore.run(c) }; else -> resumeMapbox(c, o) }
             }
         } finally { running = false }
     }

@@ -186,11 +186,13 @@ object PoiMap {
         val lon0 = cs.center.longitude() - half * 0.75; val lon1 = cs.center.longitude() + half * 0.75
         val i0 = floor(lat0 / CELL).toInt(); val i1 = floor(lat1 / CELL).toInt()
         val j0 = floor(lon0 / CELL).toInt(); val j1 = floor(lon1 / CELL).toInt()
-        val key = "${enabled.joinToString("") { it.key.take(2) }}|$i0|$i1|$j0|$j1|${z.toInt()}|${cells.size}|${userCams(c).size}"
+        val key = "${enabled.joinToString("") { it.key.take(2) }}|$i0|$i1|$j0|$j1|${z.toInt()}|${cells.size}|${userCams(c).size}|${if (!NovaTiles.online(c)) "off" else "on"}"
         if ((i1 - i0 + 1) * (j1 - j0 + 1) > 20) return
         val now = System.currentTimeMillis()
         val missing = ArrayList<Triple<Int, Int, List<Cat>>>()
+        val offline = !NovaTiles.online(c)
         for (i in i0..i1) for (j in j0..j1) {
+            if (offline) continue
             val cell = cells["$i|$j"]
             val need = enabled.filter { cat -> val t = cell?.fetched?.get(cat.key); t == null || now - t > TTL }
             if (need.isNotEmpty()) missing.add(Triple(i, j, need))
@@ -204,7 +206,15 @@ object PoiMap {
         if (key != lastKey) {
             lastKey = key
             val out = ArrayList<Item>()
-            for (i in i0..i1) for (j in j0..j1) cells["$i|$j"]?.items?.let { out.addAll(it) }
+            // Build 176: a cell that has no fresh data from the internet takes the items saved on the phone (always when offline)
+            val ek = enabled.map { it.key }.toSet()
+            for (i in i0..i1) for (j in j0..j1) {
+                val cell = cells["$i|$j"]
+                val live = if (offline) emptySet() else ek.filter { cell?.fetched?.get(it) != null }.toSet()
+                if (cell != null) out.addAll(cell.items.filter { it.mine || it.cat in live || (offline && it.cat in ek) })
+                val rest = ek - live
+                if (rest.isNotEmpty()) try { out.addAll(PoiStore.cell(c, i, j, rest)) } catch (_: Throwable) {}
+            }
             for (m in userCams(c)) out.add(m)
             val show = out.filter { it.cat in enabled.map { e -> e.key } && (!(cats.first { e -> e.key == it.cat }.dense) || z >= 14.0) }.take(500)
             setItems(view, show)
@@ -223,7 +233,7 @@ object PoiMap {
 
     // ------------------------------------------------------------------ data
 
-    private fun catOf(t: JSONObject): String? {
+    internal fun catOf(t: JSONObject): String? {
         val am = t.optString("amenity")
         return when {
             t.optString("highway") == "speed_camera" || t.optString("enforcement") == "maxspeed" -> "camera"

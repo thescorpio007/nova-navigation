@@ -72,6 +72,13 @@ object Providers {
     /** Build 84: with no result from the providers (no data), the places Nova already knows are offered. */
     fun search(c: Context, q0: String, near: Point?, lang: String): Pair<List<Routing.Place>?, Routing.Failure?> {
         // Build 173: no working internet: search the saved maps and the known places at once (no waiting for providers)
+        if (!NovaTiles.online(c) && PoiStore.hasData(c) && near != null) {
+            val cat = poiWord(q0)
+            if (cat != null) {
+                val l = try { PoiStore.nearest(c, cat, near) } catch (_: Throwable) { emptyList() }
+                if (l.isNotEmpty()) { note = "No internet: the nearest ones from the saved map items"; return l to null }
+            }
+        }
         if (!NovaTiles.online(c) && NovaTiles.hasAny(c)) {
             val mp = try { NovaPlaces.search(c, q0, near) } catch (e: Throwable) { NovaLog.warn("OFFSEARCH", "Failed: ${e.message}"); emptyList() }
             val kn = try { SavedRoutes.knownPlaces(c, q0) } catch (_: Throwable) { emptyList() }
@@ -88,6 +95,26 @@ object Providers {
         if (known.isEmpty()) return r
         NovaLog.info("SEARCH", "Offline search: ${known.size} known place(s) for the typed text" + (if (SavedRoutes.online(c)) "" else " (no data)"))
         return known to null
+    }
+
+    /** Build 176: "petrol station", "mosque", "pharmacy"... typed or spoken (English, Arabic, French) = a kind of map item. */
+    private fun poiWord(q: String): String? {
+        val t = norm(q)
+        fun has(vararg w: String) = w.any { t.contains(norm(it)) }
+        return when {
+            has("petrol", "gas station", "fuel", "gasoline", "بنزين", "محطة وقود", "station service", "essence") -> "fuel"
+            has("mosque", "masjid", "prayer", "مسجد", "جامع", "mosquee") -> "mosque"
+            has("hospital", "clinic", "مستشفى", "عيادة", "hopital", "clinique") -> "hospital"
+            has("pharmacy", "chemist", "صيدلية", "pharmacie") -> "pharmacy"
+            has("supermarket", "سوبر ماركت", "سوبرماركت", "supermarche") -> "market"
+            has("atm", "cash machine", "صراف", "distributeur") -> "atm"
+            has("parking", "موقف", "باركينج") -> "parking"
+            has("garage", "car repair", "mechanic", "كراج", "ورشة", "atelier") -> "garage"
+            has("car wash", "غسيل سيارات", "lavage") -> "carwash"
+            has("ev charg", "charging station", "شحن") -> "ev"
+            has("restaurant", "cafe", "مطعم", "مقهى") -> "food"
+            else -> null
+        }
     }
 
     /** The words of a search as one key (used to remember what a phrase led to). */

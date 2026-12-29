@@ -1,0 +1,43 @@
+Update this map now?	تحديث هذه الخريطة الآن؟	Mettre à jour cette carte maintenant ?
+Next update	التحديث التالي	Prochaine mise à jour
+automatic update is off	التحديث التلقائي متوقف	la mise à jour automatique est désactivée
+at the next Wi-Fi	عند الاتصال بالواي فاي	au prochain Wi-Fi
+day(s)	يوم	jour(s)
+Summary	ملخص	Résumé
+Mapbox areas	مناطق Mapbox	Zones Mapbox
+Space used by Nova maps	المساحة التي تستخدمها خرائط نوفا	Espace utilisé par les cartes Nova
+Map items (services)	عناصر الخريطة (الخدمات)	Éléments de la carte (services)
+not downloaded yet	لم يتم التنزيل بعد	pas encore téléchargé
+blocks	كتل	blocs
+down (Nova uses the saved maps)	لا يعمل (نوفا تستخدم الخرائط المحفوظة)	hors service (Nova utilise les cartes enregistrées)
+working	يعمل	fonctionne
+Unfinished downloads	تنزيلات غير مكتملة	Téléchargements inachevés
+None. Everything is saved.	لا شيء. كل شيء محفوظ.	Aucun. Tout est enregistré.
+waiting	بانتظار المتابعة	en attente
+started	بدأ	commencé
+They continue by themselves on Wi-Fi, also with the next Mapbox key if one is refused.	تتابع من تلقاء نفسها على الواي فاي، وبمفتاح Mapbox التالي إذا رُفض مفتاح.	Ils continuent seuls en Wi-Fi, aussi avec la clé Mapbox suivante si une clé est refusée.
+Continue now	متابعة الآن	Continuer maintenant
+Continue the unfinished downloads now?	متابعة التنزيلات غير المكتملة الآن؟	Continuer les téléchargements inachevés maintenant ?
+Wi-Fi is needed. A notification shows the progress.	يلزم واي فاي. إشعار يعرض التقدم.	Le Wi-Fi est nécessaire. Une notification montre la progression.
+Continuing in the background.	المتابعة في الخلفية.	Reprise en arrière-plan.
+Speed cameras, petrol stations, mosques, hospitals, supermarkets, garages and more	كاميرات السرعة، محطات الوقود، المساجد، المستشفيات، المتاجر، الكراجات وغيرها	Radars, stations-service, mosquées, hôpitaux, supermarchés, garages et plus
+Not downloaded yet. It downloads by itself on Wi-Fi after a map is saved.	لم يتم التنزيل بعد. يتم التنزيل تلقائيا على الواي فاي بعد حفظ خريطة.	Pas encore téléchargé. Le téléchargement se fait seul en Wi-Fi après l'enregistrement d'une carte.
+Offline they show by themselves in the layers chosen in Map items. Data: OpenStreetMap, some places may be missing.	بدون إنترنت تظهر تلقائيا في الطبقات المختارة في عناصر الخريطة. البيانات من OpenStreetMap وقد تنقص بعض الأماكن.	Hors ligne ils s'affichent seuls dans les couches choisies. Données : OpenStreetMap, certains lieux peuvent manquer.
+Download or update now	تنزيل أو تحديث الآن	Télécharger ou mettre à jour maintenant
+Download the map items now?	تنزيل عناصر الخريطة الآن؟	Télécharger les éléments de la carte maintenant ?
+Wi-Fi is needed. It can take several minutes for a country.	يلزم واي فاي. قد يستغرق دقائق لدولة كاملة.	Le Wi-Fi est nécessaire. Cela peut prendre plusieurs minutes pour un pays.
+Map items saved.	تم حفظ عناصر الخريطة.	Éléments de la carte enregistrés.
+Started in the background.	بدأ في الخلفية.	Démarré en arrière-plan.
+None.	لا شيء.	Aucun.
+tile packs	حزم بلاطات	packs de tuiles
+next update	التحديث التالي	prochaine mise à jour
+when you update it	عند التحديث يدويا	quand vous la mettez à jour
+Mapbox keys (automatic rotation)	مفاتيح Mapbox (تبديل تلقائي)	Clés Mapbox (rotation automatique)
+No Mapbox key saved. Add one in Settings 17.2.	لا يوجد مفتاح Mapbox. أضف واحدا في الإعدادات 17.2.	Aucune clé Mapbox. Ajoutez-en une dans Réglages 17.2.
+keys	مفاتيح	clés
+Resting	في راحة	En repos
+Out	خارج الدورة	Hors rotation
+rests until	يرتاح حتى	repos jusqu'à
+When Mapbox refuses a key, Nova continues the same download with the next key by itself.	عندما ترفض Mapbox مفتاحا، تتابع نوفا نفس التنزيل بالمفتاح التالي تلقائيا.	Quand Mapbox refuse une clé, Nova continue le même téléchargement avec la clé suivante.
+Map items saved for offline use	تم حفظ عناصر الخريطة للاستخدام دون اتصال	Éléments de la carte enregistrés pour l'usage hors ligne
+saved map items	عناصر الخريطة المحفوظة	éléments de carte enregistrés

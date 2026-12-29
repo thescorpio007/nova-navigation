@@ -637,6 +637,7 @@ object NovaTiles {
             try { MapFolder.scan(app) } catch (_: Throwable) {}
             try { PendingDl.resumeAsync(app) } catch (_: Throwable) {}
             try { NovaPlaces.prepareAsync(app) } catch (_: Throwable) {}
+            try { PoiStore.autoAsync(app) } catch (_: Throwable) {}
             try {
                 val code = CountryGuard.home(app, null) ?: return@thread
                 val label = CountryGuard.label(code)
