@@ -68,7 +68,7 @@ class DownloadsActivity : NovaActivity() {
         if (pend.isEmpty()) line(card(), T.t("None. Everything is saved."), 14f)
         for (d in pend) {
             val c = card()
-            line(c, (if (d.pct >= 0) "${d.pct} %  " else "") + d.name, 15f, true)
+            line(c, (if (d.pct >= 0) "${d.pct} %  " else "") + CountryNames.display(this, d.name), 15f, true)
             c.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = d.pct.coerceAtLeast(0) }, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(6); bottomMargin = dp(4) })
             line(c, d.detail + (if (RoutePack.busy && d.type == "pack") " · " + T.t("downloading") else ""))
             c.setOnClickListener { itemMenu(d) }
@@ -76,7 +76,7 @@ class DownloadsActivity : NovaActivity() {
         if (pend.isNotEmpty()) {
             val top = pend.first()
             btn(card(), "⏯ " + T.t("Continue the highest") + (if (top.pct >= 0) " (${top.pct} %)" else "")) {
-                confirm(T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed."), T.t("Continue")) { PendingDl.resumeAsync(this, top.key); toast(T.t("Continuing in the background.")) }
+                confirm(T.t("Continue") + " " + CountryNames.display(this, top.name) + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed."), T.t("Continue")) { PendingDl.resumeAsync(this, top.key); toast(T.t("Continuing in the background.")) }
             }
             if (!wifi) line(card(), T.t("No Wi-Fi now: they continue when Wi-Fi is back."))
             val routeMaps = pend.filter { it.name.startsWith("Route ") }
@@ -106,9 +106,9 @@ class DownloadsActivity : NovaActivity() {
 
     private fun itemMenu(d: PendingDl.Item) {
         val opts = arrayOf(T.t("Continue this one"), T.t("Remove it from the list"))
-        TBuilder(this).setTitle(d.name + (if (d.pct >= 0) " (${d.pct} %)" else "")).setItems(opts) { _, which ->
-            if (which == 0) confirm(T.t("Continue") + " " + d.name + "?", T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this, d.key); toast(T.t("Continuing in the background.")) }
-            else confirm(T.t("Remove") + " " + d.name + "?", T.t("The part already downloaded is deleted. You can download it again later."), T.t("Remove")) { PendingDl.discard(this, d.key); render() }
+        TBuilder(this).setTitle(CountryNames.display(this, d.name) + (if (d.pct >= 0) " (${d.pct} %)" else "")).setItems(opts) { _, which ->
+            if (which == 0) confirm(T.t("Continue") + " " + CountryNames.display(this, d.name) + "?", T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this, d.key); toast(T.t("Continuing in the background.")) }
+            else confirm(T.t("Remove") + " " + CountryNames.display(this, d.name) + "?", T.t("The part already downloaded is deleted. You can download it again later."), T.t("Remove")) { PendingDl.discard(this, d.key); render() }
         }.setNegativeButton("Cancel", null).show()
     }
 
@@ -130,11 +130,11 @@ class DownloadsActivity : NovaActivity() {
                     val l = idx.filter { f.isBlank() || it.name.contains(f.trim(), true) }.sortedBy { it.name }
                     if (l.isEmpty()) list.addView(NTextView(this).apply { text = T.t("None."); textSize = 14f; setPadding(0, dp(8), 0, dp(8)) })
                     for (i in l) list.addView(NTextView(this).apply {
-                        text = i.name + " · " + NovaTiles.mb(i.bytes) + (if (i.id in have) "  ✓" else ""); textSize = 16f; setPadding(0, dp(12), 0, dp(12))
+                        text = CountryNames.packLabel(i.name) + " · " + NovaTiles.mb(i.bytes) + (if (i.id in have) "  ✓" else ""); textSize = 16f; setPadding(0, dp(12), 0, dp(12))
                         setOnClickListener {
                             dlg?.dismiss()
-                            confirm(T.t("Download the routing pack of") + " " + i.name + "?", NovaTiles.mb(i.bytes) + ". " + T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Download")) {
-                                RoutePack.downloadAsync(this@DownloadsActivity, i.id) { r -> runOnUiThread { toast(r ?: (T.t("Routing pack saved") + ": " + i.name)) } }
+                            confirm(T.t("Download the routing pack of") + " " + CountryNames.packLabel(i.name) + "?", NovaTiles.mb(i.bytes) + ". " + T.t("Wi-Fi is needed. A notification shows the progress."), T.t("Download")) {
+                                RoutePack.downloadAsync(this@DownloadsActivity, i.id) { r -> runOnUiThread { toast(r ?: (T.t("Routing pack saved") + ": " + CountryNames.packLabel(i.name))) } }
                                 toast(T.t("Started in the background."))
                             }
                         }

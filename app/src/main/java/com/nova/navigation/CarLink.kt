@@ -784,7 +784,7 @@ object CarLink {
                             lastError = err
                             val n = (fails[k.addr] ?: 0) + 1
                             fails[k.addr] = n
-                            nextTry[k.addr] = SystemClock.elapsedRealtime() + minOf(30_000L, 2_000L shl minOf(n, 4))
+                            nextTry[k.addr] = SystemClock.elapsedRealtime() + (if (n <= 4) minOf(30_000L, 2_000L shl n) else if (n <= 8) 60_000L else 180_000L)
                         }
                     } catch (e: Throwable) {
                         nextTry[k.addr] = SystemClock.elapsedRealtime() + 10_000L

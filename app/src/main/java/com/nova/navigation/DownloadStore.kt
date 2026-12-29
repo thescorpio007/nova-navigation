@@ -105,6 +105,9 @@ object DownloadStore {
         "Brain" to "Brain rules and history.",
         "TripRecords" to "Trip records made by the recorder.",
         "Maps" to "Nova offline maps (.novamap). Maps put here by hand are found at the next start; use Settings 10.12 to let Nova take maps from another folder.",
+        "RoutingPacks" to "Routing packs (.novapack): the country roads Nova uses to find routes without internet. A copy is kept here; Nova restores it if the app data is cleared.",
+        "MapItems" to "A copy of the offline map items (petrol, food, cameras and more).",
+        "Trips" to "A copy of the trip history (trips.json).",
         "Transfer/To other phone" to "Put files here: they are sent by themselves to every trusted phone linked by code (Settings 16.1 must be on).",
         "Transfer/From other phone" to "Files that arrive from a trusted linked phone."
     )

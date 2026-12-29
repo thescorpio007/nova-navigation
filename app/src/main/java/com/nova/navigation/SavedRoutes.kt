@@ -280,7 +280,9 @@ object SavedRoutes {
             val ids = HashSet<String>()
             for (it in list(c)) if (it.mapId.isNotEmpty()) ids.add(it.mapId)
             for (m in OfflineMaps.metas(c)) if (m.name.startsWith("Saved ")) ids.add(m.id)
-            n = ids.size
+            val novaStrips = try { NovaTiles.list(c).filter { it.kind == "route" || Regex("^Route \\d{8,}$").matches(it.name) } } catch (_: Throwable) { emptyList() }
+            for (m in novaStrips) try { NovaTiles.delete(c, m) } catch (_: Throwable) {}
+            n = ids.size + novaStrips.size
             writeList(c, list(c).map { x -> x.also { y -> y.mapId = "" } })
             for (id in ids) main.post { try { OfflineMaps.remove(c, id) } catch (_: Throwable) {} }
             Prefs.setSavedFull(c, false)
@@ -289,7 +291,7 @@ object SavedRoutes {
         return n
     }
 
-    fun stripCount(c: Context): Int = try { OfflineMaps.metas(c).count { m -> m.name.startsWith("Saved ") } } catch (_: Throwable) { 0 }
+    fun stripCount(c: Context): Int = try { OfflineMaps.metas(c).count { m -> m.name.startsWith("Saved ") } + NovaTiles.list(c).count { it.kind == "route" || Regex("^Route \\d{8,}$").matches(it.name) } } catch (_: Throwable) { 0 }
 
     fun fillMissing(c: Context) {
         if (!Prefs.saveRoutes(c) || !onWifi(c)) return

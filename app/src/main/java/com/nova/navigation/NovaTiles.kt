@@ -640,18 +640,20 @@ object NovaTiles {
             try { NovaPlaces.prepareAsync(app) } catch (_: Throwable) {}
             try { PoiStore.autoAsync(app) } catch (_: Throwable) {}
             try { RoutePack.autoAsync(app) } catch (_: Throwable) {}
+            try { DownloadMirror.run(app) } catch (_: Throwable) {}
             try {
                 val code = CountryGuard.home(app, null) ?: return@thread
                 val label = CountryGuard.label(code)
-                val m = list(app).firstOrNull { it.kind == "country" && it.name.startsWith(label) }
+                val shown = CountryNames.mapLabel(CountryNames.name(code))
+                val m = list(app).firstOrNull { it.kind == "country" && (CountryNames.isoOf(it.name) == code || it.name.startsWith(label)) }
                 val text = when {
-                    m == null && !Prefs.novaMapAuto(app) -> "$label: no offline map yet. Automatic map download is off."
-                    m == null -> "$label: no offline map yet. It downloads by itself when the phone is on Wi-Fi."
+                    m == null && !Prefs.novaMapAuto(app) -> "$shown: no offline map yet. Automatic map download is off."
+                    m == null -> "$shown: no offline map yet. It downloads by itself when the phone is on Wi-Fi."
                     else -> {
                         val age = (System.currentTimeMillis() - m.updated) / 86_400_000L
                         val left = (7L - age).coerceAtLeast(0)
                         val fmt = java.text.SimpleDateFormat("d MMM yyyy", Locale.US).format(java.util.Date(m.updated))
-                        "$label offline map is ready (${mb(m.bytes)}, updated $fmt). " + (if (left == 0L) "Next update: at the next Wi-Fi." else "Next update in $left day(s).")
+                        "$shown offline map is ready (${mb(m.bytes)}, updated $fmt). " + (if (left == 0L) "Next update: at the next Wi-Fi." else "Next update in $left day(s).")
                     }
                 }
                 NovaLog.info("NOVAMAP", "Start: $text")

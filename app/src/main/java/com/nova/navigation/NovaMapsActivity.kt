@@ -82,7 +82,7 @@ class NovaMapsActivity : NovaActivity() {
         val dft = SimpleDateFormat("d MMM yyyy HH:mm", Locale.US)
         for (m in maps) {
             val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(10), dp(10)) }
-            card.addView(NTextView(this).apply { text = m.name; textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+            card.addView(NTextView(this).apply { text = CountryNames.display(this, m.name); textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
             val age = (System.currentTimeMillis() - m.updated) / (24L * 3600 * 1000)
             card.addView(NTextView(this).apply {
                 text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + dft.format(Date(m.updated)) + " · " + age + " " + T.t("days old") + " · " + T.t(NovaTiles.detail(m)) + " (z" + m.maxz + ")"
@@ -98,7 +98,7 @@ class NovaMapsActivity : NovaActivity() {
                 text = t; textSize = 14f; setTextColor(color); gravity = Gravity.CENTER; setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener { f() }
             }
-            row.addView(tv("⟳ " + T.t("Update"), 0xFF1E88E5.toInt()) { confirm(T.t("Update this map now?"), m.name + " (" + NovaTiles.mb(m.bytes) + ")", T.t("Update")) { start(m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz) } })
+            row.addView(tv("⟳ " + T.t("Update"), 0xFF1E88E5.toInt()) { confirm(T.t("Update this map now?"), CountryNames.display(this, m.name) + " (" + NovaTiles.mb(m.bytes) + ")", T.t("Update")) { start(m.name, m.kind, m.w, m.s, m.e, m.n, m.maxz) } })
             row.addView(tv("📁 " + T.t("Folder"), 0xFF1E88E5.toInt()) { askCopy(m) })
             row.addView(tv("✕ " + T.t("Delete"), 0xFFE53935.toInt()) { askDelete(m) })
             card.addView(row)
@@ -260,10 +260,10 @@ class NovaMapsActivity : NovaActivity() {
         content.addView(Ui.header(this, p, T.t("Unfinished downloads")))
         if (pend.isEmpty()) content.addView(NTextView(this).apply { text = T.t("None. Everything is saved."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
         else {
-            val c = infoCard("${pend.size} " + T.t("waiting"), pend.map { (if (it.pct >= 0) "${it.pct} %  " else "") + it.name + " · " + it.detail + " · " + T.t("started") + " " + dft.format(Date(it.at)) } + listOf(T.t("They continue by themselves on Wi-Fi, the one with the highest percentage first, also with the next Mapbox key if one is refused.")), 0xFFFB8C00.toInt())
+            val c = infoCard("${pend.size} " + T.t("waiting"), pend.map { (if (it.pct >= 0) "${it.pct} %  " else "") + CountryNames.display(this, it.name) + " · " + it.detail + " · " + T.t("started") + " " + dft.format(Date(it.at)) } + listOf(T.t("They continue by themselves on Wi-Fi, the one with the highest percentage first, also with the next Mapbox key if one is refused.")), 0xFFFB8C00.toInt())
             btn(c, "📋 " + T.t("Open the downloads page")) { startActivity(android.content.Intent(this, DownloadsActivity::class.java)) }
             val top = pend.first()
-            btn(c, "⏯ " + T.t("Continue now")) { confirm(T.t("Continue") + " " + top.name + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) } }
+            btn(c, "⏯ " + T.t("Continue now")) { confirm(T.t("Continue") + " " + CountryNames.display(this, top.name) + (if (top.pct >= 0) " (${top.pct} %)" else "") + "?", T.t("It has the highest percentage. The others follow by themselves. Wi-Fi is needed. A notification shows the progress."), T.t("Continue")) { PendingDl.resumeAsync(this); toast(T.t("Continuing in the background.")) } }
         }
         content.addView(Ui.header(this, p, T.t("Routing pack (offline roads)")))
         val rp = infoCard(RoutePack.status(this), listOf(T.t("Real road shapes, one-way streets, banned turns and a streets and places list for offline routes and search. Built monthly from OpenStreetMap.")))
@@ -289,7 +289,7 @@ class NovaMapsActivity : NovaActivity() {
 
     private fun askDelete(m: NovaTiles.MapInfo) {
         val d = TBuilder(this).setTitle("Delete this map?")
-            .setMessage(m.name + " (" + NovaTiles.mb(m.bytes) + "): " + T.t("the map file is removed from this phone. This cannot be undone."))
+            .setMessage(CountryNames.display(this, m.name) + " (" + NovaTiles.mb(m.bytes) + "): " + T.t("the map file is removed from this phone. This cannot be undone."))
             .setNegativeButton("No", null)
             .setPositiveButton("Yes, delete") { _, _ ->
                 NovaTiles.delete(this, m)

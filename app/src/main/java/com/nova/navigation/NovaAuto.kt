@@ -164,8 +164,8 @@ object NovaAuto {
             if (now - p(c).getLong("country_try", 0L) < 6L * 3600_000L) return
             val code = CountryGuard.home(c, null) ?: return
             val label = CountryGuard.label(code)
-            val name = "$label (auto)"
-            if (NovaTiles.list(c).any { it.name == name || (it.kind == "country" && it.name.startsWith(label)) }) return
+            val name = CountryNames.name(code)
+            if (NovaTiles.list(c).any { it.kind == "country" && (it.name == name || CountryNames.isoOf(it.name) == code) }) return
             if (NovaTiles.busy) return
             p(c).edit().putLong("country_try", now).apply()
             NovaLog.info("NOVAAUTO", "No saved Nova map of $label: downloading it on Wi-Fi")
@@ -178,7 +178,7 @@ object NovaAuto {
             latch.await(60, TimeUnit.SECONDS)
             val ct = found ?: run { NovaLog.warn("NOVAAUTO", "Country box for $label not found"); return }
             val err = fetchBox(c, name, "country", ct.w, ct.s, ct.e, ct.n, 14, COUNTRY_CAP)
-            if (err == null) { p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + label) }
+            if (err == null) { p(c).edit().putLong("country_try", 0L).apply(); NovaLog.info("NOVAAUTO", "Country map saved: $label"); notifyDone(c, T.t("Country map saved") + ": " + CountryNames.mapLabel(name)) }
             else NovaLog.warn("NOVAAUTO", "Country map of $label not saved: $err")
         } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country map failed: ${e.message}") }
     }

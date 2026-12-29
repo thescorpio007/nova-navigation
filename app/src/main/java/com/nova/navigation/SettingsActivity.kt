@@ -2268,8 +2268,8 @@ open class SettingsActivity : NovaActivity() {
                 val labels = ms.map { m ->
                     val bytes = areas.firstOrNull { it.id == m.id }?.bytes ?: 0L
                     val kind = when (m.kind) { "country" -> if (m.maxZoom == 12) "roads" else "streets"; else -> "route" }
-                    if (m.released > 0L) "${m.name}  ·  " + T.t("removed to free space, record only") + "  ·  ${df.format(java.util.Date(m.updated))}"
-                    else "${m.name}  ·  $kind  ·  ${fmtMb(bytes)}  ·  ${df.format(java.util.Date(m.updated))}"
+                    if (m.released > 0L) "${CountryNames.display(ctx, m.name)}  ·  " + T.t("removed to free space, record only") + "  ·  ${df.format(java.util.Date(m.updated))}"
+                    else "${CountryNames.display(ctx, m.name)}  ·  $kind  ·  ${fmtMb(bytes)}  ·  ${df.format(java.util.Date(m.updated))}"
                 }.toTypedArray()
                 TBuilder(ctx).setTitle("Countries and route areas")
                     .setItems(labels) { _, i -> managedOne(ms[i]) }
@@ -2280,10 +2280,10 @@ open class SettingsActivity : NovaActivity() {
 
     private fun managedOne(m: OfflineMaps.Meta) {
         val ctx = this
-        val b = TBuilder(ctx).setTitle(m.name)
+        val b = TBuilder(ctx).setTitle(CountryNames.display(ctx, m.name))
             .setNegativeButton("Close", null)
             .setNeutralButton("Delete") { _, _ ->
-                TBuilder(ctx).setTitle("Delete ${m.name}?")
+                TBuilder(ctx).setTitle("Delete ${CountryNames.display(ctx, m.name)}?")
                     .setMessage("The map is removed from this phone. This cannot be undone.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Yes, delete") { _, _ -> OfflineMaps.remove(ctx, m.id); T.toast(ctx, "Deleted", Toast.LENGTH_SHORT).show() }

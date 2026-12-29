@@ -232,7 +232,7 @@ object RoutePack {
             PendingDl.remove(c, "pack|$id")
             NovaLog.info("PACK", "$title saved: ${NovaTiles.mb(fin.length())}")
             NovaTiles.clearProgress(c)
-            NovaTiles.notifyPublic(c, T.t("Routing pack saved") + ": " + info.name)
+            NovaTiles.notifyPublic(c, T.t("Routing pack saved") + ": " + CountryNames.packLabel(info.name))
             progress = ""
             return null
         } catch (e: Throwable) {
@@ -294,6 +294,6 @@ object RoutePack {
     fun status(c: Context): String {
         val l = installed(c)
         if (l.isEmpty()) return if (busy) T.t("downloading") + " " + progress else T.t("not downloaded yet")
-        return l.joinToString(" · ") { it.name + " " + NovaTiles.mb(it.file.length()) + " (" + it.built + ")" }
+        return l.joinToString(" · ") { CountryNames.packLabel(it.name) + " " + NovaTiles.mb(it.file.length()) + " (" + it.built + ")" }
     }
 }
