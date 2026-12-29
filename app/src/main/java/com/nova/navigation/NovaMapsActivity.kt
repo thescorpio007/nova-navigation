@@ -82,7 +82,7 @@ class NovaMapsActivity : NovaActivity() {
         val dft = SimpleDateFormat("d MMM yyyy HH:mm", Locale.US)
         for (m in maps) {
             val card = Ui.card(this, p).apply { setPadding(dp(14), dp(10), dp(10), dp(10)) }
-            card.addView(NTextView(this).apply { text = CountryNames.display(this, m.name); textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
+            card.addView(NTextView(this).apply { text = CountryNames.display(this@NovaMapsActivity, m.name); textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD) })
             val age = (System.currentTimeMillis() - m.updated) / (24L * 3600 * 1000)
             card.addView(NTextView(this).apply {
                 text = NovaTiles.mb(m.bytes) + " · " + T.t("saved") + " " + dft.format(Date(m.updated)) + " · " + age + " " + T.t("days old") + " · " + T.t(NovaTiles.detail(m)) + " (z" + m.maxz + ")"
