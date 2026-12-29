@@ -77,7 +77,7 @@ object SettingsIndex {
         "10.5" to "Countries and route areas",
         "10.6" to "Route update width",
         "10.7" to "Offline map space",
-        "10.8" to "Keep the map around me up to date",
+        "10.8" to "Automatic map around me",
         "10.9" to "Automatic map: connection",
         "10.10" to "Area status",
         "10.11" to "Route area update during a trip",

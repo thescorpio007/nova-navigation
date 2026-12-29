@@ -11,6 +11,7 @@ import java.util.zip.ZipOutputStream
  */
 object DownloadMirror {
     fun run(c: Context) {
+        try { restoreItems(c) } catch (e: Throwable) { NovaLog.warn("FILES", "Map items not restored: ${e.message}") }
         try { restorePacks(c) } catch (e: Throwable) { NovaLog.warn("FILES", "Packs not restored: ${e.message}") }
         try { packs(c) } catch (e: Throwable) { NovaLog.warn("FILES", "Packs not copied to Download: ${e.message}") }
         try { trips(c) } catch (e: Throwable) { NovaLog.warn("FILES", "Trips not copied to Download: ${e.message}") }
@@ -44,16 +45,31 @@ object DownloadMirror {
         DownloadStore.copyFile(c, "Trips", "trips.json", f, "application/json")
     }
 
-    private fun items(c: Context) {
+    /** The map items as one zip in the cache (null when there are none). */
+    fun itemsZip(c: Context): File? {
         val d = File(c.filesDir, "poi_store")
-        val files = d.listFiles { x -> x.name.endsWith(".tsv") } ?: return
-        if (files.isEmpty()) return
+        val files = d.listFiles { x -> x.name.endsWith(".tsv") } ?: return null
+        if (files.isEmpty()) return null
         val tmp = File(c.cacheDir, "map-items.zip")
         ZipOutputStream(tmp.outputStream().buffered()).use { z -> for (x in files) { z.putNextEntry(ZipEntry(x.name)); x.inputStream().use { it.copyTo(z) }; z.closeEntry() } }
+        return tmp
+    }
+
+    private fun items(c: Context) {
+        val tmp = itemsZip(c) ?: return
         if (DownloadStore.sizeOf(c, "MapItems", "map-items.zip") != tmp.length()) {
             DownloadStore.delete(c, "MapItems", "map-items.zip")
             DownloadStore.copyFile(c, "MapItems", "map-items.zip", tmp, "application/zip")
         }
-        tmp.delete()
+    }
+
+    /** Map items copied by hand (or kept from before) into Download/NovaNavigation/MapItems are taken when the app has none. */
+    fun restoreItems(c: Context) {
+        val d = File(c.filesDir, "poi_store")
+        if ((d.listFiles { x -> x.name.endsWith(".tsv") } ?: emptyArray()).isNotEmpty()) return
+        val z = File(DownloadStore.folder("MapItems"), "map-items.zip")
+        if (!z.exists() || z.length() == 0L) return
+        val r = PoiStore.importZip(c, z)
+        NovaLog.info("FILES", "Map items put back from Download/NovaNavigation/MapItems: " + (r ?: "ok"))
     }
 }

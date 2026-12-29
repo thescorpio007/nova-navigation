@@ -545,6 +545,7 @@ object NovaTiles {
                 invalidate()
                 PendingDl.remove(c, PendingDl.novaKey(p.name))
                 NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(fin.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}")
+                if (p.kind == "country") keepPrevious(c, fin.name)
                 publish(c, fin)
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
@@ -568,6 +569,23 @@ object NovaTiles {
     @Volatile private var autoRunning = false
 
     /** Build 170: moves a finished map into Download/NovaNavigation/Maps; the private copy is removed only when the public one has the same size. */
+    /** Build 187: before a country map is replaced, the map that is there is kept once in Maps/Previous with its date and time; the copy before it is deleted. */
+    fun keepPrevious(c: Context, name: String) {
+        try {
+            val old = File(DownloadStore.folder("Maps"), name)
+            if (!old.exists() || old.length() == 0L) return
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(java.util.Date(old.lastModified()))
+            val base = name.removeSuffix(".novamap")
+            val rx = Regex("^" + Regex.escape(base) + "-\\d{8}-\\d{4}\\.novamap$")
+            for (f in DownloadStore.folder("Maps/Previous").listFiles() ?: emptyArray()) if (rx.matches(f.name)) DownloadStore.delete(c, "Maps/Previous", f.name)
+            if (DownloadStore.copyFile(c, "Maps/Previous", "$base-$stamp.novamap", old, "application/octet-stream")) {
+                DownloadStore.delete(c, "Maps", name)
+                invalidate()
+                NovaLog.info("NOVAMAP", "The old $name is kept in Maps/Previous as $base-$stamp.novamap")
+            }
+        } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Old map not kept: ${ex.message}") }
+    }
+
     fun publish(c: Context, f: File): Boolean {
         return try {
             if (!f.exists()) return false

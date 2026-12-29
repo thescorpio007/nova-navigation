@@ -108,6 +108,7 @@ object DownloadStore {
         "RoutingPacks" to "Routing packs (.novapack): the country roads Nova uses to find routes without internet. A copy is kept here; Nova restores it if the app data is cleared.",
         "MapItems" to "A copy of the offline map items (petrol, food, cameras and more).",
         "Trips" to "A copy of the trip history (trips.json).",
+        "Countries" to "One list per country (for example ARE.json) of its routing pack, country map and map items.",
         "Transfer/To other phone" to "Put files here: they are sent by themselves to every trusted phone linked by code (Settings 16.1 must be on).",
         "Transfer/From other phone" to "Files that arrive from a trusted linked phone."
     )

@@ -38,33 +38,38 @@ object MapShare {
 
     private fun safe(n: String): String? {
         val x = n.substringAfterLast('/').trim()
+        if (x == "map-items.zip") return x
+        if (x.endsWith(".novapack") && Regex("routepack-[A-Za-z0-9_-]{1,40}\\.novapack").matches(x)) return x
         return if (x.endsWith(".novamap") && x.length in 9..90 && Regex("[A-Za-z0-9._ -]+").matches(x) && !x.startsWith(".")) x else null
     }
 
     private fun note(m: String) { status = m; NovaLog.info("MAPSHARE", m) }
 
     /** Sender. Blocking: call from a thread. Returns null when the other phone has the map, else the reason. */
-    fun send(c: Context, p: CarLink.Peer, m: NovaTiles.MapInfo): String? {
+    fun send(c: Context, p: CarLink.Peer, m: NovaTiles.MapInfo): String? = sendFile(c, p, m.store?.takeIf { it.exists() } ?: m.file, m.name)
+
+    /** Build 187: sends one file (a map, a routing pack or the map items) over Wi-Fi. */
+    fun sendFile(c: Context, p: CarLink.Peer, f: File, title: String): String? {
         cancelled = false
         var srv: ServerSocket? = null
         try {
             if (!FileTransfer.allowed(c, p)) return "${p.name} is not a trusted phone with file transfer on (Settings 16)"
             val ips = WifiLink.addresses()
             if (ips.isEmpty()) return "this phone has no Wi-Fi address: join the same Wi-Fi first"
-            val f = m.store?.takeIf { it.exists() } ?: m.file
             val name = f.name
-            note("Preparing ${m.name} for ${p.name}")
-            NovaTiles.progressNote(c, "checking ${m.name}", -1)
+            if (safe(name) == null) return "this file cannot be sent"
+            note("Preparing $title for ${p.name}")
+            NovaTiles.progressNote(c, "checking $title", -1)
             val hash = sha(f)
             val s = ServerSocket(0); srv = s
             val tok = hex(ByteArray(16).also { SecureRandom().nextBytes(it) })
             val id = hash.take(12) + "-" + tok.take(6)
             val latch = CountDownLatch(1); done[id] = latch
             val offer = JSONObject().put("mp", "offer").put("id", id).put("name", name).put("size", f.length()).put("sha", hash)
-                .put("ips", JSONArray(ips)).put("port", s.localPort).put("tok", tok).put("title", m.name)
+                .put("ips", JSONArray(ips)).put("port", s.localPort).put("tok", tok).put("title", title)
             if (p.wifi == null && !CarLink.awaitWifi(p, 15)) return "no Wi-Fi path to ${p.name}: join its hotspot (maps are sent over Wi-Fi only)"
             if (!CarLink.sendTo(p, offer)) return "the link to ${p.name} is not open"
-            note("Offered ${m.name} (${NovaTiles.mb(f.length())}) to ${p.name} over Wi-Fi, waiting for it to connect")
+            note("Offered $title (${NovaTiles.mb(f.length())}) to ${p.name} over Wi-Fi, waiting for it to connect")
             s.soTimeout = 120_000
             val x = try { s.accept() } catch (e: Throwable) { return "${p.name} did not connect in 2 minutes (same Wi-Fi? guest networks block phone to phone)" }
             x.tcpNoDelay = true; x.sendBufferSize = 1 shl 20
@@ -84,12 +89,12 @@ object MapShare {
                     o.write(buf, 0, n); off += n
                     val pc = (off * 100 / f.length()).toInt()
                     val kb = (off - start) / 1024 / ((System.currentTimeMillis() - t0) / 1000 + 1)
-                    status = "Sending ${m.name} to ${p.name} $pc % · ${kb / 1024} MB/s · Wi-Fi"
-                    NovaTiles.progressNote(c, "sending ${m.name} $pc %", pc)
+                    status = "Sending $title to ${p.name} $pc % · ${kb / 1024} MB/s · Wi-Fi"
+                    NovaTiles.progressNote(c, "sending $title $pc %", pc)
                 }
                 o.flush()
             }
-            note("Sent ${m.name}: waiting for ${p.name} to check it")
+            note("Sent $title: waiting for ${p.name} to check it")
             latch.await(10, TimeUnit.MINUTES)
             val r = result.remove(id) ?: return "no answer from ${p.name} after sending"
             try { x.close() } catch (_: Throwable) {}
@@ -159,7 +164,17 @@ object MapShare {
                 NovaTiles.progressNote(c, "checking $title", -1)
                 if (sha(part) != hash) { part.delete(); fail = "the map arrived damaged (checksum). Send it again" }
             }
-            if (fail == null) {
+            if (fail == null && name.endsWith(".novapack")) {
+                val fin = File(RoutePack.dir(c), name)
+                fin.delete()
+                if (!part.renameTo(fin)) { try { part.copyTo(fin, true); part.delete() } catch (e: Throwable) { fail = "could not save the routing pack: ${e.message}" } }
+                if (fail == null && RoutePack.metaOf(fin) == null) { fin.delete(); fail = "the file is not a finished routing pack" }
+                if (fail == null) { try { DownloadMirror.run(c) } catch (_: Throwable) {} }
+            } else if (fail == null && name == "map-items.zip") {
+                val r = PoiStore.importZip(c, part)
+                part.delete()
+                if (r != null) fail = r
+            } else if (fail == null) {
                 val fin = File(NovaTiles.dir(c), name)
                 NovaTiles.resetDbs()
                 fin.delete()

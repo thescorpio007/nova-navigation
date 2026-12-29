@@ -65,6 +65,7 @@ object AutoMap {
 
     fun check(c: Context, pos: Point?, busy: Boolean) {
         try {
+            if (true) return   // build 187: the automatic map around me was removed; the full country map is kept instead
             if (!Prefs.autoMapOn(c) || running || busy || pos == null) return
             if (FileTransfer.busy.isNotEmpty() || System.currentTimeMillis() - lastFailAt < 20L * 60_000L) return   // build 162: not while a file moves; 20 min rest after a failure
             if (Prefs.mapboxToken(c).isBlank()) return

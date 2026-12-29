@@ -1570,10 +1570,10 @@ open class SettingsActivity : NovaActivity() {
                 addNote("10.12: every route you start, and the routes to your usual places from Home, are saved on this phone while it is on Wi-Fi (never on mobile data), with the map 2 km each side. With no data you can start them from 10.13 and drive them with voice, lanes, cameras and signals; Nova cannot find a new road with no data and only shows the way back to the route. Saved routes are not in the backup.")
                 content.addView(Ui.header(ctx, p, "Automatic map around me"))
                 addCard(listOf(
-                    Ui.switchRow(ctx, p, "🗺", "#1EA7E8", "10.8", "Keep the map around me up to date", Prefs.autoMapOn(ctx)) { Prefs.setAutoMapOn(ctx, it) },
+                    Ui.row(ctx, p, "🗺", "#1EA7E8", "10.8", "Automatic map around me", "Removed in build 187: Nova keeps the full country map instead"),
                     netRow, autoRow, areaRow
                 ))
-                addNote("While Nova is open it keeps one area, 25 km each side of you (Around me (auto)), downloaded without asking: at the first start, when you are more than 5 km from its centre, and when it is older than 7 days. A new area replaces the old automatic one; areas you download yourself are not touched. A small notice shows the progress for 3 seconds at a time. It never starts during a trip or a simulation. With Any network it also uses mobile data (about tens of MB each time); choose Wi-Fi only in 10.9 to save data. If it fails it tries again later; see Issues & history (AUTOMAP lines).")
+                addNote("Build 187: the automatic area around you was removed. When your GPS is inside a country on Wi-Fi, Nova downloads the full country map, its routing pack and its map items by itself (Settings 3.11).")
                 addNote("10.11: when the offline map along your route is out of date, Automatic (the default) updates a strip around the route in the background with no question and no message (it follows the connection in 10.9, so Wi-Fi only is respected); Ask me shows the question (Later is the default); Off never updates it. If an update cannot run, Nova tries again 30 minutes later. See Issues & history (OFFLINE lines).")
                 content.addView(Ui.header(ctx, p, "Nova maps in Download"))
                 val mapsSend = Ui.row(ctx, p, "📡", "#1EA7E8", "10.18", "Send maps to a phone", "Over Wi-Fi to a trusted phone of the room") { sendMapsFlow() }

@@ -183,6 +183,25 @@ object PoiStore {
         return lines.size
     }
 
+
+    /** Build 187: map items from another phone (a zip of block files). Returns null when taken, else the reason. */
+    fun importZip(c: Context, zip: File): String? = try {
+        var n = 0
+        java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (e.isDirectory || !Regex("[A-Za-z0-9_.-]{1,40}\\.tsv").matches(e.name)) continue
+                val f = File(dir(c), e.name); val tmp = File(f.path + ".tmp")
+                tmp.outputStream().use { o -> z.copyTo(o, 1024 * 1024) }
+                if (!f.exists() || tmp.length() >= f.length()) { f.delete(); tmp.renameTo(f) } else tmp.delete()
+                n++
+            }
+        }
+        synchronized(this) { mem.clear() }
+        NovaLog.info("POI", "Map items taken from a zip: $n block file(s)")
+        if (n == 0) "the file holds no map items" else null
+    } catch (e: Throwable) { "the map items file could not be read: ${e.message}" }
+
     fun runAsync(c: Context, force: Boolean = false, done: ((String?) -> Unit)? = null) {
         if (running) { done?.invoke("already running"); return }
         val app = c.applicationContext

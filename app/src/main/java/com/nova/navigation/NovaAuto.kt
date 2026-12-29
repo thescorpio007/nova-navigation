@@ -239,6 +239,83 @@ object NovaAuto {
         } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Around-me map failed: ${e.message}") }
     }
 
+
+    /** Build 187, once: the maps made by the old automatic "Around me" are removed. */
+    fun removeAround(c: Context) {
+        if (p(c).getBoolean("around187", false)) return
+        try {
+            var n = 0
+            for (m in NovaTiles.list(c).filter { it.name == "Around me (Nova)" }) { try { NovaTiles.delete(c, m); n++ } catch (_: Throwable) {} }
+            val ids = OfflineMaps.metas(c).filter { it.name == "Around me (auto)" }.map { it.id }
+            for (id in ids) { Handler(Looper.getMainLooper()).post { try { OfflineMaps.remove(c, id) } catch (_: Throwable) {} }; n++ }
+            try { Prefs.setAutoMapOn(c, false) } catch (_: Throwable) {}
+            p(c).edit().putBoolean("around187", true).apply()
+            NovaLog.info("NOVAAUTO", "Automatic Around-me maps removed: $n")
+        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Around-me cleanup failed: ${e.message}") }
+    }
+
+    @Volatile private var bundleRunning = false
+    @Volatile private var watchAt = 0L
+
+    /** Build 187: about every minute while Nova is open, a thread asks where the GPS is; a new country starts its bundle. */
+    fun countryWatch(c: Context) {
+        val now = System.currentTimeMillis()
+        if (now - watchAt < 60_000L) return
+        watchAt = now
+        val app = c.applicationContext
+        thread(name = "NovaCountryWatch") {
+            try {
+                val code = CountryGuard.home(app, null) ?: return@thread
+                val last = p(app).getString("last_country", "") ?: ""
+                if (code == last) return@thread
+                p(app).edit().putString("last_country", code).putLong("bundle_try_$code", 0L).putLong("country_try", 0L).apply()
+                NovaLog.info("NOVAAUTO", "GPS is inside ${CountryNames.name(code)}: checking its country bundle")
+                ensureBundle(app)
+            } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country watch failed: ${e.message}") }
+        }
+    }
+
+    /** Build 187: the country where the GPS is, in this order: routing pack, country map, map items. Wi-Fi only; each part continues by itself. */
+    fun ensureBundle(c: Context) {
+        if (bundleRunning) return
+        try {
+            if (!Prefs.novaMapAuto(c) || !onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
+            val code = CountryGuard.home(c, null) ?: return
+            val now = System.currentTimeMillis()
+            if (now - p(c).getLong("bundle_try_$code", 0L) < 6L * 3600_000L) return
+            bundleRunning = true
+            p(c).edit().putLong("bundle_try_$code", now).apply()
+            val shown = CountryNames.mapLabel(CountryNames.name(code))
+            val loc = LocationHub.lastLoc
+            // 1 of 3: routing pack
+            try {
+                val idx = if (loc != null) RoutePack.fetchIndex() else null
+                val e = idx?.firstOrNull { loc!!.longitude >= it.w && loc.longitude <= it.e && loc.latitude >= it.s && loc.latitude <= it.n }
+                if (e == null) NovaLog.info("NOVAAUTO", "No routing pack covers this position yet")
+                else if (RoutePack.installed(c).none { it.id == e.id }) {
+                    val r = RoutePack.download(c, e.id)
+                    if (r == null) notifyDone(c, "$shown: " + T.t("routing pack saved") + " (1/3)") else NovaLog.warn("NOVAAUTO", "Bundle: routing pack ${e.name}: $r")
+                }
+            } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Bundle: routing pack step failed: ${e.message}") }
+            // 2 of 3: country map
+            try {
+                val had = NovaTiles.list(c).any { it.kind == "country" && CountryNames.isoOf(it.name) == code }
+                ensureCountry(c)
+                if (!had && NovaTiles.list(c).any { it.kind == "country" && CountryNames.isoOf(it.name) == code }) notifyDone(c, "$shown: " + T.t("map saved") + " (2/3)")
+            } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Bundle: map step failed: ${e.message}") }
+            // 3 of 3: map items for the saved maps
+            try {
+                if (NovaTiles.list(c).any { it.kind != "route" }) {
+                    val r = PoiStore.run(c, false)
+                    if (r == null) notifyDone(c, "$shown: " + T.t("map items saved") + " (3/3)") else NovaLog.info("NOVAAUTO", "Bundle: map items: $r")
+                }
+            } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Bundle: items step failed: ${e.message}") }
+            CountryBundle.writeManifest(c, code)
+            try { DownloadMirror.run(c) } catch (_: Throwable) {}
+        } catch (e: Throwable) { NovaLog.warn("NOVAAUTO", "Country bundle failed: ${e.message}") }
+        finally { bundleRunning = false }
+    }
+
     // ------------------------------------------------------------ weekly
 
     /** Blocking, on Wi-Fi only: everything that is due. Called by the job and while Nova is open. */
@@ -252,8 +329,8 @@ object NovaAuto {
             liteReset(c)
             try { SavedRoutes.fillMissing(c) } catch (_: Throwable) {}
             try { fillRouteMaps(c) } catch (_: Throwable) {}
-            try { ensureAround(c) } catch (_: Throwable) {}
-            try { ensureCountry(c) } catch (_: Throwable) {}
+            try { removeAround(c) } catch (_: Throwable) {}
+            try { ensureBundle(c) } catch (_: Throwable) {}
             try { upgradeCountry(c) } catch (_: Throwable) {}
             try { NovaTiles.autoUpdateRun(c) } catch (_: Throwable) {}
             try { mapboxWeekly(c) } catch (e: Throwable) { NovaLog.warn("WEEKLY", "Mapbox areas: ${e.message}") }

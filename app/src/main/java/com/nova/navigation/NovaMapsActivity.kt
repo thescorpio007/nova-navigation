@@ -69,6 +69,7 @@ class NovaMapsActivity : NovaActivity() {
         summarySections()
         action("📍", T.t("Around me"), T.t("A map around your position (10, 25 or 50 km each side)")) { aroundMe() }
         action("🔎", T.t("Search a place or a country"), T.t("A city, a region or a whole country")) { searchDialog() }
+        action("📦", T.t("Send a country bundle"), T.t("Routing pack, country map and map items to a trusted phone over Wi-Fi")) { sendBundleFlow() }
         action("⭐", T.t("Around a saved or recent place"), T.t("Home, Work, favourites and recent destinations")) { aroundSaved() }
         val sw = Ui.switchRow(this, p, "🔄", "#5C6BC0", "3.11", "Update the maps by themselves on Wi-Fi", Prefs.novaMapAuto(this)) { Prefs.setNovaMapAuto(this, it) }
         val swCard = Ui.card(this, p); swCard.addView(sw); content.addView(swCard)
@@ -273,6 +274,15 @@ class NovaMapsActivity : NovaActivity() {
             if (poi.blocks == 0) T.t("Not downloaded yet. It downloads by itself on Wi-Fi after a map is saved.") else NovaTiles.mb(poi.bytes) + " · ${poi.blocks} " + T.t("blocks") + " · " + T.t("saved") + " " + dft.format(Date(poi.updated)),
             T.t("Offline they show by themselves in the layers chosen in Map items. Data: OpenStreetMap, some places may be missing.") + (if (PoiStore.progress.isNotEmpty()) " · " + PoiStore.progress else "")))
         btn(pc, "⟳ " + T.t("Download or update now")) { confirm(T.t("Download the map items now?"), T.t("Wi-Fi is needed. It can take several minutes for a country."), T.t("Download")) { PoiStore.runAsync(this, true) { r -> runOnUiThread { toast(r ?: T.t("Map items saved.")); render() } }; toast(T.t("Started in the background.")) } }
+        val prev = (DownloadStore.folder("Maps/Previous").listFiles() ?: emptyArray()).filter { it.name.endsWith(".novamap") }.sortedByDescending { it.lastModified() }
+        if (prev.isNotEmpty()) {
+            content.addView(Ui.header(this, p, T.t("Previous version")))
+            for (f in prev) {
+                val label = NovaTiles.readInfo(f)?.name?.let { CountryNames.display(this, it) } ?: f.name
+                val c = infoCard(label, listOf(NovaTiles.mb(f.length()) + " · " + T.t("saved") + " " + dft.format(Date(f.lastModified())), T.t("Kept when the map was updated. Nova does not use it: copy it back into Maps to use it.")))
+                btn(c, "✕ " + T.t("Delete")) { confirm(T.t("Delete this old map?"), label + " (" + NovaTiles.mb(f.length()) + ")", T.t("Delete")) { DownloadStore.delete(this, "Maps/Previous", f.name); render() } }
+            }
+        }
         if (!NovaFlavor.LITE) {
             content.addView(Ui.header(this, p, T.t("Mapbox areas")))
             if (mb.isEmpty()) content.addView(NTextView(this).apply { text = T.t("None."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
@@ -284,6 +294,38 @@ class NovaMapsActivity : NovaActivity() {
             val seq = Keys.sequence(this, Prefs.MAPBOX)
             if (seq.isEmpty()) content.addView(NTextView(this).apply { text = T.t("No Mapbox key saved. Add one in Settings 17.2."); textSize = 14f; setTextColor(p.sub); setPadding(dp(8), dp(4), dp(8), dp(8)) })
             else infoCard("${seq.size} " + T.t("keys"), seq.map { it.key.name + " · " + T.t(it.state) + (if (it.key.coolUntil > System.currentTimeMillis()) " · " + T.t("rests until") + " " + dft.format(Date(it.key.coolUntil)) else "") } + listOf(T.t("When Mapbox refuses a key, Nova continues the same download with the next key by itself.")))
+        }
+    }
+
+    private fun sendBundleFlow() {
+        val isos = CountryBundle.countries(this)
+        if (isos.isEmpty()) { toast(T.t("There is no country map or routing pack on this phone yet.")); return }
+        val peers = CarLink.transferPeers().filter { FileTransfer.allowed(this, it) }
+        if (peers.isEmpty()) { toast(T.t("No trusted phone of the room is linked now. Join the same room, switch 16.1 on and trust the phone (16.10).")); return }
+        TBuilder(this).setTitle(T.t("Which country?"))
+            .setItems(T.arr(isos.map { CountryNames.flag(it) + " " + CountryNames.name(it) }.toTypedArray())) { _, i ->
+                val iso = isos[i]
+                TBuilder(this).setTitle(T.t("Send to which phone?"))
+                    .setItems(T.arr(peers.map { it.name }.toTypedArray())) { _, w ->
+                        val peer = peers[w]
+                        val ps = CountryBundle.parts(this, iso)
+                        val total = ps.sumOf { it.file.length() }
+                        confirm(T.t("Send the bundle to") + " " + peer.name + "?", ps.joinToString("\n") { "• " + it.title + " (" + NovaTiles.mb(it.file.length()) + ")" } + "\n\n" + T.t("Total") + " " + NovaTiles.mb(total) + ". " + T.t("It goes over the Wi-Fi both phones are on. The other phone must have Nova open."), T.t("Send")) { runBundleSend(peer, iso) }
+                    }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun runBundleSend(peer: CarLink.Peer, iso: String) {
+        MapShare.cancelled = false; MapShare.status = "Starting"
+        val dlg = TBuilder(this).setTitle(T.t("Sending the bundle")).setMessage("Starting").setCancelable(false)
+            .setNegativeButton("Stop") { _, _ -> MapShare.cancelled = true }.show()
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var live = true
+        val tick = object : Runnable { override fun run() { if (live) { try { dlg.setMessage(MapShare.status) } catch (_: Throwable) {}; h.postDelayed(this, 700) } } }
+        h.post(tick)
+        thread(name = "BundleSend") {
+            val r = CountryBundle.send(this, peer, iso)
+            runOnUiThread { live = false; try { dlg.dismiss() } catch (_: Throwable) {}; toast(if (r == null) T.t("The bundle arrived.") else r) }
         }
     }
 
