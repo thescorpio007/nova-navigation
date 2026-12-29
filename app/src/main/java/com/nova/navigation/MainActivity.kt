@@ -106,6 +106,12 @@ class MainActivity : NovaActivity() {
     private var sheetClose: View? = null
     private var resumeChecked = false
     private var mapCol: LinearLayout? = null
+    private var mapCol2: LinearLayout? = null
+    private var zoomCol: LinearLayout? = null
+    private var zoomIn: TextView? = null
+    private var zoomOut: TextView? = null
+    private var menuLiftPx = 0
+    private val origMainTs = HashMap<View, Float>()
     private var glNote: String? = null
     private var hubOn = false
     private val hubStopTask = Runnable {
@@ -708,8 +714,6 @@ class MainActivity : NovaActivity() {
                 }
             }
             col.addView(comp, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
-            col.addView(roundBtn("＋", 26f) { zoomMap(1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(4) })
-            col.addView(roundBtn("－", 26f) { zoomMap(-1.0) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             col.addView(roundBtn("🗂") { MapItemsPanel.show(this) }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(8) })
             satMainBtn = null
             if (Prefs.satButton(this)) {
@@ -723,32 +727,93 @@ class MainActivity : NovaActivity() {
             root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(40), dp(12), 0) })
             chrome.add(col)
             mapCol = col
+            // Build 194: second column (wide screens) and zoom + / - on the left
+            val c2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            root.addView(c2, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
+            chrome.add(c2); mapCol2 = c2
+            val zc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            zoomIn = roundBtn("＋", 26f) { zoomMap(1.0) }.also { it.background = Ui.round(pal.card, dp(40).toFloat(), Color.parseColor("#2BC4F0"), dp(2)) }
+            zoomOut = roundBtn("－", 26f) { zoomMap(-1.0) }.also { it.background = Ui.round(pal.card, dp(40).toFloat(), Color.parseColor("#2BC4F0"), dp(2)) }
+            zc.addView(zoomIn, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(6) })
+            zc.addView(zoomOut, LinearLayout.LayoutParams(dp(50), dp(50)))
+            root.addView(zc, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), 0, 0) })
+            chrome.add(zc); zoomCol = zc
             satBadge = sb
             sb.attach()
             fitMapColumn(col)
             root.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) fitMapColumn(col) }
+            root.viewTreeObserver.addOnGlobalLayoutListener { fitMapColumn(col) }
         } catch (e: Throwable) { NovaLog.warn("MAP", "Button column failed: ${e.message}") }
     }
 
     private var satMainBtn: TextView? = null
 
-    /** Build 131: the buttons share the free height between the top and the bottom bar: 34 to 50 dp each. */
+    /** Build 194: right buttons grouped at the top (portrait) or in two columns above the panel (wide screen), Menu a square at the bottom, zoom + / - on the left. Size and up/down come from Settings 2.18. */
     private fun fitMapColumn(col: LinearLayout) {
         try {
-            val h = root.height
-            if (h <= 0 || col.childCount == 0) return
-            val avail = h - dp(40) - (if (sideMode) dp(130) else dp(190))
+            val w = root.width; val h = root.height
+            if (w <= 0 || h <= 0) return
+            val c2 = mapCol2 ?: return
+            val land = w > h
+            val d = resources.displayMetrics.density
+            val userF = Prefs.rbSize(this, land).coerceIn(50, 200) / 100f
             val gap = dp(8)
-            val n = col.childCount
-            val size = ((avail - gap * (n - 1)) / n).coerceIn(dp(34), dp(50))
-            for (i in 0 until n) {
-                val v = col.getChildAt(i)
-                val lp = v.layoutParams as LinearLayout.LayoutParams
-                val g = if (i == 1) dp(4) else if (i == 2 || i == 4) gap + dp(4) else gap
-                if (lp.width != size || lp.height != size || lp.bottomMargin != g) { lp.width = size; lp.height = size; lp.bottomMargin = g; v.layoutParams = lp }
+            val topM0 = dp(40)
+            // lowest free point: the top of a full-width panel, else the bottom of the screen
+            val limit = if (::sheet.isInitialized && sheet.visibility == View.VISIBLE && sheet.height > 0 && sheet.width >= w * 0.9) sheet.top else h - dp(8)
+            val moveUp = (Prefs.rbMove(this, land) * d).toInt()
+            val topM = (topM0 - (if (land) 0 else moveUp)).coerceIn(dp(4), max(dp(4), h / 2))
+            val kids = ArrayList<View>()
+            for (i in 0 until col.childCount) kids.add(col.getChildAt(i))
+            for (i in 0 until c2.childCount) kids.add(c2.getChildAt(i))
+            val n = kids.size
+            if (n == 0) return
+            val freeH = limit - topM
+            var s = (dp(if (land) 54 else 60) * userF).toInt().coerceIn(dp(30), dp(110))
+            var cap = max(1, (freeH + gap) / (s + gap))
+            val items = n + 1
+            while (items > cap * (if (land) 2 else 1) && s > dp(30)) { s -= 1; cap = max(1, (freeH + gap) / (s + gap)) }
+            val twoCols = land && items > cap
+            val kOuter = if (twoCols) max(0, cap - 1) else n
+            val menuBottom = if (land || !::sheet.isInitialized) (h - limit + dp(4)) else dp(103)
+            val sig = "$w|$h|$s|$kOuter|$n|$topM|$limit|$twoCols"
+            if (sig != mainSig) {
+                mainSig = sig
+                col.removeAllViews(); c2.removeAllViews()
+                for ((i, v) in kids.withIndex()) {
+                    if (v is TextView) { val o = origMainTs.getOrPut(v) { v.textSize }; v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, o * s / dp(50)) }
+                    if (v === satBadge?.view) satBadge?.setSize(s)
+                    val lp = LinearLayout.LayoutParams(s, s).apply { bottomMargin = gap }
+                    if (i < kOuter) col.addView(v, lp) else { if (i == n - 1) lp.bottomMargin = 0; c2.addView(v, lp) }
+                }
+                val cl = col.layoutParams as FrameLayout.LayoutParams
+                cl.gravity = Gravity.TOP or Gravity.END; cl.setMargins(0, topM, dp(12), 0); col.layoutParams = cl
+                val c2l = c2.layoutParams as FrameLayout.LayoutParams
+                c2l.gravity = Gravity.BOTTOM or Gravity.END; c2l.setMargins(0, 0, dp(12) + s + gap, menuBottom); c2.layoutParams = c2l
+                c2.visibility = if (c2.childCount > 0) View.VISIBLE else View.GONE
+                menuBtn?.let { mb ->
+                    val ml = mb.layoutParams as FrameLayout.LayoutParams
+                    ml.width = s; ml.height = s
+                    if (mb is TextView) { val o = origMainTs.getOrPut(mb) { mb.textSize }; mb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, o * s / dp(52)) }
+                    mb.background = Ui.round(pal.card, s * 0.22f, Color.parseColor("#EF9F27"), dp(2))
+                    mb.layoutParams = ml
+                }
+                menuBase = menuBottom
+                menuButtonLift(menuLiftPx)
+                // zoom + and - on the left
+                zoomCol?.let { zc ->
+                    val zs = min(s, dp(60))
+                    for (z in listOf(zoomIn, zoomOut)) z?.let { v ->
+                        val lp = v.layoutParams as LinearLayout.LayoutParams; lp.width = zs; lp.height = zs; v.layoutParams = lp
+                        v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * resources.displayMetrics.scaledDensity * zs / dp(50))
+                    }
+                    val zl = zc.layoutParams as FrameLayout.LayoutParams
+                    zl.setMargins(dp(8), if (land) dp(70) else (h * 0.30f).toInt(), 0, 0); zc.layoutParams = zl
+                }
             }
         } catch (_: Throwable) {}
     }
+    private var mainSig = ""
 
     /** Build 131: switches between the normal map and the satellite map. Returns true when the satellite map is now chosen. */
     fun toggleSatellite(): Boolean {
@@ -1244,7 +1309,7 @@ class MainActivity : NovaActivity() {
         }
         layoutSplit(true)   // build 158: phones too: the address bar takes the full width, the shortcut buttons go below it
         // Build 155: on a wide screen the panel only covers the left side: the buttons on the right stay
-        if (!sideMode) { recenterBtn?.visibility = View.GONE; mapCol?.visibility = View.GONE }
+        if (!sideMode) { recenterBtn?.visibility = View.GONE; mapCol?.visibility = View.GONE ; zoomCol?.visibility = View.GONE; mapCol2?.visibility = View.GONE }
         if (searchBox.text.toString().trim().length < 3) showRecents()
     }
 
@@ -1262,7 +1327,7 @@ class MainActivity : NovaActivity() {
         clearSearchPins()
         searchBox.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
-        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE }
+        if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE ; zoomCol?.visibility = View.VISIBLE; mapCol2?.visibility = View.VISIBLE }
     }
 
     // ---- Build 141: the microphone in the search line records in Nova and the AI understands mixed Arabic, English and French
@@ -1347,7 +1412,7 @@ class MainActivity : NovaActivity() {
         sheet.visibility = if (on) View.VISIBLE else View.GONE
         val vis = if (on && (!expanded || sideMode)) View.VISIBLE else View.GONE
         recenterBtn?.visibility = vis
-        mapCol?.visibility = vis
+        mapCol?.visibility = vis; zoomCol?.visibility = vis; mapCol2?.visibility = vis
     }
 
     // ---------------------------------------------------------------- recent places
@@ -1802,6 +1867,7 @@ class MainActivity : NovaActivity() {
 
     /** Build 152: lifts the menu button above a bottom card (route screen) so nothing covers it; 0 = normal place. */
     internal fun menuButtonLift(px: Int) {
+        menuLiftPx = px
         try {
             val b = menuBtn ?: return
             val lp = b.layoutParams as? FrameLayout.LayoutParams ?: return

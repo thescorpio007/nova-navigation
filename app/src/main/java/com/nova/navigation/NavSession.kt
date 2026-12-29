@@ -280,6 +280,7 @@ class NavSession(
         if (!::rightColView.isInitialized || !::rightCol2.isInitialized || !::bottom.isInitialized || !::topBox.isInitialized) return
         val w = root.width; val h = root.height
         if (w <= 0 || h <= 0) return
+        if (ended) return
         if (pipMode) { resetBars(); return }
         computeScale()
         val d = act.resources.displayMetrics.density

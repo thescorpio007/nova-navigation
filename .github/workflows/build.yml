@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: right buttons fill the free space between the bars (Settings 2.18, 100 percent = full), zoom plus and minus on the left under Record, square Menu glued to the bottom bar, simulation bar beside the zoom buttons, bars always full width."
+            --notes "Build ${NOVA_BUILD_NUMBER}: main map screen: zoom plus and minus on the left only, right buttons grouped at the top, square Menu level with the GPS button, two columns on wide screens, Settings 2.18 size applies here too; fixed the driving-screen zoom buttons staying on the main screen after a trip."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
