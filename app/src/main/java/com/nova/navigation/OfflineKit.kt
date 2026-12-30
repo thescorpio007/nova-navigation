@@ -34,7 +34,8 @@ object OfflineKit {
         if (running) return T.t("downloading") + "…"
         val code = country(c) ?: return T.t("country not known yet")
         val shown = CountryNames.name(code)
-        return shown + ": " + T.t("routing pack") + " " + (if (packOk(c, code)) "✔" else "✘") + " · " + T.t("map") + " " + (if (mapOk(c, code)) "✔" else "✘")
+        val items = if (PoiStore.isBusy && PoiStore.progress.isNotEmpty()) PoiStore.progress + " …" else if (PoiStore.needs(c)) "…" else "✔"
+        return shown + ": " + T.t("routing pack") + " " + (if (packOk(c, code)) "✔" else "✘") + " · " + T.t("map") + " " + (if (mapOk(c, code)) "✔" else "✘") + " · " + T.t("map items") + " " + items
     }
 
     private fun packStep(c: Context, code: String, byPlace: Boolean): String? {
@@ -55,10 +56,27 @@ object OfflineKit {
         return "Source: download of the country map: " + (NovaAuto.lastErr ?: "not saved (see the NOVAAUTO lines of the log)")
     }
 
+    /** True while the map items still have blocks to download (they download in the background, one block after the other). */
+    @Volatile var itemsPending = false
+
     private fun itemsStep(c: Context): String? {
-        if (NovaTiles.list(c).none { it.kind != "route" }) return null
-        val r = PoiStore.run(c, false) ?: return null
-        return "Source: map items (Overpass servers): $r"
+        if (NovaTiles.list(c).none { it.kind != "route" }) { itemsPending = false; return null }
+        if (!PoiStore.needs(c)) { itemsPending = false; return null }
+        itemsPending = true
+        if (!PoiStore.isBusy) PoiStore.runAsync(c, false)
+        return null
+    }
+
+    /** Called by the map items download when it is complete: now everything is really downloaded. */
+    fun itemsDone(c: Context) {
+        itemsPending = false
+        val code = country(c) ?: return
+        if (packOk(c, code) && mapOk(c, code) && !PoiStore.needs(c)) {
+            val text = CountryNames.name(code) + ": " + T.t("everything is downloaded") + " (" + T.t("routing pack") + " ✔, " + T.t("map") + " ✔, " + T.t("map items") + " ✔). " + T.t("Offline navigation is ready.")
+            NovaLog.info("OFFKIT", text)
+            sp(c).edit().putLong("done_$code", System.currentTimeMillis()).apply()
+            notice(c, 85, T.t("Nova offline data"), text)
+        }
     }
 
     private fun channel(c: Context): NotificationManager {
@@ -102,10 +120,16 @@ object OfflineKit {
                 val c2 = code
                 if (errs.isEmpty() && c2 != null) {
                     val shown = CountryNames.name(c2)
-                    text = "$shown: " + T.t("everything is downloaded") + " (" + T.t("routing pack") + " ✔, " + T.t("map") + " ✔). " + T.t("Offline navigation is ready.")
-                    NovaLog.info("OFFKIT", text)
-                    sp(app).edit().putLong("done_$c2", System.currentTimeMillis()).apply()
-                    notice(app, 85, T.t("Nova offline data"), text)
+                    if (itemsPending) {
+                        text = "$shown: " + T.t("routing pack") + " ✔, " + T.t("map") + " ✔. " + T.t("Offline navigation is ready.") + " " + T.t("The map items (cameras, petrol stations, mosques, traffic lights) are still downloading; a notice comes when they are done.")
+                        NovaLog.info("OFFKIT", text)
+                        notice(app, 85, T.t("Nova offline data"), text)
+                    } else {
+                        text = "$shown: " + T.t("everything is downloaded") + " (" + T.t("routing pack") + " ✔, " + T.t("map") + " ✔, " + T.t("map items") + " ✔). " + T.t("Offline navigation is ready.")
+                        NovaLog.info("OFFKIT", text)
+                        sp(app).edit().putLong("done_$c2", System.currentTimeMillis()).apply()
+                        notice(app, 85, T.t("Nova offline data"), text)
+                    }
                     try { CountryBundle.writeManifest(app, c2) } catch (_: Throwable) {}
                     try { DownloadMirror.run(app) } catch (_: Throwable) {}
                 } else {

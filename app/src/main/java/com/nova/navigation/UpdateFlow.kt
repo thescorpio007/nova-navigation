@@ -14,6 +14,29 @@ object UpdateFlow {
     @Volatile private var readyBuild = 0
     @Volatile private var readyFile: java.io.File? = null
     @Volatile private var autoBusy = false
+
+    /** Build 198: in the background (no screen open) the new build is downloaded at once on Wi-Fi (Lite: any internet). Blocking: call from a thread. */
+    @Synchronized fun prefetch(c: android.content.Context, info: Updater.Info): Boolean {
+        if (readyBuild == info.build && readyFile?.exists() == true) return true
+        if (autoBusy) return false
+        if (!NovaFlavor.LITE && !onWifi(c)) { NovaLog.info("UPDATE", "Build ${info.build} found in the background; waiting for Wi-Fi"); return false }
+        autoBusy = true
+        try {
+            NovaLog.info("UPDATE", "Downloading build ${info.build} in the background" + (if (NovaFlavor.LITE) " (Lite: any internet)" else " (Wi-Fi)"))
+            var f: java.io.File? = null
+            for (attempt in 1..3) {
+                f = Updater.download(c, info)
+                if (f != null) break
+                NovaLog.warn("UPDATE", "Background download attempt $attempt failed: ${Updater.lastError}")
+                if (attempt < 3) Thread.sleep(5000L * attempt)
+            }
+            if (f == null) return false
+            readyBuild = info.build; readyFile = f
+            NovaLog.info("UPDATE", "Build ${info.build} downloaded and the checksum matched; waiting for Install")
+            return true
+        } catch (e: Throwable) { NovaLog.warn("UPDATE", "Background download failed: ${e.message}"); return false
+        } finally { autoBusy = false }
+    }
     /** Set by the main page: true while a trip is running (the install screen waits until it ends). */
     @Volatile var driving: () -> Boolean = { false }
 

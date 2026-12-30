@@ -23,6 +23,7 @@ object UpdateWatcher {
     private val handler = Handler(Looper.getMainLooper())
     private var app: Context? = null
     @Volatile var foreground: Activity? = null
+    @Volatile private var readyNoticed = 0
 
     /** Build 197: both apps look every 15 minutes, and at once when internet or Wi-Fi appears. */
     val interval: Long get() = 15 * 60_000L
@@ -92,7 +93,10 @@ object UpdateWatcher {
             val info = Updater.check(c)
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (info == null) { nm.cancel(78); return }
-            if (Prefs.lastNotifiedBuild(c) == info.build) return
+            val ready = try { UpdateFlow.prefetch(c, info) } catch (_: Throwable) { false }
+            if (Prefs.lastNotifiedBuild(c) == info.build && !ready) return
+            if (Prefs.lastNotifiedBuild(c) == info.build && Prefs.lastNotifiedBuild(c) == readyNoticed) return
+            if (ready) readyNoticed = info.build
             if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 NovaLog.info("UPDATE", "Build ${info.build} found; notifications are not allowed (Settings 15), shown when Nova opens")
                 return
@@ -103,7 +107,7 @@ object UpdateWatcher {
                 val pi = PendingIntent.getActivity(c, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val n = Notification.Builder(c, "updates").setSmallIcon(c.applicationInfo.icon)
                     .setContentTitle(T.t("Update available") + ": build " + info.build)
-                    .setContentText(T.t("Tap to open Nova and install it"))
+                    .setContentText(if (ready) T.t("Downloaded. Tap to open Nova and install it") else T.t("Tap to open Nova and install it"))
                     .setContentIntent(pi).setAutoCancel(true).build()
                 nm.notify(78, n)
                 Prefs.setLastNotifiedBuild(c, info.build)

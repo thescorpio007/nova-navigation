@@ -59,8 +59,12 @@ object PoiStore {
         return b.cells[cellKey(i, j)]?.filter { it.cat in cats } ?: emptyList()
     }
 
-    /** Build 196: blocks saved before this build have no traffic lights; one full refresh makes them. */
-    private fun lightsFlag(c: Context) = File(dir(c), "lights196.flag")
+    /** Build 196/198: blocks saved before this moment (30 Dec 2026, 05:40 UAE) have no traffic lights; each is refreshed once, and a stopped download continues where it stopped. */
+    private const val LIGHTS_FROM = 1798594800000L
+    val isBusy: Boolean get() = running
+
+    /** True when some block is missing or old. */
+    fun needs(c: Context): Boolean = try { wanted(c, boxes(c)).isNotEmpty() } catch (_: Throwable) { false }
 
     /**
      * Build 196: the saved items of one kind close to a route ("camera", "lights"...). Null when the saved blocks do not cover the whole route
@@ -68,12 +72,11 @@ object PoiStore {
      */
     fun alongRoute(c: Context, cat: String, route: List<Point>): List<Point>? {
         if (route.size < 2) return null
-        if (cat == "lights" && !lightsFlag(c).exists()) return null
         val fine = HashSet<Long>()
         var lastB = ""
         for (p in route) {
             val bk = bkey(bIdx(p.latitude()), bIdx(p.longitude()))
-            if (bk != lastB) { lastB = bk; if (!bfile(c, bIdx(p.latitude()), bIdx(p.longitude())).exists()) return null }
+            if (bk != lastB) { lastB = bk; val bf = bfile(c, bIdx(p.latitude()), bIdx(p.longitude())); if (!bf.exists() || (cat == "lights" && bf.lastModified() < LIGHTS_FROM)) return null }
             val fi = floor(p.latitude() / 0.0005).toLong(); val fj = floor(p.longitude() / 0.0005).toLong()
             for (di in -1..1) for (dj in -1..1) fine.add((fi + di) * 1_000_000L + (fj + dj))
         }
@@ -147,7 +150,7 @@ object PoiStore {
             val bx = boxes(c)
             if (bx.isEmpty()) { PendingDl.remove(c, pendingKey()); return "no saved map yet" }
             val todo = wanted(c, bx).filter { b ->
-                val f = bfile(c, b[0], b[1]); !f.exists() || !lightsFlag(c).exists() || (force && System.currentTimeMillis() - f.lastModified() > 3600_000L) || System.currentTimeMillis() - f.lastModified() > REFRESH_MS
+                val f = bfile(c, b[0], b[1]); !f.exists() || f.lastModified() < LIGHTS_FROM || (force && System.currentTimeMillis() - f.lastModified() > 3600_000L) || System.currentTimeMillis() - f.lastModified() > REFRESH_MS
             }
             if (todo.isEmpty()) { PendingDl.remove(c, pendingKey()); progress = ""; return null }
             PendingDl.add(c, JSONObject().put("key", pendingKey()).put("type", "poi").put("name", T.t("Map items")).put("at", System.currentTimeMillis()))
@@ -165,10 +168,10 @@ object PoiStore {
             }
             NovaTiles.clearProgress(c)
             progress = ""
-            try { lightsFlag(c).writeText("1") } catch (_: Throwable) {}
             PendingDl.remove(c, pendingKey())
             NovaLog.info("POI", "Offline map items saved: ${todo.size} block(s), $items items, ${mb(c)}")
             NovaTiles.notifyPublic(c, T.t("Map items saved for offline use") + ": " + mb(c))
+            try { OfflineKit.itemsDone(c) } catch (_: Throwable) {}
             return null
         } catch (e: Throwable) {
             NovaLog.warn("POI", "Offline map items stopped: ${e.message}"); return e.message ?: "failed"
