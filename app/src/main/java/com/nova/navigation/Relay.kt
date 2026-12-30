@@ -93,8 +93,14 @@ object Relay {
     /** Hourly and on a problem: cleaned records for Claude to read. */
     @Volatile var lastOk: Boolean = false
 
+    /** Build 213: the linked device writes a file for a device without internet (Bluetooth service logp). */
+    fun putVia(c: Context, path: String, text: String, msg: String): Boolean = put(c, path, text, msg)
+
     fun pushStatus(c: Context) {
-        if (Prefs.relayToken(c).isEmpty() || !Prefs.connectorActive(c)) return
+        if (!Prefs.connectorActive(c)) return
+        // build 213: no internet here: the log goes through the linked device over Bluetooth
+        if (!NovaTiles.online(c) && BtService.hasPeer() && BtService.pushLogs(c)) { lastOk = true; return }
+        if (Prefs.relayToken(c).isEmpty()) return
         val d = device()
         put(c, "navigation/$d/status.md", Report.status(c), "Status $d")
         lastOk = put(c, "navigation/$d/record.log", Report.nameLine(c) + "\n" + Report.errors(300), "Log $d")

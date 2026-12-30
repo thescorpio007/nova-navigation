@@ -25,6 +25,10 @@ object NovaLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
+                // build 213: a worker thread of a side feature (Ask AI, link, transfers ...) may fail without closing Nova
+                if (Recovery.swallow(app, t, e)) { write("ERROR", "thread=${t.name} stopped, Nova keeps running", e); return@setDefaultUncaughtExceptionHandler }
+            } catch (_: Throwable) {}
+            try {
                 write("CRASH", "thread=${t.name}", e)
                 val glFail = t.name.contains("MapboxRender") && (e.message ?: "").contains("OpenGL ES")
                 if (glFail) GlCheck.noteCrash(app) else BootGuard.markCrash(app)
@@ -38,6 +42,7 @@ object NovaLog {
                 } catch (_: Throwable) {}
                 app.getSharedPreferences("nova_nav", Context.MODE_PRIVATE)
                     .edit().putString(CRASH_FLAG, e.javaClass.simpleName + ": " + (e.message ?: "")).commit()
+                try { Recovery.afterCrash(app, t, e) } catch (_: Throwable) {}
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(t, e)

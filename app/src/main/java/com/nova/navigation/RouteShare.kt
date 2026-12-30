@@ -143,7 +143,12 @@ object RouteShare {
         val room = Room.get(c)
         val fromOwner = room != null && room.owner.isNotEmpty() && room.owner == j.optString("addr")
         if (fromOwner && isBox(c) && !UpdateFlow.driving()) { accept(c, id, auto = true); return }
-        if (UpdateFlow.driving()) { notifyPending(c, j.optString("from"), j.optString("label"), later = true); return }
+        if (UpdateFlow.driving()) {
+            // build 213: a card on the map: Start the new trip (ends the current one) or Keep current (the new one waits)
+            val m = UpdateWatcher.foreground as? MainActivity
+            if (m != null && !m.isFinishing) { m.offerNewTripWhileDriving(id, j.optString("from"), j.optString("label")); return }
+            notifyPending(c, j.optString("from"), j.optString("label"), later = true); return
+        }
         val a = UpdateWatcher.foreground as? MainActivity
         if (a != null && !a.isFinishing) ask(a, id) else notifyPending(c, j.optString("from"), j.optString("label"), later = false)
     }
@@ -167,6 +172,11 @@ object RouteShare {
             .setNegativeButton("Decline") { _, _ -> decline(act, id) }
             .show()
     }
+
+    /** Build 213: the person chose Start on the new-trip card: the route is opened and started at once. */
+    fun startNow(c: Context, id: String) { accept(c, id, auto = true) }
+    /** Build 213: Keep current: the new trip waits until this one ends. */
+    fun keepForLater(c: Context, id: String) { val j = load(c, id) ?: return; notifyPending(c, j.optString("from"), j.optString("label"), later = true) }
 
     private fun decline(c: Context, id: String) {
         val j = load(c, id) ?: return

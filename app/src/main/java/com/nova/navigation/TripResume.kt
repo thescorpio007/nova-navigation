@@ -31,6 +31,7 @@ object TripResume {
 
     /** [stable]: the trip has run long enough to forget earlier failed resumes. */
     fun save(c: Context, destName: String, dest: Point, vias: List<Point>, stable: Boolean) {
+        Recovery.navActive = true
         val v = JSONArray()
         vias.forEach { v.put(JSONArray().put(it.longitude()).put(it.latitude())) }
         write(c, JSONObject().put("name", destName).put("lon", dest.longitude()).put("lat", dest.latitude())
@@ -52,5 +53,5 @@ object TripResume {
         } catch (e: Throwable) { clear(c); null }
     }
 
-    fun clear(c: Context) { file(c).delete() }
+    fun clear(c: Context) { Recovery.navActive = false; file(c).delete() }
 }

@@ -39,6 +39,9 @@ object Stall {
         "SavedRoutes" to "Saved routes", "Trips" to "Trips", "Ai" to "Ask AI", "LinkStats" to "Link record", "NovaLog" to "Log"
     )
 
+    /** Build 213: how long the screen thread has not answered (0 when it answers). */
+    fun stuckMs(): Long { val p = postedAt; return if (p == 0L) 0L else (SystemClock.uptimeMillis() - p).coerceAtLeast(0L) }
+
     fun crumb(s: String) { synchronized(crumbs) { crumbs.addLast(s); while (crumbs.size > 8) crumbs.removeFirst() } }
     private fun crumbText() = synchronized(crumbs) { crumbs.joinToString(" | ") }
     fun summary(): String = counts.entries.sortedByDescending { it.value }.joinToString(", ") { it.key + " " + it.value }

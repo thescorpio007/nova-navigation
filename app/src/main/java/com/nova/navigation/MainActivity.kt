@@ -433,6 +433,37 @@ class MainActivity : NovaActivity() {
 
     private var autoDlg: android.app.AlertDialog? = null
 
+    /** Build 213: the linked device found a faster route while this device (without internet) leads the trip. */
+    fun offerFasterRoute(saveMin: Int, from: String, r: Routing.RouteInfo) {
+        if (nav == null) return
+        Recovery.card(this, pal, "Faster route found", T.t("Saves about") + " " + saveMin + " " + T.t("min") + " (" + from + ")", listOf(
+            "Take it" to {
+                val d = destination
+                val fp = fromPlace
+                NovaLog.info("SUGGEST", "Faster route taken (saves $saveMin min)")
+                nav?.end(false, keepTrip = true)
+                handler.postDelayed({
+                    if (d != null && nav == null) {
+                        destination = d; fromPlace = fp; routes = listOf(r); selected = 0
+                        startNavigation()
+                    }
+                }, 900)
+            },
+            "Ignore" to { NovaLog.info("SUGGEST", "Faster route ignored") }), 30_000L)
+    }
+
+    /** Build 213: a trip arrived while this one is being driven. */
+    fun offerNewTripWhileDriving(id: String, from: String, label: String) {
+        Recovery.card(this, pal, "New trip", from + ": " + label, listOf(
+            "Start" to {
+                NovaLog.info("ROUTESHARE", "New trip chosen while driving: the current trip ends")
+                nav?.end(false)
+                SavedRoutes.pendingAuto = false
+                handler.postDelayed({ RouteShare.startNow(this, id) }, 600)
+            },
+            "Keep current" to { RouteShare.keepForLater(this, id) }), 0L)
+    }
+
     /** Build 211: a trip shared by the owner phone starts by itself on the car box after a few seconds; Cancel stops it. */
     private fun autoStartIfAsked() {
         if (!SavedRoutes.pendingAuto) return
@@ -603,10 +634,11 @@ class MainActivity : NovaActivity() {
         styleReady = false
         dotView = null
 
-        NovaLog.takeLastCrash()?.let {
-            NovaLog.warn("RECOVERED", "The app closed unexpectedly last time: $it")
-            T.toast(this, "Nova recovered from an unexpected close. See Issues & history.", Toast.LENGTH_LONG).show()
-        }
+        val crashText = NovaLog.takeLastCrash()
+        if (crashText != null) NovaLog.warn("RECOVERED", "The app closed unexpectedly last time: $crashText")
+        // build 213: the card after a crash, a restart or Safe mode (the trip itself resumes in offerResume)
+        val cardTrip = if (Recovery.recovered && Recovery.wasNav && Recovery.resumeOn(this)) TripResume.load(this)?.destName else null
+        root.post { Recovery.onMainReady(this, pal, crashText, cardTrip) }
 
         val token = Prefs.mapboxToken(this)
         if (token.isEmpty() && !NovaFlavor.LITE) {
@@ -913,6 +945,11 @@ class MainActivity : NovaActivity() {
         linkHead.addView(NTextView(this).apply { text = T.t("Link – Car link and Nova Share"); setTextColor(pal.text); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f); setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1f))
         linkHead.addView(Ui.closeX(this, pal) { linkPop?.dismiss() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = -dp(8) })
         card.addView(linkHead, LinearLayout.LayoutParams(-1, -2))
+        // build 213: the link status with the round trip time, refreshed every second while the panel is open
+        val statusTv = NTextView(this).apply { setTextColor(pal.text); alpha = 0.85f; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); text = CarLink.linkLine() }
+        card.addView(statusTv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        val statusTick = object : Runnable { override fun run() { if (linkPop?.isShowing == true) { statusTv.text = CarLink.linkLine(); handler.postDelayed(this, 1000) } } }
+        handler.postDelayed(statusTick, 1000)
         val sw = arrayOfNulls<android.widget.Switch>(3)
         var busy = false
         fun row(i: Int, title: String, sub: String) {
@@ -1294,14 +1331,7 @@ class MainActivity : NovaActivity() {
             // Build 141: Enter runs the search at once and closes the keyboard
             setOnEditorActionListener { _, a, ev ->
                 if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH || (ev != null && ev.keyCode == android.view.KeyEvent.KEYCODE_ENTER && ev.action == android.view.KeyEvent.ACTION_DOWN)) {
-                    val q = text.toString().trim()
-                    if (q.isNotEmpty()) {
-                        searchRunnable?.let { handler.removeCallbacks(it) }
-                        expand()
-                        runSearch(q)
-                        try { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(windowToken, 0) } catch (_: Throwable) {}
-                        clearFocus()
-                    }
+                    submitSearch()
                     true
                 } else false
             }
@@ -1314,16 +1344,20 @@ class MainActivity : NovaActivity() {
             setTextColor(pal.sub)
             visibility = View.GONE
             contentDescription = T.t("Clear")
-            setOnClickListener { if (searchBox.text.isNotEmpty()) { searchBox.setText(""); searchBox.requestFocus() } else collapse() }
+            setOnClickListener { if (searchBox.text.isNotEmpty()) { searchBox.setText(""); searchBox.requestFocus() } }
         }
-        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(28), dp(34)))
-        micBtn = NTextView(this).apply {
-            text = "🎤"
-            textSize = 18f
+        // build 213: grey Enter button (runs the search) left of the X that clears the box; the microphone is no longer in this box
+        enterBtn = NTextView(this).apply {
+            text = "\u21B5"
+            textSize = 22f
             gravity = Gravity.CENTER
-            setOnClickListener { startVoiceSearch() }
+            setTextColor(pal.sub)
+            alpha = 0.4f
+            contentDescription = T.t("Search")
+            setOnClickListener { submitSearch() }
         }
-        bar.addView(micBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        bar.addView(enterBtn, LinearLayout.LayoutParams(dp(36), dp(34)))
+        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
             text = icon
@@ -1409,7 +1443,18 @@ class MainActivity : NovaActivity() {
 
     private var clearBtn: NTextView? = null
     private var micBtn: NTextView? = null
-    private fun updateClear() { sheetClose?.visibility = if (expanded) View.VISIBLE else View.GONE; clearBtn?.visibility = if (searchBox.text.isNullOrEmpty() && !expanded) View.GONE else View.VISIBLE }
+    private var enterBtn: NTextView? = null
+    /** Build 213: runs the search at once (Enter key and the Enter button). */
+    private fun submitSearch() {
+        val q = searchBox.text.toString().trim()
+        if (q.isEmpty()) return
+        searchRunnable?.let { handler.removeCallbacks(it) }
+        expand()
+        runSearch(q)
+        try { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0) } catch (_: Throwable) {}
+        searchBox.clearFocus()
+    }
+    private fun updateClear() { sheetClose?.visibility = if (expanded) View.VISIBLE else View.GONE; clearBtn?.visibility = if (searchBox.text.isNullOrEmpty()) View.GONE else View.VISIBLE; enterBtn?.alpha = if (searchBox.text.isNullOrBlank()) 0.4f else 1f }
 
     /** Back arrow and the phone's Back button: clear what was typed first, then close the panel. */
     private fun sheetStepBack() {
@@ -2260,6 +2305,12 @@ class MainActivity : NovaActivity() {
     private fun offerResume() {
         val t = TripResume.load(this) ?: return
         if (nav != null || simMode || destination != null || intent?.hasExtra("plan") == true) return
+        // build 213: after a crash or a freeze restart the trip carries on at once (up to 60 minutes), without the question
+        if (Recovery.recovered && Recovery.wasNav && Recovery.resumeOn(this) && t.attempts < 2 && System.currentTimeMillis() - t.savedAt < 60 * 60_000L) {
+            NovaLog.info("RESUME", "Resuming the trip at once after a restart (${(System.currentTimeMillis() - t.savedAt) / 1000} s after the last save)")
+            resumeTrip(t)
+            return
+        }
         if (t.attempts >= 2) {
             TripResume.clear(this)
             NovaLog.warn("RESUME", "Resume failed twice: not trying again")

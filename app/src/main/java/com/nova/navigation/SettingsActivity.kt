@@ -160,7 +160,7 @@ open class SettingsActivity : NovaActivity() {
         Sec("invite", "➕", "Invite others", "Create the room, QR code, 6 numbers, remove a device, close the room", listOf("14.22", "14.23", "14.24", "14.33", "14.34", "14.30")),
         Sec("join", "🔑", "Join a room", "Nova devices nearby, scan a QR code or type 6 numbers shown on a device of the room", listOf("14.25", "14.26")),
         Sec("devices", "📡", "Devices in the room", "Who is connected and over which path", listOf("14.31", "14.32")),
-        Sec("box", "🚗", "Car box mode", "Screen direction, size, map download, commands for the box", listOf("14.9", "14.10", "14.11", "14.12", "14.13", "14.14", "14.15", "14.16"))
+        Sec("box", "🚗", "Car box mode", "Screen direction, size, map download, commands for the box", listOf("14.9", "14.10", "14.11", "14.12", "14.13", "14.14", "14.15", "14.16", "14.38"))
     )
     private val shareSecs = listOf(
         Sec("files", "📁", "Files", "Send and receive files, Wi-Fi first, Share to Nova", listOf("16.1", "16.2", "16.3")),
@@ -746,7 +746,11 @@ open class SettingsActivity : NovaActivity() {
             Ui.switchRow(ctx, p, "📡", "#FF6F00", "14.11", "Use the master's position first", Prefs.phonePosFirst(ctx)) { Prefs.setPhonePosFirst(ctx, it); LocationHub.phoneFirst = it },
             dlRow,
             Ui.switchRow(ctx, p, "📲", "#FF6F00", "14.13", "Let the linked master control me (slave)", Prefs.carCmdOn(ctx)) { Prefs.setCarCmdOn(ctx, it) },
-            dlSend, stopSend, offSend
+            dlSend, stopSend, offSend,
+            Ui.row(ctx, p, "⏱", "#FF6F00", "14.38", "Start a trip shared by the master after", Prefs.boxAutoStartS(ctx).toString() + " s (3 to 30). Tap to change. The box then leads the trip.") {
+                val opts = intArrayOf(3, 5, 10, 20, 30)
+                TBuilder(ctx).setTitle("Start a shared trip after").setItems(T.arr(opts.map { "$it s" }.toTypedArray())) { _, i -> Prefs.setBoxAutoStartS(ctx, opts[i]); T.toast(ctx, "Saved.", Toast.LENGTH_SHORT).show() }.show()
+            }
         ))
         addNote("Car box (Nova installed on an Android head unit): 14.9 and 14.10 let a wide car screen use the app (turn it to landscape and make buttons and text bigger). 14.11 makes the box use the device's position while it arrives. 14.12 chooses the internet the map download may use. 14.13 to 14.16: a device of the room can ask the box to download a map area, start a trip, stop or shut off; the box shows a popup first. Tiles never travel over Bluetooth.")
     }
@@ -1863,7 +1867,16 @@ open class SettingsActivity : NovaActivity() {
                     reportTranslation()
                 },
                 Ui.row(ctx, p, "⏸", "#F57C00", "22.4", "Paused features", pausedText()) { pausedDialog() },
-                Ui.switchRow(ctx, p, "🐒", "#8E44AD", "22.5", "Stress test: log every moment the screen is stuck for more than 0.7 s", Prefs.stressTest(ctx)) { Prefs.setStressTest(ctx, it) }
+                Ui.switchRow(ctx, p, "🐒", "#8E44AD", "22.5", "Stress test: log every moment the screen is stuck for more than 0.7 s", Prefs.stressTest(ctx)) { Prefs.setStressTest(ctx, it) },
+                Ui.switchRow(ctx, p, "🐕", "#2E7D32", "22.6", "Watchdog: checks every 5 s during navigation (30 s otherwise) and repairs a frozen screen or a stopped link", Recovery.watchOn(ctx)) { Recovery.setWatchOn(ctx, it) },
+                Ui.switchRow(ctx, p, "🔁", "#2E7D32", "22.7", "Restart Nova by itself after a crash (not after 3 crashes in 2 minutes: Safe mode)", Recovery.restartOn(ctx)) { Recovery.setRestartOn(ctx, it) },
+                Ui.switchRow(ctx, p, "▶", "#2E7D32", "22.8", "Resume the trip after a restart (up to 60 minutes)", Recovery.resumeOn(ctx)) { Recovery.setResumeOn(ctx, it) },
+                Ui.row(ctx, p, "⏱", "#2E7D32", "22.9", "Freeze limit: restart when the screen is frozen for", Recovery.freezeS(ctx).toString() + " s (8 to 30). Tap to change.") {
+                    val opts = intArrayOf(8, 12, 20, 30)
+                    TBuilder(ctx).setTitle("Freeze limit").setItems(T.arr(opts.map { "$it s" }.toTypedArray())) { _, i -> Recovery.setFreezeS(ctx, opts[i]); T.toast(ctx, "Saved.", Toast.LENGTH_SHORT).show() }.show()
+                },
+                Ui.row(ctx, p, "📋", "#2E7D32", "22.10", "Last 10 watchdog and recovery events", "Tap to see them") { eventsDialog() },
+                Ui.row(ctx, p, "⚡", "#2E7D32", "22.11", "Cost of one watchdog check", (if (Recovery.costUs == 0L) "Not measured yet" else "about " + (Recovery.costUs / 1000.0).toString().take(5) + " ms") + " (runs at the lowest priority)")
             ))
             "brain" -> buildBrain()
             "recorder" -> buildRecorder()
@@ -1884,6 +1897,11 @@ open class SettingsActivity : NovaActivity() {
         val l = Feature.list(this@SettingsActivity)
         val slow = Stall.summary()
         return (if (l.isEmpty()) T.t("None. Nova pauses a background feature by itself when it fails 3 times in a row.") else l.joinToString(", ") { it.first }) + (if (slow.isNotEmpty()) "\n" + T.t("Screen stuck moments") + ": " + slow else "")
+    }
+
+    private fun eventsDialog() {
+        val l = Recovery.events(this@SettingsActivity)
+        TBuilder(this@SettingsActivity).setTitle(T.t("Watchdog and recovery events")).setMessage(if (l.isEmpty()) T.t("Nothing yet.") else l.joinToString("\n\n")).setNegativeButton(T.t("Close"), null).show()
     }
 
     private fun pausedDialog() {

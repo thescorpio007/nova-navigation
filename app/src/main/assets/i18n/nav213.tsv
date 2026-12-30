@@ -1,0 +1,38 @@
+Nova recovered	نوفا استعادت عملها	Nova a récupéré
+Nova closed unexpectedly and restarted.	أُغلقت نوفا بشكل غير متوقع وأُعيد تشغيلها.	Nova s'est fermé de façon inattendue et a redémarré.
+Navigation continues to	تستمر الملاحة إلى	La navigation continue vers
+Restart took	استغرقت إعادة التشغيل	Le redémarrage a pris
+Nothing was lost.	لم يضع شيء.	Rien n'a été perdu.
+Details	التفاصيل	Détails
+Nova started in Safe mode	بدأت نوفا في الوضع الآمن	Nova a démarré en mode sécurisé
+Nova closed 3 times in 2 minutes. Automatic restart is paused. Only the map, search and navigation are on. Ask AI, the link, downloads and side screens are off.	أُغلقت نوفا 3 مرات خلال دقيقتين. توقفت إعادة التشغيل التلقائية. تعمل الخريطة والبحث والملاحة فقط. اسأل الذكاء الاصطناعي والرابط والتنزيلات والشاشات الجانبية متوقفة.	Nova s'est fermé 3 fois en 2 minutes. Le redémarrage automatique est suspendu. Seuls la carte, la recherche et la navigation sont actifs. Ask AI, la liaison, les téléchargements et les écrans annexes sont désactivés.
+Start normally	ابدأ بشكل عادي	Démarrer normalement
+Send report	أرسل تقريرًا	Envoyer un rapport
+Normal mode. Restart Nova to switch everything on.	الوضع العادي. أعد تشغيل نوفا لتشغيل كل شيء.	Mode normal. Redémarrez Nova pour tout activer.
+is switched off	متوقف	est désactivé
+closed unexpectedly 2 times in a row. To protect your navigation Nova switched it off. The map and navigation are not affected.	أُغلقت بشكل غير متوقع مرتين متتاليتين. لحماية الملاحة أوقفتها نوفا. الخريطة والملاحة لا تتأثران.	s'est fermé de façon inattendue 2 fois de suite. Pour protéger votre navigation, Nova l'a désactivé. La carte et la navigation ne sont pas touchées.
+Leave off	اتركه متوقفًا	Laisser désactivé
+Report sent if the connector is on.	أُرسل التقرير إذا كان الموصل يعمل.	Rapport envoyé si le connecteur est activé.
+New trip	رحلة جديدة	Nouveau trajet
+Keep current	أبقِ الحالية	Garder l'actuel
+Faster route found	تم العثور على طريق أسرع	Itinéraire plus rapide trouvé
+Saves about	يوفر حوالي	Gain d'environ
+Take it	خذه	Le prendre
+Link alive	الرابط يعمل	Liaison active
+Link lost	فُقد الرابط	Liaison perdue
+reconnecting	إعادة الاتصال	reconnexion
+No link yet	لا يوجد رابط بعد	Pas encore de liaison
+Ahead	أمامك	Devant
+Watchdog: checks every 5 s during navigation (30 s otherwise) and repairs a frozen screen or a stopped link	المراقب: يفحص كل 5 ثوانٍ أثناء الملاحة (30 ثانية غير ذلك) ويصلح الشاشة المجمدة أو الرابط المتوقف	Surveillance : vérifie toutes les 5 s pendant la navigation (30 s sinon) et répare un écran figé ou une liaison arrêtée
+Restart Nova by itself after a crash (not after 3 crashes in 2 minutes: Safe mode)	أعد تشغيل نوفا تلقائيًا بعد الانهيار (ليس بعد 3 انهيارات في دقيقتين: الوضع الآمن)	Redémarrer Nova seul après un plantage (pas après 3 plantages en 2 minutes : mode sécurisé)
+Resume the trip after a restart (up to 60 minutes)	استئناف الرحلة بعد إعادة التشغيل (حتى 60 دقيقة)	Reprendre le trajet après un redémarrage (jusqu'à 60 minutes)
+Freeze limit: restart when the screen is frozen for	حد التجمد: أعد التشغيل عندما تتجمد الشاشة لمدة	Limite de blocage : redémarrer quand l'écran est figé pendant
+Freeze limit	حد التجمد	Limite de blocage
+Last 10 watchdog and recovery events	آخر 10 أحداث للمراقبة والاستعادة	10 derniers événements de surveillance et de récupération
+Tap to see them	اضغط لعرضها	Appuyez pour les voir
+Cost of one watchdog check	كلفة فحص واحد للمراقب	Coût d'une vérification de surveillance
+Watchdog and recovery events	أحداث المراقبة والاستعادة	Événements de surveillance et de récupération
+Saved.	تم الحفظ.	Enregistré.
+Start a trip shared by the master after	ابدأ الرحلة المشاركة من الجهاز الرئيسي بعد	Démarrer un trajet partagé par le maître après
+Start a shared trip after	ابدأ الرحلة المشاركة بعد	Démarrer un trajet partagé après
+Routes planned by the linked device over Bluetooth	طرق خططها الجهاز المرتبط عبر البلوتوث	Itinéraires calculés par l'appareil lié via Bluetooth

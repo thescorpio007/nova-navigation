@@ -11,7 +11,25 @@ object Feature {
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences("feature_pause", Context.MODE_PRIVATE)
     private val steps = longArrayOf(3_600_000L, 6 * 3_600_000L, 24 * 3_600_000L)
 
-    fun paused(c: Context, name: String): Boolean = sp(c).getLong("u_$name", 0L) > System.currentTimeMillis()
+    fun paused(c: Context, name: String): Boolean = sp(c).getLong("u_$name", 0L) > System.currentTimeMillis() || Recovery.safe(c)
+
+    /** Build 213: a feature that closed the app (or its screen) twice in 10 minutes is switched off for 1 hour; the person gets a card. */
+    @Synchronized fun crash(c: Context, name: String, why: String) {
+        val s = sp(c)
+        val now = System.currentTimeMillis()
+        val n = if (now - s.getLong("cl_$name", 0L) < 600_000L) s.getInt("cn_$name", 0) + 1 else 1
+        val e = s.edit().putLong("cl_$name", now).putInt("cn_$name", n)
+        if (n >= 2) {
+            e.putInt("cn_$name", 0).putLong("u_$name", now + 3_600_000L).putString("w_$name", "closed the app: $why").putString("card", name)
+            NovaLog.warn("FEATURE", "$name closed Nova $n times in 10 minutes ($why): switched off for 1 hour. The rest of Nova keeps running. Switch it on again in Settings 22.4.")
+        }
+        e.commit()
+    }
+
+    /** The feature whose card must still be shown to the person (once). */
+    fun takeCard(c: Context): String? { val s = sp(c); val n = s.getString("card", null); if (n != null) s.edit().remove("card").apply(); return n }
+
+    fun resume(c: Context, name: String) { sp(c).edit().remove("u_$name").remove("f_$name").remove("p_$name").putInt("cn_$name", 0).apply() }
 
     @Synchronized fun ok(c: Context, name: String) {
         val s = sp(c)

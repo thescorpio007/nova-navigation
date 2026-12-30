@@ -136,6 +136,20 @@ object CarLink {
     private val wakeSem = Semaphore(0)
     @Volatile var ctx: Context? = null
     @Volatile private var gen = 0
+    @Volatile private var beat = 0L
+    @Volatile private var lostAt = 0L
+    /** Build 213: one line for the Link panel: alive with the round trip time, or lost for N seconds. */
+    fun linkLine(): String {
+        val now = SystemClock.elapsedRealtime()
+        if (peers.any { it.key != null }) {
+            val d = remote.delayMs
+            return T.t("Link alive") + if (d >= 0) " · " + (d * 2) + " ms" else ""
+        }
+        if (lostAt > 0L) return T.t("Link lost") + " " + ((now - lostAt) / 1000) + " s · " + T.t("reconnecting")
+        return T.t("No link yet")
+    }
+    /** Build 213: milliseconds since the search loop last ran (0 when it never started or the link is off). */
+    fun heartbeatAge(): Long = if (beat == 0L) 0L else SystemClock.elapsedRealtime() - beat
     private var server: BluetoothServerSocket? = null
     private var receiverOn = false
     @Volatile private var lastSentAt = 0L
@@ -258,6 +272,9 @@ object CarLink {
             true
         } catch (e: Throwable) { peers.remove(p); sharePeers.remove(p); try { p.sock.close() } catch (_: Throwable) {}; false }
     }
+
+    /** Build 213: the encrypted GPS links (Bluetooth) that small services run on. */
+    fun btPeers(): List<Peer> = peers.filter { it.key != null }
 
     /** True when the other phone sent its satellite data in the last 5 s. */
     fun remoteFresh(): Boolean = peers.isNotEmpty() && SystemClock.elapsedRealtime() - remote.at < 5000 && remote.at != 0L
@@ -672,6 +689,8 @@ object CarLink {
         ctx = c.applicationContext
         val cx = ctx!!
         if (!Prefs.carLinkOn(cx)) { status = "Off"; return }
+        if (Recovery.safe(cx)) { status = "Safe mode: the link is off"; return }
+        beat = 0L
         try { NearbyNova.start(cx) } catch (_: Throwable) {}
         val ad = adapter(cx)
         if (ad == null) { status = "This phone has no Bluetooth."; return }
@@ -782,6 +801,7 @@ object CarLink {
         while (g == gen) {
             val c = ctx ?: return
             val now = SystemClock.elapsedRealtime()
+            beat = now
             for (k in known(c)) {
                 if (g != gen) return
                 if (peers.any { it.addr == k.addr && it.key != null }) { fails.remove(k.addr); continue }
@@ -835,6 +855,7 @@ object CarLink {
             }
         }
         val p = Peer(s, name, addr, outbound, key)
+        lostAt = 0L
         if (key == null && addr.isNotEmpty() && peers.any { it.addr == addr && it.key != null }) {
             NovaLog.info("CARLINK", "Plain link from $name closed: the encrypted code link is already open")
             try { s.close() } catch (_: Throwable) {}
@@ -872,6 +893,7 @@ object CarLink {
                 peers.remove(p)
                 try { s.close() } catch (_: Throwable) {}
                 if (peers.isEmpty()) remote = Remote()
+                if (g == gen && peers.none { it.key != null } && lostAt == 0L) { lostAt = SystemClock.elapsedRealtime(); NovaLog.info("LINK", "Link to $name lost: searching again (first try in 1.5 s)") }
                 if (g == gen) {
                     // build 211: after a lost link the first new try comes after 1.5 s (the watchdog keeps the link alive)
                     if (addr.isNotEmpty()) { fails.remove(addr); nextTry[addr] = SystemClock.elapsedRealtime() + 1500L }
@@ -929,6 +951,7 @@ object CarLink {
                 receiveShare(j, p); return
             }
             if (j.has("rm")) { roomLine(j, p); return }
+            if (j.has("bt")) { if (p.key != null) ctx?.let { BtService.onLine(it, j, p) }; return }   // build 213: small services over Bluetooth
             if (j.has("ft") || j.has("ish") || j.has("wf")) return   // Build 118: files and internet use the Nova Share link only
             if (j.has("cmd")) {
                 val cx = ctx

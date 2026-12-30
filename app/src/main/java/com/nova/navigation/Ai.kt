@@ -338,6 +338,8 @@ object Ai {
 
     /** Build 210: asks the chosen assistant; when it fails (limit, refused, empty answer) and "ask before switching" is off, the next assistant with a working key answers. */
     fun askAuto(c: Ctx, question: String, provider: String = Prefs.aiProvider(c), extra: String? = null): Auto {
+        // build 213: no internet or no key here: the linked device answers over Bluetooth
+        try { BtService.askViaPhone(c, question, provider, extra)?.let { return it } } catch (_: Throwable) {}
         val o = ask(c, question, provider, extra)
         if (o.answer != null) return Auto(o, null)
         val retry = o.allFailed || (o.error?.contains("empty", true) == true)

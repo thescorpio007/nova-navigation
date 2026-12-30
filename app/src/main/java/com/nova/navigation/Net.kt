@@ -33,7 +33,14 @@ object Net {
     }
 
     /** Build 210: the text of a page (no pictures are asked for), at most [maxBytes]; null when it cannot be read. */
+    /** Build 213: a page for Nova's web reader; with no internet the linked device reads it over Bluetooth. */
     fun getText(tag: String, url: String, maxBytes: Int = 300_000): String? {
+        val d = getTextDirect(tag, url, maxBytes)
+        if (d != null || tag != "WEB" || android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return d
+        return try { BtService.fetch(url, maxBytes) } catch (_: Throwable) { null }
+    }
+
+    fun getTextDirect(tag: String, url: String, maxBytes: Int = 300_000): String? {
         if (SimNet.noInternet) return null
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return null
         return try {

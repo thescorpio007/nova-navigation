@@ -948,6 +948,7 @@ class NavSession(
     fun end(arrived: Boolean, keepTrip: Boolean = false) {
         if (ended) return
         ended = true
+        try { BtService.tripEnded() } catch (_: Throwable) {}
         NovaAuto.tripActive = false
         if (sim) SimNet.reset()
         if (!sim && !keepTrip) TripResume.clear(act)
@@ -1084,11 +1085,16 @@ class NavSession(
             lastFollowCheck = now
             try {
                 val c = mv.mapboxMap.cameraState.center
-                val d = NavEngine.dist(c, engine.currentFix().snapped)
-                if (d > Brain.num(act, "follow_repair")) followFar++ else followFar = 0
+                val car = engine.currentFix().snapped
+                val d = NavEngine.dist(c, car)
+                // build 213: the distance in metres means nothing when the map is zoomed out or looks ahead (2.4 km can be 100 px). The car is lost only when it is not in the middle of the screen.
+                val sc = mv.mapboxMap.pixelForCoordinate(car)
+                val w = mv.width.toDouble(); val h = mv.height.toDouble()
+                val lost = w > 0 && h > 0 && (sc.x < w * 0.1 || sc.x > w * 0.9 || sc.y < h * 0.1 || sc.y > h * 0.9)
+                if (d > Brain.num(act, "follow_repair") && lost) followFar++ else followFar = 0
                 if (followFar >= 2) {
                     followFar = 0
-                    Supervisor.note("Map following repaired", "the map centre was ${d.toInt()} m from the car while following; recentred", 15_000L)
+                    Supervisor.note("Map following repaired", "the car was off the screen centre (${d.toInt()} m, at ${sc.x.toInt()},${sc.y.toInt()} of ${w.toInt()}x${h.toInt()} px, zoom ${"%.1f".format(Locale.US, mv.mapboxMap.cameraState.zoom)}); recentred", 15_000L)
                     recenter()
                 }
             } catch (_: Throwable) {}
@@ -1096,6 +1102,7 @@ class NavSession(
     }
 
     private fun tick() {
+        if (!sim) try { BtService.navTick(act, engine, dest) } catch (_: Throwable) {}
         try { updateRecUi(); if (Recorder.active) recordStep() } catch (e: Throwable) { NovaLog.warn("RECORDER", "Step failed: ${e.message}") }
         try { supervise() } catch (e: Throwable) { NovaLog.warn("SUPERVISOR", "Check failed: ${e.message}") }
         updateSpeedChip()

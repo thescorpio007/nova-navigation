@@ -20,6 +20,7 @@ object Providers {
     fun avoid(c: Context) = Avoid(Prefs.avoidToll(c), Prefs.avoidFerry(c), Prefs.avoidMotorway(c), !Prefs.allowUnpaved(c))
 
     @Volatile private var note: String? = null
+    fun lastNote(): String? = note
 
     fun takeNote(): String? { val n = note; note = null; return n }
 
@@ -233,6 +234,11 @@ object Providers {
         val via = via0 ?: activeVia
         // Build 173: no internet (Android says so, or Nova's own check found it down): Nova makes the route from the saved maps
         val noNet = !NovaTiles.online(c)
+        // build 213: no internet and time to wait (not a quick reroute): the linked device plans the route over Bluetooth
+        if (noNet && !quick && BtService.hasPeer()) {
+            val pl = try { BtService.planViaPhone(from, to, via, lang) } catch (_: Throwable) { null }
+            if (!pl.isNullOrEmpty()) { note = "Routes planned by the linked device over Bluetooth"; return pl to null }
+        }
         if (via.isEmpty() && noNet && (NovaTiles.hasAny(c) || RoutePack.installed(c).isNotEmpty())) {
             NovaLog.info("ROUTE", "No working internet: routing offline from the saved maps")
             val o = NovaRouter.routes(c, from, to, lang, avoid(c), quick)
@@ -263,6 +269,8 @@ object Providers {
             fail = r.second ?: Routing.Failure("No route found.")
             if (fail.message.startsWith("No internet")) netFail = true
             NovaLog.warn("ROUTE", "${name(p)} failed: ${fail.message}")
+            // build 213: nothing could be reached: Nova marks the internet as down and stops asking the other providers
+            if (netFail) { try { NetHealth.fail(c) } catch (_: Throwable) {}; NovaLog.info("ROUTE", "No internet: the other providers are not tried, offline routing next"); break }
             if (p == Prefs.OSM && ord.size > 1) osmDownUntil = android.os.SystemClock.elapsedRealtime() + 600_000L
         }
         // Build 173: every provider failed because nothing could be reached: try the saved maps whatever Android says

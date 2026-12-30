@@ -19,6 +19,7 @@ class NovaApp : Application() {
         try { Prefs.defaultsV100(this) } catch (_: Throwable) {}
         try { Prefs.defaultsV105(this) } catch (_: Throwable) {}
         NovaLog.init(this)
+        try { Recovery.init(this); Recovery.start(this) } catch (_: Throwable) {}
         T.init(this)
         try { Thread { DownloadStore.ensureFolders(applicationContext) }.start() } catch (_: Throwable) {}
         // after Shut off the hourly search stays off until Nova is opened again (a light daily job runs instead)

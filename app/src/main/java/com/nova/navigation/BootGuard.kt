@@ -17,7 +17,7 @@ object BootGuard {
         val crashedBefore = b.getBoolean("pending", false) && b.getBoolean("crashed", false) && now - b.getLong("last", 0L) < 120_000L
         var n = if (crashedBefore) b.getInt("n", 0) + 1 else 0
         val e = b.edit()
-        if (n >= 2) {
+        if (n >= 4) {
             try {
                 Backup.snapshot(c)
                 c.getSharedPreferences("nova_nav", Context.MODE_PRIVATE).edit().clear().commit()
