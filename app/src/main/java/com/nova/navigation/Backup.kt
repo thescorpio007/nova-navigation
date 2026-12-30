@@ -23,8 +23,7 @@ object Backup {
     private const val ITER = 150_000
 
     private fun key(pw: String, salt: ByteArray): SecretKeySpec {
-        val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        return SecretKeySpec(f.generateSecret(PBEKeySpec(pw.toCharArray(), salt, ITER, 256)).encoded, "AES")
+        return SecretKeySpec(Compat.pbkdf2Sha256(pw, salt, ITER, 256), "AES")
     }
 
     fun fileName(): String = "NovaNavigation-Backup-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".novanav"

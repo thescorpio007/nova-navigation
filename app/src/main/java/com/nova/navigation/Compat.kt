@@ -66,4 +66,33 @@ object Compat {
     fun ignoringBattery(c: Context): Boolean = Build.VERSION.SDK_INT < 23 || (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName)
     fun canInstall(c: Context): Boolean = Build.VERSION.SDK_INT < 26 || c.packageManager.canRequestPackageInstalls()
     fun perm(c: Context, p: String): Boolean = androidx.core.content.ContextCompat.checkSelfPermission(c, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** PBKDF2 with HMAC-SHA256. Android 8+ has it built in; Android 5 to 7 do not, so Nova computes it itself (same result, a few seconds slower). */
+    fun pbkdf2Sha256(pw: String, salt: ByteArray, iter: Int, bits: Int): ByteArray {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val f = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            return f.generateSecret(javax.crypto.spec.PBEKeySpec(pw.toCharArray(), salt, iter, bits)).encoded
+        }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(pw.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        val n = bits / 8
+        val out = ByteArray(n)
+        var block = 1
+        var pos = 0
+        while (pos < n) {
+            mac.update(salt)
+            mac.update(byteArrayOf((block ushr 24).toByte(), (block ushr 16).toByte(), (block ushr 8).toByte(), block.toByte()))
+            var u = mac.doFinal()
+            val t = u.copyOf()
+            for (i in 1 until iter) {
+                u = mac.doFinal(u)
+                for (j in t.indices) t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+            }
+            val take = minOf(t.size, n - pos)
+            System.arraycopy(t, 0, out, pos, take)
+            pos += take
+            block++
+        }
+        return out
+    }
 }

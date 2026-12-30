@@ -81,8 +81,7 @@ object NearbySend {
     // ---------------------------------------------------------------- shared helpers
 
     private fun derive(code: String, salt: ByteArray): ByteArray {
-        val f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        return f.generateSecret(PBEKeySpec(code.toCharArray(), salt, 120_000, 512)).encoded
+        return Compat.pbkdf2Sha256(code, salt, 120_000, 512)
     }
 
     private fun proof(macKey: ByteArray, sN: ByteArray, rN: ByteArray): ByteArray {
