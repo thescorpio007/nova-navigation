@@ -1896,17 +1896,17 @@ open class SettingsActivity : NovaActivity() {
 
     /** Build 203: Settings 22.4. */
     private fun pausedText(): String {
-        val l = Feature.list(ctx)
+        val l = Feature.list(this@SettingsActivity)
         val slow = Stall.summary()
         return (if (l.isEmpty()) T.t("None. Nova pauses a background feature by itself when it fails 3 times in a row.") else l.joinToString(", ") { it.first }) + (if (slow.isNotEmpty()) "\n" + T.t("Screen stuck moments") + ": " + slow else "")
     }
 
     private fun pausedDialog() {
-        val l = Feature.list(ctx)
+        val l = Feature.list(this@SettingsActivity)
         val fmt = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
-        val msg = if (l.isEmpty()) T.t("No feature is paused.") else l.joinToString("\n\n") { it.first + "\n" + T.t("comes back at") + " " + fmt.format(java.util.Date(it.second)) + (Feature.reason(ctx, it.first).let { w -> if (w.isEmpty()) "" else "\n" + w }) }
-        val b = TBuilder(ctx).setTitle(T.t("Paused features")).setMessage(msg).setNegativeButton(T.t("Close"), null)
-        if (l.isNotEmpty()) b.setPositiveButton(T.t("Resume all now")) { _, _ -> Feature.resumeAll(ctx); T.toast(ctx, "Resumed.", Toast.LENGTH_SHORT).show() }
+        val msg = if (l.isEmpty()) T.t("No feature is paused.") else l.joinToString("\n\n") { it.first + "\n" + T.t("comes back at") + " " + fmt.format(java.util.Date(it.second)) + (Feature.reason(this@SettingsActivity, it.first).let { w -> if (w.isEmpty()) "" else "\n" + w }) }
+        val b = TBuilder(this@SettingsActivity).setTitle(T.t("Paused features")).setMessage(msg).setNegativeButton(T.t("Close"), null)
+        if (l.isNotEmpty()) b.setPositiveButton(T.t("Resume all now")) { _, _ -> Feature.resumeAll(this@SettingsActivity); T.toast(this@SettingsActivity, "Resumed.", Toast.LENGTH_SHORT).show() }
         b.show()
     }
 
