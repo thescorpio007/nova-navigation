@@ -92,6 +92,8 @@ class MapPicker(
         }
         nameView = NTextView(act).apply { text = "Move the map"; textSize = 21f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         detailView = NTextView(act).apply { text = ""; textSize = 15f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        card.addView(Ui.closeX(act, pal) { close(); onClose() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END; bottomMargin = -dp(44); topMargin = -dp(8); marginEnd = -dp(10) })
+        nameView.setPadding(0, 0, dp(40), 0); detailView.setPadding(0, 0, dp(40), 0)
         card.addView(nameView); card.addView(detailView)
         card.addView(NTextView(act).apply {
             text = confirm; textSize = 20f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD)

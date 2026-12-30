@@ -925,6 +925,8 @@ class MainActivity : NovaActivity() {
         sync()
         card.addView(NTextView(this).apply { text = T.t("Both off stops the link and nearby sending. Nova asks first."); setTextColor(pal.text); alpha = 0.65f; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f); setPadding(0, dp(8), 0, dp(6)) })
         val pw = android.widget.PopupWindow(card, dp(290), -2, true)
+        card.getChildAt(0)?.setPadding(0, 0, dp(36), 0)
+        card.addView(Ui.closeX(this, pal) { pw.dismiss() }, 1, LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END; bottomMargin = -dp(44); topMargin = -dp(52); marginEnd = -dp(12) })
         card.addView(NTextView(this).apply { text = T.t("Close"); gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(0, dp(8), 0, dp(8)); background = Ui.round(Color.parseColor("#8E44AD"), dp(10).toFloat(), Color.TRANSPARENT, 0); setOnClickListener { pw.dismiss() } })
         pw.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); pw.elevation = dp(8).toFloat()
         linkPop = pw
@@ -1193,6 +1195,10 @@ class MainActivity : NovaActivity() {
             background = Ui.round(pal.line, dp(3).toFloat())
         }, FrameLayout.LayoutParams(dp(64), dp(5), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(14), 0, dp(6)) })
         attachSheetDrag(head)
+        sheetClose = Ui.closeX(this, pal) { collapse() }.also {
+            it.visibility = View.GONE
+            head.addView(it, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
+        }
         fun headBtn(label: String, side: Int, tap: () -> Unit) = NTextView(this).apply {
             text = label
             textSize = 20f
@@ -1340,7 +1346,7 @@ class MainActivity : NovaActivity() {
 
     private var clearBtn: NTextView? = null
     private var micBtn: NTextView? = null
-    private fun updateClear() { clearBtn?.visibility = if (searchBox.text.isNullOrEmpty() && !expanded) View.GONE else View.VISIBLE }
+    private fun updateClear() { sheetClose?.visibility = if (expanded) View.VISIBLE else View.GONE; clearBtn?.visibility = if (searchBox.text.isNullOrEmpty() && !expanded) View.GONE else View.VISIBLE }
 
     /** Back arrow and the phone's Back button: clear what was typed first, then close the panel. */
     private fun sheetStepBack() {

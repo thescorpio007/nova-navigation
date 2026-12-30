@@ -42,6 +42,22 @@ object Ui {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(c, 6), 0, dp(c, 6)) }
     }
 
+    /** Build 206: a small round close button drawn by code (no font needed), for sheets and panels that have no Back button. The touch area is 44 dp. */
+    fun closeX(c: Context, p: Theme.Pal, tap: () -> Unit): View = object : View(c) {
+        private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL; color = p.chip }
+        private val edge = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; color = p.line; strokeWidth = dp(c, 1).toFloat() }
+        private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; color = p.text; strokeWidth = dp(c, 2).toFloat(); strokeCap = android.graphics.Paint.Cap.ROUND }
+        override fun onDraw(cv: android.graphics.Canvas) {
+            val cx = width / 2f; val cy = height / 2f; val r = dp(c, 15).toFloat(); val a = dp(c, 5).toFloat()
+            cv.drawCircle(cx, cy, r, ring); cv.drawCircle(cx, cy, r, edge)
+            cv.drawLine(cx - a, cy - a, cx + a, cy + a, line); cv.drawLine(cx - a, cy + a, cx + a, cy - a, line)
+        }
+    }.apply {
+        isFocusable = false; isClickable = true
+        contentDescription = T.t("Close")
+        setOnClickListener { tap() }
+    }
+
     fun header(c: Context, p: Theme.Pal, t: String) = NTextView(c).apply {
         tag = "hdr"
         text = t
