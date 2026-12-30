@@ -24,8 +24,8 @@ object UpdateWatcher {
     private var app: Context? = null
     @Volatile var foreground: Activity? = null
 
-    /** Build 154: Nova Lite looks every 15 minutes (the car box); the normal Nova every hour. */
-    val interval: Long get() = if (NovaFlavor.LITE) 15 * 60_000L else HOUR
+    /** Build 197: both apps look every 15 minutes, and at once when internet or Wi-Fi appears. */
+    val interval: Long get() = 15 * 60_000L
 
     private val tick = object : Runnable {
         override fun run() {
@@ -37,8 +37,8 @@ object UpdateWatcher {
     fun start(c: Context) {
         if (app != null) return
         app = c.applicationContext
-        handler.postDelayed(tick, if (NovaFlavor.LITE) 20_000L else 5 * 60_000L)
-        if (NovaFlavor.LITE) watchNetwork(c)
+        handler.postDelayed(tick, 20_000L)
+        watchNetwork(c)
     }
 
     private var lastKick = 0L

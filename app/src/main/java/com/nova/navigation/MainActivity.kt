@@ -110,6 +110,7 @@ class MainActivity : NovaActivity() {
     private var zoomCol: LinearLayout? = null
     private var zoomIn: TextView? = null
     private var zoomOut: TextView? = null
+    private var linkBtn: TextView? = null
     private var menuLiftPx = 0
     private val origMainTs = HashMap<View, Float>()
     private var glNote: String? = null
@@ -379,6 +380,7 @@ class MainActivity : NovaActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshLink()
         if (intent?.hasExtra("link_lat") == true || intent?.hasExtra("link_q") == true) handler.postDelayed({ handleLink(intent) }, 700)
         polling = true
         handler.postDelayed(pollTask, 5_000)
@@ -736,6 +738,13 @@ class MainActivity : NovaActivity() {
             zoomOut = roundBtn("－", 26f) { zoomMap(-1.0) }.also { it.background = Ui.round(pal.card, dp(40).toFloat(), Color.parseColor("#2BC4F0"), dp(2)) }
             zc.addView(zoomIn, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(6) })
             zc.addView(zoomOut, LinearLayout.LayoutParams(dp(50), dp(50)))
+            // Build 197: Link ON / OFF (car link + Nova Share + being seen nearby) in one tap
+            linkBtn = NTextView(this).apply {
+                gravity = Gravity.CENTER; setTextColor(pal.text); elevation = dp(4).toFloat()
+                setOnClickListener { toggleLink() }
+            }
+            zc.addView(linkBtn, LinearLayout.LayoutParams(dp(50), dp(50)).apply { topMargin = dp(14) })
+            refreshLink()
             root.addView(zc, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(120), 0, 0) })
             chrome.add(zc); zoomCol = zc
             satBadge = sb
@@ -803,9 +812,9 @@ class MainActivity : NovaActivity() {
                 // zoom + and - on the left
                 zoomCol?.let { zc ->
                     val zs = min(s, dp(60))
-                    for (z in listOf(zoomIn, zoomOut)) z?.let { v ->
+                    for (z in listOf(zoomIn, zoomOut, linkBtn)) z?.let { v ->
                         val lp = v.layoutParams as LinearLayout.LayoutParams; lp.width = zs; lp.height = zs; v.layoutParams = lp
-                        v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * resources.displayMetrics.scaledDensity * zs / dp(50))
+                        if (v !== linkBtn) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * resources.displayMetrics.scaledDensity * zs / dp(50))
                     }
                     val zl = zc.layoutParams as FrameLayout.LayoutParams
                     zl.setMargins(dp(8), if (land) dp(70) else (h * 0.30f).toInt(), 0, 0); zc.layoutParams = zl
@@ -814,6 +823,45 @@ class MainActivity : NovaActivity() {
         } catch (_: Throwable) {}
     }
     private var mainSig = ""
+
+    /** Build 197: the Link square. ON = Car link is on (Nova Share and the nearby announcements ride on it). */
+    private fun refreshLink() {
+        val b = linkBtn ?: return
+        val on = Prefs.carLinkOn(this)
+        val col = if (on) Color.parseColor("#1E9650") else Color.parseColor("#7A7E85")
+        val icon = if (on) "\uD83D\uDD17" else "\u26D3"
+        val sp = android.text.SpannableString(icon + "\n" + (if (on) "ON" else "OFF"))
+        val at = icon.length + 1
+        sp.setSpan(android.text.style.RelativeSizeSpan(0.55f), at, sp.length, 0)
+        sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, sp.length, 0)
+        sp.setSpan(android.text.style.ForegroundColorSpan(col), at, sp.length, 0)
+        b.text = sp
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f)
+        b.background = Ui.round(pal.card, dp(11).toFloat(), col, dp(2))
+        b.alpha = if (on) 1f else 0.85f
+    }
+
+    private fun toggleLink() {
+        val on = Prefs.carLinkOn(this)
+        if (on) {
+            TBuilder(this).setTitle(T.t("Switch the link off?"))
+                .setMessage(T.t("The car link, Nova Share and the nearby announcements stop. Nothing is sent while it is off, and the battery use is lower. A phone or the car box that is connected now will be disconnected."))
+                .setNegativeButton(T.t("Cancel"), null)
+                .setPositiveButton(T.t("Switch off")) { _, _ ->
+                    getSharedPreferences("nova_nav", MODE_PRIVATE).edit().putBoolean("link_prev_near", Prefs.nearbyVisible(this)).apply()
+                    Prefs.setCarLinkOn(this, false); try { CarLink.stop() } catch (_: Throwable) {}
+                    Prefs.setNearbyVisible(this, false); try { NearbyNova.refresh(this) } catch (_: Throwable) {}
+                    NovaLog.info("LINK", "Link switched off from the map button")
+                    refreshLink()
+                }.show()
+        } else {
+            if (!CarLink.hasPermission(this)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); T.toast(this, "Allow Bluetooth, then tap Link again.", Toast.LENGTH_LONG).show(); return }
+            Prefs.setCarLinkOn(this, true); try { CarLink.start(this) } catch (_: Throwable) {}
+            Prefs.setNearbyVisible(this, getSharedPreferences("nova_nav", MODE_PRIVATE).getBoolean("link_prev_near", true)); try { NearbyNova.refresh(this) } catch (_: Throwable) {}
+            NovaLog.info("LINK", "Link switched on from the map button")
+            refreshLink()
+        }
+    }
 
     /** Build 131: switches between the normal map and the satellite map. Returns true when the satellite map is now chosen. */
     fun toggleSatellite(): Boolean {
