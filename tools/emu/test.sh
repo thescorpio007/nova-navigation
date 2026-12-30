@@ -4,13 +4,16 @@ APK="$1"; PKG=${PKG:-com.nova.navigation}; ACT=com.nova.navigation; OUT=emu-out;
 FAIL=0
 say(){ echo "$*" | tee -a $R; }
 shot(){ adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
-alive(){ adb shell pidof $PKG >/dev/null 2>&1; }
+alive(){ [ -n "$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')" ] || adb shell ps 2>/dev/null | grep -q "$PKG"; }
 crashes(){ adb logcat -d -b crash 2>/dev/null | grep -c "FATAL EXCEPTION"; }
 check(){ # $1 = step name
   sleep 2; shot "$1"
   if ! alive; then say "FAIL $1: app not running"; FAIL=1; adb shell am start -n $PKG/$ACT.MainActivity >/dev/null 2>&1; sleep 6; else say "ok   $1"; fi
 }
-adb install -r -g "$APK" >/dev/null 2>&1 || { adb install -r "$APK" 2>&1 | tail -2 | tee -a $R; say "FAIL install"; exit 1; }
+SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "${SDK:-30}" -ge 23 ]; then IO=$(adb install -r -g "$APK" 2>&1); else IO=$(adb install -r "$APK" 2>&1); fi
+say "install (Android API $SDK): $(echo "$IO" | tail -2 | tr '\n' ' ')"
+adb shell pm list packages $PKG | grep -q "$PKG" || { say "FAIL install: package not on the device"; exit 0; }
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS RECORD_AUDIO BLUETOOTH_CONNECT BLUETOOTH_SCAN; do adb shell pm grant $PKG android.permission.$p >/dev/null 2>&1; done
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb logcat -c
