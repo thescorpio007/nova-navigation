@@ -347,7 +347,7 @@ object NovaAuto {
     }
 
     private fun mapboxWeekly(c: Context) {
-        if (Prefs.mapboxToken(c).isBlank()) return
+        if (Prefs.mapboxToken(c).isBlank() || Feature.paused(c, "Weekly Mapbox areas")) return
         val due = OfflineMaps.metas(c).filter { it.released == 0L && System.currentTimeMillis() - it.updated > WEEK && it.name != "Around me (auto)" && AutoGate.allowed(c, "mb:" + it.name, AutoGate.WEEK, 2, it.updated) }
         for (m in due) {
             if (!onWifi(c) || SimNet.any) return
@@ -361,6 +361,7 @@ object NovaAuto {
             }
             latch.await(40, TimeUnit.MINUTES)
             AutoGate.result(c, "mb:" + m.name, res == null)
+            if (res == null) Feature.ok(c, "Weekly Mapbox areas") else Feature.fail(c, "Weekly Mapbox areas", (res ?: "").take(60))
             if (res != null) NovaLog.warn("WEEKLY", "Mapbox area ${m.name} stopped: $res") else NovaLog.info("WEEKLY", "Mapbox area ${m.name} updated")
         }
     }

@@ -12,6 +12,7 @@ class NovaApp : Application() {
         super.onCreate()
         instance = this
         try { registerActivityLifecycleCallbacks(QuietKeyboard) } catch (_: Throwable) {}
+        try { registerActivityLifecycleCallbacks(Stall.Guard) } catch (_: Throwable) {}
         try { BootGuard.check(this) } catch (_: Throwable) {}
         try { Prefs.sanitize(this) } catch (_: Throwable) {}
         try { Prefs.firstRunDefaults(this) } catch (_: Throwable) {}
@@ -27,6 +28,7 @@ class NovaApp : Application() {
         try { VoiceGuide.probe(this) } catch (_: Throwable) {}
         try { SettingsDump.start(this) } catch (_: Throwable) {}
         try { LinkStats.start(this) } catch (_: Throwable) {}
+        try { Stall.start(this) } catch (_: Throwable) {}
     }
 
     companion object {

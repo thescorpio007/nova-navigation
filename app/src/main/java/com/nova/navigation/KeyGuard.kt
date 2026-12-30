@@ -92,7 +92,7 @@ object KeyGuard {
 
     fun tick(c: Context) {
         try {
-            if (FileTransfer.busy.isNotEmpty()) return
+            if (FileTransfer.busy.isNotEmpty() || Feature.paused(c, "Key tests")) return
             val now0 = System.currentTimeMillis()
             val cand = all(c).filter { (valid(c, it.key) != true || it.resting) && bsp(c).getLong("n_" + id(it.key), 0L) <= now0 }
             if (cand.isEmpty()) return
@@ -109,7 +109,8 @@ object KeyGuard {
             }
             shareIfChanged(c)
             CarLink.tokenIfChanged(c)
-        } catch (e: Throwable) { NovaLog.warn("KEYS", "Silent key test failed: ${e.message}") }
+            Feature.ok(c, "Key tests")
+        } catch (e: Throwable) { NovaLog.warn("KEYS", "Silent key test failed: ${e.message}"); Feature.fail(c, "Key tests", e.javaClass.simpleName) }
     }
 
     fun start(c: Context) {

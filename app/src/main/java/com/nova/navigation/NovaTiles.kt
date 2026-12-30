@@ -722,7 +722,7 @@ object NovaTiles {
     /** Blocking: refreshes the maps older than 7 days, one after the other, only while the phone is on unmetered Wi-Fi. Call from a thread. */
     fun autoUpdateRun(c: Context) {
         try {
-            if (!Prefs.novaMapAuto(c) || autoRunning || busy) return
+            if (!Prefs.novaMapAuto(c) || autoRunning || busy || Feature.paused(c, "Automatic map updates")) return
             if (!UpdateFlow.onWifi(c)) return
             // build 202: one automatic try per map per 7 days, and none after 2 failures in a row (until the person updates by hand)
             val due = list(c).filter { System.currentTimeMillis() - it.updated > MAX_AGE && (it.kind != "route" || Prefs.routeMapStrip(c)) && AutoGate.allowed(c, "nova:" + it.name, AutoGate.WEEK, 2, it.updated) }
@@ -737,6 +737,7 @@ object NovaTiles {
                 updateMap(c, m, { }) { err -> res = err; latch.countDown() }
                 latch.await(3, TimeUnit.HOURS)
                 AutoGate.result(c, "nova:" + m.name, res == null)
+                if (res == null) Feature.ok(c, "Automatic map updates") else Feature.fail(c, "Automatic map updates", (res ?: "").take(60))
                 if (res == null) notifyDone(c, T.t("Map updated") + ": " + m.name)
                 else { NovaLog.warn("NOVAMAP", "Automatic update of ${m.name} stopped: $res"); break }
             }

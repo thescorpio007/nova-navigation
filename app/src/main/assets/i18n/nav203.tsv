@@ -1,0 +1,8 @@
+Paused features	الميزات المتوقفة مؤقتًا	Fonctions en pause
+Stress test: log every moment the screen is stuck for more than 0.7 s	اختبار الضغط: تسجيل كل لحظة تتجمد فيها الشاشة أكثر من 0.7 ثانية	Test de charge : noter chaque moment où l'écran reste bloqué plus de 0,7 s
+None. Nova pauses a background feature by itself when it fails 3 times in a row.	لا شيء. يوقف Nova ميزة خلفية تلقائيًا عندما تفشل 3 مرات متتالية.	Aucune. Nova met une fonction d'arrière-plan en pause quand elle échoue 3 fois de suite.
+Screen stuck moments	لحظات تجمد الشاشة	Moments d'écran bloqué
+No feature is paused.	لا توجد ميزة متوقفة.	Aucune fonction n'est en pause.
+comes back at	تعود في	reprend à
+Resume all now	استئناف الكل الآن	Tout reprendre maintenant
+Resumed.	تم الاستئناف.	Repris.

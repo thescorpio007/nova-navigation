@@ -184,6 +184,8 @@ object SettingsIndex {
         "22.1" to "Issues & history",
         "22.2" to "Files",
         "22.3" to "Report a wrong translation",
+        "22.4" to "Paused features",
+        "22.5" to "Stress test: log every moment the screen is stuck for more than 0.7 s",
         "23.1" to "Nova Navigation",
         "23.2" to "Check for updates",
         "23.3" to "Download updates on Wi-Fi automatically (you still tap Install)",

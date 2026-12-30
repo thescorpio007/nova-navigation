@@ -37,6 +37,7 @@ object NetSource {
 
     /** Called about every 20 s. Starts a measurement when 2 minutes passed or the network changed. */
     fun tick(c: Context) {
+        if (Feature.paused(c, "Internet source check")) { useOwn = false; return }
         val relevant = Prefs.netShareOn(c) && Prefs.linkData(c) && Prefs.netShareForce(c) && NetShare.hasInternet(c)
         if (!relevant) { if (useOwn) { useOwn = false }; return }
         val net = try { (c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork?.hashCode() ?: 0 } catch (_: Throwable) { 0 }
@@ -45,7 +46,7 @@ object NetSource {
         if (!changed && now - lastCheck < 120_000L) return
         if (busy) return
         lastNet = net; lastCheck = now; busy = true
-        thread(name = "nova-netsrc") { try { measure(c) } catch (_: Throwable) {} finally { busy = false } }
+        thread(name = "nova-netsrc") { try { measure(c); Feature.ok(c, "Internet source check") } catch (e: Throwable) { Feature.fail(c, "Internet source check", e.javaClass.simpleName) } finally { busy = false } }
     }
 
     private fun get(url: String): Pair<Long, Int>? {

@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: automatic map updates once per 7 days per map and not after 2 failures, resume of half-finished downloads every 6 hours and not after 3 failures, weekly run at most every 2 hours; maps are saved as name_date-time.novamap; README no longer repeated; key tests wait longer and remember it after a restart; web requests on the screen thread are refused and logged."
+            --notes "Build ${NOVA_BUILD_NUMBER}: stall watchdog (the log names the feature and code that hold the screen, with the last taps), background features pause by themselves after 3 failures (Settings 22.4), queued taps after a stall are thinned out, stress test switch 22.5."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

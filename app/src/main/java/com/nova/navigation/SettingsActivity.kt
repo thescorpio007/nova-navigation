@@ -1876,7 +1876,9 @@ open class SettingsActivity : NovaActivity() {
                 Ui.row(ctx, p, "📁", "#4C7DF0", "22.2", "Files", "Log, reports and updates are kept in Download/NovaNavigation"),
                 Ui.row(ctx, p, "🌐", "#7E57C2", "22.3", "Report a wrong translation", "Writes the wrong text and your correction in Issues & history") {
                     reportTranslation()
-                }
+                },
+                Ui.row(ctx, p, "⏸", "#F57C00", "22.4", "Paused features", pausedText()) { pausedDialog() },
+                Ui.switchRow(ctx, p, "🐒", "#8E44AD", "22.5", "Stress test: log every moment the screen is stuck for more than 0.7 s", Prefs.stressTest(ctx)) { Prefs.setStressTest(ctx, it) }
             ))
             "brain" -> buildBrain()
             "recorder" -> buildRecorder()
@@ -1890,6 +1892,22 @@ open class SettingsActivity : NovaActivity() {
                  else if (LiteSwitch.available(ctx)) listOf(Ui.row(ctx, p, "🔁", "#34A853", "23.4", "Switch to Nova Lite", "A lighter, simpler map. Your data and settings stay.") { LiteSwitch.otherDialog(ctx) })
                  else emptyList()))
         }
+    }
+
+    /** Build 203: Settings 22.4. */
+    private fun pausedText(): String {
+        val l = Feature.list(ctx)
+        val slow = Stall.summary()
+        return (if (l.isEmpty()) T.t("None. Nova pauses a background feature by itself when it fails 3 times in a row.") else l.joinToString(", ") { it.first }) + (if (slow.isNotEmpty()) "\n" + T.t("Screen stuck moments") + ": " + slow else "")
+    }
+
+    private fun pausedDialog() {
+        val l = Feature.list(ctx)
+        val fmt = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US)
+        val msg = if (l.isEmpty()) T.t("No feature is paused.") else l.joinToString("\n\n") { it.first + "\n" + T.t("comes back at") + " " + fmt.format(java.util.Date(it.second)) + (Feature.reason(ctx, it.first).let { w -> if (w.isEmpty()) "" else "\n" + w }) }
+        val b = TBuilder(ctx).setTitle(T.t("Paused features")).setMessage(msg).setNegativeButton(T.t("Close"), null)
+        if (l.isNotEmpty()) b.setPositiveButton(T.t("Resume all now")) { _, _ -> Feature.resumeAll(ctx); T.toast(ctx, "Resumed.", Toast.LENGTH_SHORT).show() }
+        b.show()
     }
 
     /** Settings 23 (build 111): files and internet between trusted linked phones, shown below Car link. */

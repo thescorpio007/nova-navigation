@@ -115,7 +115,7 @@ object PendingDl {
         if (running) return
         running = true
         try {
-            if (!UpdateFlow.onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down) return
+            if (!UpdateFlow.onWifi(c) || SimNet.any || NovaTiles.busy || NetHealth.down || Feature.paused(c, "Resume of downloads")) return
             val a0 = read(c)
             val order = (0 until a0.length()).map { a0.getJSONObject(it) }.sortedWith(compareByDescending<JSONObject> { it.optString("key") == firstKey }.thenByDescending { pctOf(c, it) })
             val man = firstKey
@@ -135,6 +135,7 @@ object PendingDl {
                 } finally {
                     val still = try { val r = read(c); (0 until r.length()).any { r.getJSONObject(it).optString("key") == o.optString("key") } } catch (_: Throwable) { false }
                     AutoGate.result(c, gk, !still)
+                    if (!still) Feature.ok(c, "Resume of downloads") else Feature.fail(c, "Resume of downloads", o.optString("name").take(40))
                 }
             }
         } finally { running = false }
