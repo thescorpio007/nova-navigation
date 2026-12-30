@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Nova Lite emulator smoke test. Usage: test.sh <apk>. Writes screenshots and report to ./emu-out
+APK="$1"; PKG=com.nova.navigation; OUT=emu-out; mkdir -p $OUT; R=$OUT/report.txt; : > $R
+FAIL=0
+say(){ echo "$*" | tee -a $R; }
+shot(){ adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
+alive(){ adb shell pidof $PKG >/dev/null 2>&1; }
+crashes(){ adb logcat -d -b crash 2>/dev/null | grep -c "FATAL EXCEPTION"; }
+check(){ # $1 = step name
+  sleep 2; shot "$1"
+  if ! alive; then say "FAIL $1: app not running"; FAIL=1; adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 6; else say "ok   $1"; fi
+}
+adb install -r -g "$APK" >/dev/null 2>&1 || { adb install -r "$APK" 2>&1 | tail -2 | tee -a $R; say "FAIL install"; exit 1; }
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS RECORD_AUDIO BLUETOOTH_CONNECT BLUETOOTH_SCAN; do adb shell pm grant $PKG android.permission.$p >/dev/null 2>&1; done
+adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
+adb logcat -c
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 20; check 01-start
+# search panel
+python3 tools/emu/ui.py edit && { sleep 2; check 02-search-open; python3 tools/emu/ui.py has "Search" && say "ok   Enter button present" || { say "FAIL Enter button not found"; FAIL=1; }; adb shell input text "Dubai"; sleep 2; check 03-typed; python3 tools/emu/ui.py has "Clear" && say "ok   Clear button present" || { say "FAIL Clear button not found"; FAIL=1; }; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; } || say "note: search box not found"
+# Ask AI
+python3 tools/emu/ui.py tap "^AI$|Ask" && { sleep 3; check 04-ask-ai; python3 tools/emu/ui.py edit && { sleep 1; adb shell input text "hello"; sleep 1; shot 05-ask-typed; }; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; } || say "note: Ask AI button not found"
+# menu and settings
+python3 tools/emu/ui.py tap "\u2630|Menu" && { sleep 2; check 06-menu; python3 tools/emu/ui.py tap "Settings" && { sleep 3; check 07-settings
+  for i in $(seq 1 14); do
+    L=$(python3 tools/emu/ui.py rows | sed -n "$((i+1))p"); [ -z "$L" ] && break
+    X=$(echo $L | cut -d' ' -f2); Y=$(echo $L | cut -d' ' -f3); N=$(echo $L | cut -d' ' -f4-)
+    adb shell input tap $X $Y; sleep 2; check "08-settings-row-$i"; say "     opened: $N"
+    adb shell input keyevent 4; sleep 1
+    alive || { adb shell am start -n $PKG/.SettingsActivity >/dev/null 2>&1; sleep 4; }
+  done; }; } || say "note: menu button not found"
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
+# monkey stress, 400 events, crashes and ANRs are counted from logcat
+adb shell monkey -p $PKG --throttle 120 --ignore-security-exceptions --pct-syskeys 0 -s 214 400 > $OUT/monkey.txt 2>&1
+sleep 3; shot 09-after-monkey
+grep -q "Monkey finished" $OUT/monkey.txt && say "ok   monkey finished" || { say "FAIL monkey stopped early"; tail -5 $OUT/monkey.txt | tee -a $R; FAIL=1; }
+adb logcat -d > $OUT/logcat.txt 2>&1
+C=$(grep -c "FATAL EXCEPTION" $OUT/logcat.txt); A=$(grep -c "ANR in $PKG" $OUT/logcat.txt)
+say "crashes: $C  anr: $A"
+grep -A12 "FATAL EXCEPTION" $OUT/logcat.txt | head -60 > $OUT/crash.txt
+[ "$C" != "0" ] && FAIL=1
+[ "$A" != "0" ] && FAIL=1
+say "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
+exit 0

@@ -1,0 +1,61 @@
+name: Emulator test
+
+on:
+  workflow_run:
+    workflows: ["Build Android"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'Build number to test'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILDNO: ${{ github.event.inputs.build || github.event.workflow_run.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the Lite APK of this build
+        run: |
+          mkdir -p apk
+          for i in 1 2 3 4 5 6; do
+            gh release download "lite-${BUILDNO}" -p "NovaNavigationLite-build-${BUILDNO}.apk" -D apk -R "${{ github.repository }}" && break
+            sleep 20
+          done
+          ls -l apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the tests on an Android 13 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/emu/test.sh apk/NovaNavigationLite-build-${{ env.BUILDNO }}.apk
+      - name: Keep screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-${{ env.BUILDNO }}
+          path: emu-out
+      - name: Publish the result as a release
+        if: always()
+        run: |
+          [ -d emu-out ] || exit 0
+          (cd emu-out && zip -qr ../emu-${BUILDNO}.zip .)
+          R=$(head -c 1500 emu-out/report.txt 2>/dev/null)
+          gh release create "emu-${BUILDNO}" "emu-${BUILDNO}.zip" --prerelease --title "Emulator test of build ${BUILDNO}" --notes "$R" -R "${{ github.repository }}" || true
