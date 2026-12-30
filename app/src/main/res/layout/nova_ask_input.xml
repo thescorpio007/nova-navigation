@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.nova.navigation.NEditText xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:scrollbars="vertical"
+    android:scrollbarThumbVertical="@drawable/nova_scroll_thumb"
+    android:scrollbarTrackVertical="@drawable/nova_scroll_track"
+    android:scrollbarSize="4dp"
+    android:fadeScrollbars="false" />

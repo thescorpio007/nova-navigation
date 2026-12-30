@@ -223,7 +223,7 @@ open class NButton(c: Context) : Button(c) {
     }
 }
 
-open class NEditText(c: Context) : EditText(c) {
+open class NEditText @JvmOverloads constructor(c: Context, a: android.util.AttributeSet? = null) : EditText(c, a) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         val h = hint

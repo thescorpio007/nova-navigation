@@ -175,13 +175,12 @@ class AskActivity : NovaActivity() {
         col.addView(android.widget.HorizontalScrollView(this).apply { addView(tasks) })
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(10)) }
-        input = NEditText(this).apply {
+        input = (try { layoutInflater.inflate(R.layout.nova_ask_input, null) as NEditText } catch (_: Throwable) { NEditText(this) }).apply {
             hint = "Ask a question"; textSize = 17f; setTextColor(p.text); setHintTextColor(p.sub)
             background = Ui.round(p.chip, dp(24).toFloat()); setPadding(dp(16), dp(10), dp(16), dp(10))
             val short = resources.configuration.screenHeightDp < 520
             minLines = if (short) 2 else 5; maxLines = if (short) 4 else 10
             gravity = Gravity.TOP or Gravity.START
-            isVerticalScrollBarEnabled = true; isScrollbarFadingEnabled = false
             overScrollMode = View.OVER_SCROLL_ALWAYS
             movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
             setOnTouchListener { v, ev ->
