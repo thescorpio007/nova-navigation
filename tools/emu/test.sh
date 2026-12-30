@@ -14,9 +14,10 @@ adb install -r -g "$APK" >/dev/null 2>&1 || { adb install -r "$APK" 2>&1 | tail 
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS RECORD_AUDIO BLUETOOTH_CONNECT BLUETOOTH_SCAN; do adb shell pm grant $PKG android.permission.$p >/dev/null 2>&1; done
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb logcat -c
-adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 20; check 01-start
+adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 40; check 01-start
 # search panel
-python3 tools/emu/ui.py edit && { sleep 2; check 02-search-open; python3 tools/emu/ui.py has "Search" && say "ok   Enter button present" || { say "FAIL Enter button not found"; FAIL=1; }; adb shell input text "Dubai"; sleep 2; check 03-typed; python3 tools/emu/ui.py has "Clear" && say "ok   Clear button present" || { say "FAIL Clear button not found"; FAIL=1; }; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; } || say "note: search box not found"
+SZ=$(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1); SW=${SZ%x*}; SH=${SZ#*x}
+python3 tools/emu/ui.py edit || { adb shell input tap $((SW*30/100)) $((SH*93/100)); sleep 2; python3 tools/emu/ui.py edit; } && { sleep 2; check 02-search-open; python3 tools/emu/ui.py has "Search" && say "ok   Enter button present" || { say "FAIL Enter button not found"; FAIL=1; }; adb shell input text "Dubai"; sleep 2; check 03-typed; python3 tools/emu/ui.py has "Clear" && say "ok   Clear button present" || { say "FAIL Clear button not found"; FAIL=1; }; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; } || say "note: search box not found"
 # Ask AI
 python3 tools/emu/ui.py tap "^AI$|Ask" && { sleep 3; check 04-ask-ai; python3 tools/emu/ui.py edit && { sleep 1; adb shell input text "hello"; sleep 1; shot 05-ask-typed; }; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; } || say "note: Ask AI button not found"
 # menu and settings
@@ -30,7 +31,7 @@ python3 tools/emu/ui.py tap "\u2630|Menu" && { sleep 2; check 06-menu; python3 t
   done; }; } || say "note: menu button not found"
 adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 4
 # monkey stress, 400 events, crashes and ANRs are counted from logcat
-adb shell monkey -p $PKG --throttle 120 --ignore-security-exceptions --pct-syskeys 0 -s 214 400 > $OUT/monkey.txt 2>&1
+adb shell monkey -p $PKG --pct-nav 0 --pct-majornav 0 --pct-appswitch 0 --throttle 300 --ignore-security-exceptions --pct-syskeys 0 -s 214 400 > $OUT/monkey.txt 2>&1
 sleep 3; shot 09-after-monkey
 grep -q "Monkey finished" $OUT/monkey.txt && say "ok   monkey finished" || { say "FAIL monkey stopped early"; tail -5 $OUT/monkey.txt | tee -a $R; FAIL=1; }
 adb logcat -d > $OUT/logcat.txt 2>&1

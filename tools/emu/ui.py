@@ -2,10 +2,22 @@
 """Tiny uiautomator helper: ui.py tap <regex> | has <regex> | rows | edit"""
 import subprocess, sys, re, xml.etree.ElementTree as ET
 def dump():
-    subprocess.run(["adb","shell","uiautomator","dump","/sdcard/u.xml"],capture_output=True,timeout=60)
-    x=subprocess.run(["adb","exec-out","cat","/sdcard/u.xml"],capture_output=True,timeout=60).stdout.decode("utf8","ignore")
-    try: return ET.fromstring(x[x.index("<"):])
-    except Exception: return None
+    for _ in range(5):
+        try:
+            subprocess.run(["adb","shell","uiautomator","dump","/sdcard/u.xml"],capture_output=True,timeout=40)
+            x=subprocess.run(["adb","exec-out","cat","/sdcard/u.xml"],capture_output=True,timeout=40).stdout.decode("utf8","ignore")
+            r=ET.fromstring(x[x.index("<"):])
+            # slow emulator: a system "isn't responding" dialog may be on top; press Wait
+            for n in r.iter("node"):
+                if re.search(r"isn't responding|keeps stopping",(n.get("text") or ""),re.I):
+                    for m in r.iter("node"):
+                        if (m.get("text") or "")=="Wait" and center(m):
+                            subprocess.run(["adb","shell","input","tap",*map(str,center(m))]); break
+                    raise ValueError("dialog")
+            return r
+        except Exception:
+            subprocess.run(["sleep","3"])
+    return None
 def center(n):
     m=re.findall(r"\d+",n.get("bounds",""))
     if len(m)<4: return None

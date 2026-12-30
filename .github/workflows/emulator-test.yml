@@ -4,6 +4,9 @@ on:
   workflow_run:
     workflows: ["Build Android"]
     types: [completed]
+  push:
+    paths: ['tools/emu/**']
+    branches: [main]
   workflow_dispatch:
     inputs:
       build:
@@ -15,7 +18,7 @@ permissions:
 
 jobs:
   smoke:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -25,6 +28,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download the Lite APK of this build
         run: |
+          if [ -z "${BUILDNO}" ]; then BUILDNO=$(gh release list -R "${{ github.repository }}" --limit 30 | grep -o 'lite-[0-9]*' | head -1 | cut -d- -f2); echo "BUILDNO=${BUILDNO}" >> $GITHUB_ENV; fi
+          echo "testing build ${BUILDNO}"
           mkdir -p apk
           for i in 1 2 3 4 5 6; do
             gh release download "lite-${BUILDNO}" -p "NovaNavigationLite-build-${BUILDNO}.apk" -D apk -R "${{ github.repository }}" && break
@@ -45,7 +50,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/emu/test.sh apk/NovaNavigationLite-build-${{ env.BUILDNO }}.apk
+          script: bash tools/emu/test.sh apk/*.apk
       - name: Keep screenshots and report
         if: always()
         uses: actions/upload-artifact@v4
@@ -58,4 +63,4 @@ jobs:
           [ -d emu-out ] || exit 0
           (cd emu-out && zip -qr ../emu-${BUILDNO}.zip .)
           R=$(head -c 1500 emu-out/report.txt 2>/dev/null)
-          gh release create "emu-${BUILDNO}" "emu-${BUILDNO}.zip" --prerelease --title "Emulator test of build ${BUILDNO}" --notes "$R" -R "${{ github.repository }}" || true
+          gh release create "emu-${BUILDNO}-r${{ github.run_number }}" "emu-${BUILDNO}.zip" --prerelease --title "Emulator test of build ${BUILDNO}" --notes "$R" -R "${{ github.repository }}" || true
