@@ -554,7 +554,7 @@ object NovaTiles {
                 NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(dated.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}, file ${dated.name}")
                 retireOlder(c, p.name, p.kind, dated.name)
                 publish(c, dated)
-                if (p.kind == "country") try { OfflineKit.afterMap(c, p.name) } catch (_: Throwable) {}
+                try { if (p.kind == "country") OfflineKit.afterMap(c, p.name) else if (p.kind != "route") OfflineKit.afterOther(c, p.name, p.kind, (p.s + p.n) / 2, (p.w + p.e) / 2) } catch (_: Throwable) {}
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
                 try { db?.close() } catch (_: Throwable) {}

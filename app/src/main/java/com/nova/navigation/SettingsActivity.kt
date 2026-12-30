@@ -1558,31 +1558,8 @@ open class SettingsActivity : NovaActivity() {
                 addNote("Open Ask AI from the menu or the 🤖 button on the driving screen. It uses the active assistant above, with the keys of that assistant in the order of its page. When a key reaches its limit, Nova uses the next key. If no key of the active assistant works, Nova asks you (Switch or Keep) before using another assistant that has a key. It knows your position and your trip (arrival time, next turn, speed). It cannot see live traffic, cameras or opening hours, and answers can be wrong. Your questions, with your position and trip details, are sent to the company whose assistant you use. On free plans that company may use them to improve its products.")
             }
             "offline" -> {
-                val kms = listOf(10, 25, 50)
-                fun startDownload(label: String, centre: com.mapbox.geojson.Point?) {
-                    if (centre == null) { T.toast(ctx, "No position yet. Open the map first.", Toast.LENGTH_LONG).show(); return }
-                    if (Prefs.mapboxToken(ctx).isBlank()) { T.toast(ctx, "Add the Mapbox token first (Settings 17).", Toast.LENGTH_LONG).show(); return }
-                    choose("Radius around $label", kms.map { "$it km" }, 1) { i ->
-                        val dlg = TBuilder(ctx).setTitle("Downloading $label").setMessage("0 %").setCancelable(false).show()
-                        OfflineMaps.download(ctx, label, centre, kms[i].toDouble(), { pc ->
-                            runOnUiThread { dlg.setMessage("$pc %") }
-                        }) { err ->
-                            runOnUiThread {
-                                dlg.dismiss()
-                                T.toast(ctx, err ?: "Area saved for offline use ✔", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                }
-                val here = Ui.row(ctx, p, "📍", "#1EA7E8", "10.1", "Download around me", "Map of the area where you are now")
-                here.setOnClickListener { startDownload("my position", lastKnown()) }
-                val home = Ui.row(ctx, p, "🏠", "#1EA7E8", "10.2", "Download around Home", Saved.home(ctx)?.name ?: "Set Home first")
-                home.setOnClickListener {
-                    val h = Saved.home(ctx)
-                    if (h == null) T.toast(ctx, "Set Home on the main screen first.", Toast.LENGTH_LONG).show()
-                    else startDownload("Home", com.mapbox.geojson.Point.fromLngLat(h.lon, h.lat))
-                }
-                val mine = Ui.row(ctx, p, "🗂", "#1EA7E8", "10.3", "Downloaded areas", "Tap to see, tap an area to delete")
+                // Build 205: rebuilt. Nova's own maps first (no Mapbox key), the older Mapbox areas at the bottom.
+                val mine = Ui.row(ctx, p, "🗂", "#1EA7E8", "10.21", "Downloaded areas", "Tap to see, tap an area to delete")
                 mine.setOnClickListener {
                     OfflineMaps.dedupe(ctx) { removed ->
                         OfflineMaps.list(ctx) { areas ->
@@ -1601,19 +1578,17 @@ open class SettingsActivity : NovaActivity() {
                         }
                     }
                 }
-                val country = Ui.row(ctx, p, "🌍", "#1EA7E8", "10.4", "Download a country", "Search a country, choose the detail, confirm")
-                country.setOnClickListener { countrySearch() }
-                val managed = Ui.row(ctx, p, "🔄", "#1EA7E8", "10.5", "Countries and route areas", "Update or delete what you downloaded")
+                val managed = Ui.row(ctx, p, "🔄", "#1EA7E8", "10.22", "Countries and route areas", "Update or delete what you downloaded")
                 managed.setOnClickListener { managedList() }
-                val widthRow = Ui.row(ctx, p, "↔", "#1EA7E8", "10.6", "Route update width", "${Prefs.offlineRouteKm(ctx)} km each side of the route")
+                val widthRow = Ui.row(ctx, p, "↔", "#1EA7E8", "10.23", "Route update width", "${Prefs.offlineRouteKm(ctx)} km each side of the route")
                 widthRow.setOnClickListener {
                     val v = listOf(2, 5, 10)
                     choose("Route update width", v.map { "$it km each side" }, v.indexOf(Prefs.offlineRouteKm(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setOfflineRouteKm(ctx, v[i]); Ui.setSub(widthRow, "${v[i]} km each side of the route")
                     }
                 }
-                val autoFree = Ui.switchRow(ctx, p, "♻", "#1EA7E8", "10.17", "Free map space automatically (oldest area first)", Prefs.autoFreeMaps(ctx)) { Prefs.setAutoFreeMaps(ctx, it) }
-                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "10.7", "Offline map space", if (NovaFlavor.LITE) "Nova Lite has no tile limit. The saved pictures use storage on this device." else "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
+                val autoFree = Ui.switchRow(ctx, p, "♻", "#1EA7E8", "10.10", "Free map space automatically (oldest area first)", Prefs.autoFreeMaps(ctx)) { Prefs.setAutoFreeMaps(ctx, it) }
+                val space = Ui.row(ctx, p, "📊", "#1EA7E8", "10.25", "Offline map space", if (NovaFlavor.LITE) "Nova Lite has no tile limit. The saved pictures use storage on this device." else "About ${OfflineMaps.packsUsed(ctx)} of ${OfflineMaps.QUOTA} map tiles used")
                 space.setOnClickListener {
                     if (NovaFlavor.LITE) { T.toast(ctx, "Nova Lite has no tile limit. The saved pictures use storage on this device.", Toast.LENGTH_LONG).show(); return@setOnClickListener }
                     TBuilder(ctx).setTitle("Offline map space")
@@ -1624,10 +1599,10 @@ open class SettingsActivity : NovaActivity() {
                     val s = AutoMap.state(ctx)
                     return if (s == null) "Not downloaded yet" else "Updated " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US).format(java.util.Date(s.at)) + " · centre " + String.format(java.util.Locale.US, "%.2f, %.2f", s.lat, s.lon)
                 }
-                val autoRow = Ui.row(ctx, p, "🛰", "#1EA7E8", "10.10", "Area status", autoSub())
+                val autoRow = Ui.row(ctx, p, "🛰", "#1EA7E8", "10.26", "Area status", autoSub())
                 autoRow.setOnClickListener { Ui.setSub(autoRow, autoSub()) }
                 val netLabels = listOf("Any network", "Wi-Fi only")
-                val netRow = Ui.row(ctx, p, "📶", "#1EA7E8", "10.9", "Automatic map: connection", netLabels[if (Prefs.autoMapNet(ctx) == "wifi") 1 else 0])
+                val netRow = Ui.row(ctx, p, "📶", "#1EA7E8", "10.27", "Automatic map: connection", netLabels[if (Prefs.autoMapNet(ctx) == "wifi") 1 else 0])
                 netRow.setOnClickListener {
                     choose("Automatic map: connection", netLabels, if (Prefs.autoMapNet(ctx) == "wifi") 1 else 0) { i ->
                         Prefs.setAutoMapNet(ctx, if (i == 1) "wifi" else "any"); Ui.setSub(netRow, netLabels[i])
@@ -1635,46 +1610,18 @@ open class SettingsActivity : NovaActivity() {
                 }
                 val areaLabels = listOf("Automatic", "Ask me", "Off")
                 val areaKeys = listOf("auto", "ask", "off")
-                val areaRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "10.11", "Route area update during a trip", areaLabels[areaKeys.indexOf(Prefs.routeAreaMode(ctx)).coerceAtLeast(0)])
+                val areaRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "10.24", "Route area update during a trip", areaLabels[areaKeys.indexOf(Prefs.routeAreaMode(ctx)).coerceAtLeast(0)])
                 areaRow.setOnClickListener {
                     choose("Route area update during a trip", areaLabels, areaKeys.indexOf(Prefs.routeAreaMode(ctx)).coerceAtLeast(0)) { i ->
                         Prefs.setRouteAreaMode(ctx, areaKeys[i]); Ui.setSub(areaRow, areaLabels[i])
                     }
                 }
-                addCard(listOf(here, home, mine, country, managed, widthRow, space))
-                addNote("Downloads the map pictures (streets and night style, up to a close street zoom) so the map still shows with no signal. Use Wi-Fi: a 25 km area is usually tens of MB. Routes, search, traffic and Ask AI still need the internet. Mapbox may remove old areas when the phone is short of space. 10.4 downloads a whole country inside its real border; the size shown before you confirm is only an estimate. 10.5 updates a country (only expired map pieces are fetched again). During navigation, live data is always used first; if the map along your route changed since your download, Nova offers to update a strip around the route (10.6).")
-                content.addView(Ui.header(ctx, p, "Saved routes"))
-                val savedRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "10.13", "Saved routes", "${SavedRoutes.list(ctx).size}")
-                savedRow.setOnClickListener { startActivity(Intent(ctx, SavedRoutesActivity::class.java)) }
-                addCard(listOf(
-                    Ui.switchRow(ctx, p, "📶", "#1EA7E8", "10.12", "Save routes on Wi-Fi", Prefs.saveRoutes(ctx)) { Prefs.setSaveRoutes(ctx, it) },
-                    savedRow,
-                    Ui.switchRow(ctx, p, "💾", "#1EA7E8", "10.14", "Save every finished trip automatically", Prefs.autoSaveTrips(ctx)) { Prefs.setAutoSaveTrips(ctx, it) },
-                    Ui.switchRow(ctx, p, "👪", "#1EA7E8", "10.15", "Share my finished trips with the room", Prefs.shareTrips(ctx)) { Prefs.setShareTrips(ctx, it) },
-                    Ui.row(ctx, p, "📤", "#1EA7E8", "10.16", "Export my saved trips", "One file in Download/NovaNavigation/Trips") {
-                        TBuilder(ctx).setTitle("Export the saved trips?")
-                            .setMessage("All routes you saved (also the automatic trip saves) are written as one file with their coordinates. The file is not part of the backup.")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Export") { _, _ -> Thread { val n = TripShare.exportAll(ctx); runOnUiThread { T.toast(ctx, if (n != null) "Saved: Download/NovaNavigation/Trips/$n" else "The export failed.", Toast.LENGTH_LONG).show() } }.start() }
-                            .show()
-                    }
-                ))
-                addNote("10.14 to 10.16 (build 121): at the end of every real trip Nova saves its route by itself (no question, so it cannot be cancelled by mistake) and keeps it for ever in Saved routes (10.13); delete it there when you do not need it. Saved trips are not part of the backup; 10.16 exports them as one file with coordinates. 10.15: each finished trip is also sent to the trusted phones of your room (needs file transfer 16.1 on, both phones); the other phone gets a notification and adds it with one tap.")
-                addNote("10.12: every route you start, and the routes to your usual places from Home, are saved on this phone while it is on Wi-Fi (never on mobile data), with the map 2 km each side. With no data you can start them from 10.13 and drive them with voice, lanes, cameras and signals; Nova cannot find a new road with no data and only shows the way back to the route. Saved routes are not in the backup.")
-                content.addView(Ui.header(ctx, p, "Automatic map around me"))
-                addCard(listOf(
-                    Ui.row(ctx, p, "🗺", "#1EA7E8", "10.8", "Automatic map around me", "Removed in build 187: Nova keeps the full country map instead"),
-                    netRow, autoRow, areaRow
-                ))
-                addNote("Build 187: the automatic area around you was removed. When your GPS is inside a country on Wi-Fi, Nova downloads the full country map, its routing pack and its map items by itself (Settings 3.11).")
-                addNote("10.11: when the offline map along your route is out of date, Automatic (the default) updates a strip around the route in the background with no question and no message (it follows the connection in 10.9, so Wi-Fi only is respected); Ask me shows the question (Later is the default); Off never updates it. If an update cannot run, Nova tries again 30 minutes later. See Issues & history (OFFLINE lines).")
-                content.addView(Ui.header(ctx, p, "Nova maps in Download"))
-                val mapsSend = Ui.row(ctx, p, "📡", "#1EA7E8", "10.18", "Send maps to a phone", "Over Wi-Fi to a trusted phone of the room") { sendMapsFlow() }
-                val mapsFolderRow = Ui.row(ctx, p, "📂", "#1EA7E8", "10.19", "Take maps from a folder", MapFolder.label(ctx)) {
+                val mapsSend = Ui.row(ctx, p, "📡", "#1EA7E8", "10.13", "Send maps to a device", "Over Wi-Fi to a trusted device of the room") { sendMapsFlow() }
+                val mapsFolderRow = Ui.row(ctx, p, "📂", "#1EA7E8", "10.14", "Take maps from a folder", MapFolder.label(ctx)) {
                     try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 80) }
                     catch (e: Throwable) { T.toast(ctx, "This phone cannot choose a folder: ${e.message}", Toast.LENGTH_LONG).show() }
                 }
-                val mapsScan = Ui.row(ctx, p, "🔄", "#1EA7E8", "10.20", "Look for maps now", "Download/NovaNavigation/Maps and the chosen folder") {
+                val mapsScan = Ui.row(ctx, p, "🔄", "#1EA7E8", "10.15", "Look for maps now", "Download/NovaNavigation/Maps and the chosen folder") {
                     T.toast(ctx, "Looking for maps…", Toast.LENGTH_SHORT).show()
                     Thread {
                         val r = try { NovaTiles.migratePrivate(ctx); MapFolder.scan(ctx) } catch (e: Throwable) { e.message ?: "failed" }
@@ -1682,20 +1629,20 @@ open class SettingsActivity : NovaActivity() {
                         runOnUiThread { T.toast(ctx, "$r · maps now: ${NovaTiles.list(ctx).size}", Toast.LENGTH_LONG).show() }
                     }.start()
                 }
-                val dayRow = Ui.switchRow(ctx, p, "☀", "#1EA7E8", "10.21", "Offline map always in day colours", Prefs.offlineDay(ctx)) { Prefs.setOfflineDay(ctx, it); NovaTiles.invalidate(); T.toast(ctx, "Applies at the next map start.", Toast.LENGTH_SHORT).show() }
-                val netCheckRow = Ui.row(ctx, p, "📶", "#1EA7E8", "10.22", "Internet check by Nova", if (NetHealth.down) "Down: Nova uses the saved maps" else "Working (Nova tests it by itself)") {
+                val dayRow = Ui.switchRow(ctx, p, "☀", "#1EA7E8", "10.11", "Offline map always in day colours", Prefs.offlineDay(ctx)) { Prefs.setOfflineDay(ctx, it); NovaTiles.invalidate(); T.toast(ctx, "Applies at the next map start.", Toast.LENGTH_SHORT).show() }
+                val netCheckRow = Ui.row(ctx, p, "📶", "#1EA7E8", "10.12", "Internet check by Nova", if (NetHealth.down) "Down: Nova uses the saved maps" else "Working (Nova tests it by itself)") {
                     android.app.AlertDialog.Builder(ctx).setMessage(T.t("Test the internet now?")).setNegativeButton(T.t("Cancel"), null).setPositiveButton(T.t("Test")) { _, _ ->
                         NetHealth.probe(ctx, true)
                         T.toast(ctx, "Testing… the state is in the next screen refresh.", Toast.LENGTH_SHORT).show()
                     }.show()
                 }
-                val resumeRow = Ui.row(ctx, p, "⏯", "#1EA7E8", "10.23", "Downloads (waiting, routing packs, map items)", PendingDl.count(ctx).toString() + " " + T.t("waiting") + " · " + T.t("tap to see the list with percentages")) {
+                val resumeRow = Ui.row(ctx, p, "⏯", "#1EA7E8", "10.6", "Downloads (waiting, routing packs, map items)", PendingDl.count(ctx).toString() + " " + T.t("waiting") + " · " + T.t("tap to see the list with percentages")) {
                     startActivity(Intent(ctx, DownloadsActivity::class.java))
                 }
-                val packRow = Ui.row(ctx, p, "\uD83D\uDEE3", "#1EA7E8", "10.24", "Routing pack (offline roads)", RoutePack.status(ctx) + " · " + T.t("tap to choose a country")) {
+                val packRow = Ui.row(ctx, p, "\uD83D\uDEE3", "#1EA7E8", "10.7", "Routing pack (offline roads)", RoutePack.status(ctx) + " · " + T.t("tap to choose a country")) {
                     startActivity(Intent(ctx, DownloadsActivity::class.java))
                 }
-                val kitRow = Ui.row(ctx, p, "\u2B07", "#1EA7E8", "10.25", "Download everything for my country now", OfflineKit.status(ctx) + " · " + T.t("tap to start")) {
+                val kitRow = Ui.row(ctx, p, "\u2B07", "#1EA7E8", "10.2", "Download everything for my country now", OfflineKit.status(ctx) + " · " + T.t("tap to start")) {
                     android.app.AlertDialog.Builder(ctx)
                         .setMessage(T.t("Download the routing pack, the country map and the map items of your country now? It is big and uses your data if the connection is not Wi-Fi only. Nova tries again by itself when something fails and shows a notice when everything is saved."))
                         .setNegativeButton(T.t("Cancel"), null)
@@ -1704,12 +1651,50 @@ open class SettingsActivity : NovaActivity() {
                             T.toast(ctx, "Started. A notice tells when everything is saved or why not.", Toast.LENGTH_LONG).show()
                         }.show()
                 }
-                addCard(listOf(kitRow, mapsSend, mapsFolderRow, mapsScan, dayRow, netCheckRow, resumeRow, packRow))
-                addNote("10.25 (build 195): one button for everything an offline trip needs in your country: the routing pack (real roads, one-way streets, banned turns), the country map and the map items. They download one after the other; a part that fails is tried again by itself (up to 6 rounds with waiting time, then again every 10 minutes while Nova is open). A notice tells when everything is saved. If it cannot finish, the notice and the log name the SOURCE of the problem: the connection, the pack list on GitHub, the pack download, the country map or the map items.\nBuild 196: whenever a country map is saved (by search, by hand or by itself) its routing pack and map items follow at once. Map items now also hold traffic lights and are refreshed every 7 days (one full refresh after this update). Speed cameras and traffic lights on a route come from the saved items first, with no internet; the internet is asked only where the saved blocks do not cover the route.")
-                addNote("10.24 (build 177): offline roads now come from the Nova Routing Pack, built each month from OpenStreetMap: the real shape of every road, one-way streets, banned turns, speeds and road names, and a list of streets and places for offline search. Routes follow real roads (not the simplified drawn map). If a road is missing from OpenStreetMap it is missing here too, and there is no live traffic offline. Unfinished downloads show their percentage; Continue starts the one with the highest percentage and the others follow by themselves.")
-                addNote("10.22 and 10.23 (build 173): Android sometimes says there is internet when nothing loads. Nova counts two failed requests in a row as no internet, uses the saved maps for the map, routes and search at once, tests again every 30 seconds and goes back online by itself. Without internet Nova makes up to 5 routes from the saved map (fastest, main roads, without motorways, shortest, another road; settings in Brain, page 22), keeps navigating and re-routes offline if you leave the route, and finds places by name from the saved maps (streets, towns and places of interest; house numbers are not in the map). Unfinished map downloads are written down and continue by themselves at every start and when Wi-Fi returns; only the missing pieces are fetched.\n10.21 (build 172): when there is no internet and Nova draws its own saved map, it uses day colours even at night (on by default). With no internet Nova also makes the route itself from the saved map: it finds the quickest road by time, with typical speeds per road type, but it has no live traffic and may not know one-way streets or banned turns, so the time is an estimate.\n10.18 to 10.20 (build 170): every Nova map is one file in Download/NovaNavigation/Maps (Nova moves older maps there by itself). 10.18 sends the maps you choose to a trusted phone of your room over the same Wi-Fi, fast and without Bluetooth (needs 16.1 on, on both phones); the other phone checks the file and uses the map at once. 10.19: choose a folder where you or another app put .novamap files; Nova takes the good ones into Maps and removes them from that folder, at every start and when you tap 10.20. The map data is public OpenStreetMap data and is not encrypted on the way; the checksum proves it arrived whole.")
-                content.addView(Ui.header(ctx, p, "Free space"))
-                addCard(listOf(autoFree))
+                val novaCountry = Ui.row(ctx, p, "🌍", "#1EA7E8", "10.1", "Download a country", "Search a country: Nova map, routing pack and map items") {
+                    startActivity(Intent(ctx, NovaMapsActivity::class.java).putExtra("country", true))
+                }
+                val relatedSw = Ui.switchRow(ctx, p, "🧩", "#1EA7E8", "10.3", "Download all related data with every map", Prefs.autoRelated(ctx)) { Prefs.setAutoRelated(ctx, it) }
+                val aroundRow = Ui.row(ctx, p, "📍", "#1EA7E8", "10.4", "Around me, Home or a saved place", "Nova map of 10, 25 or 50 km each side") {
+                    startActivity(Intent(ctx, NovaMapsActivity::class.java))
+                }
+                val novaMapsRow = Ui.row(ctx, p, "🗺", "#1EA7E8", "10.5", "Nova offline maps", NovaTiles.info(ctx)) {
+                    startActivity(Intent(ctx, NovaMapsActivity::class.java))
+                }
+                val itemsRow = Ui.row(ctx, p, "📍", "#1EA7E8", "10.8", "Map items", "Petrol stations, cameras, mosques and more (Settings 4)") { open("mapitems") }
+                val novaAutoSw = Ui.switchRow(ctx, p, "🔄", "#1EA7E8", "10.9", "Update the country maps by themselves on Wi-Fi", Prefs.novaMapAuto(ctx)) { Prefs.setNovaMapAuto(ctx, it) }
+                content.addView(Ui.header(ctx, p, "Download (Nova maps, no Mapbox key)"))
+                addCard(listOf(novaCountry, kitRow, relatedSw, aroundRow))
+                addNote("10.1 (build 205): one search for a whole country. Nova saves its own map, then the routing pack (real roads, one-way streets, banned turns) and the map items (cameras, petrol stations, mosques, traffic lights). It does not use your Mapbox key. 10.2 does the same for the country where you are now.")
+                addNote("10.3 (build 205): on = every Nova map you download (country, city, area, around me or a saved place) brings its routing pack and its map items with it, so offline navigation works there. A city or area map does not download the whole country map. Off = the map downloads alone.")
+                content.addView(Ui.header(ctx, p, "My maps"))
+                addCard(listOf(novaMapsRow, resumeRow, packRow, itemsRow))
+                addNote("10.5 lists, updates and deletes your Nova maps and keeps the previous version of a country map. 10.6 shows what is waiting or unfinished. 10.7 is the routing pack (offline roads). 10.8 is the map items.")
+                content.addView(Ui.header(ctx, p, "Automatic"))
+                addCard(listOf(novaAutoSw, autoFree, dayRow, netCheckRow))
+                addNote("10.9 (build 202): a Nova map is refreshed on Wi-Fi at most once per 7 days, and stops after 2 failures; the Update button on a map always works at once. 10.10 releases the oldest area when space is short. 10.11 shows the offline map in day colours. 10.12 (build 173): Android sometimes says there is internet when nothing loads; Nova counts two failed requests in a row as no internet and uses the saved maps.")
+                content.addView(Ui.header(ctx, p, "Share and import"))
+                addCard(listOf(mapsSend, mapsFolderRow, mapsScan))
+                content.addView(Ui.header(ctx, p, "Saved routes and trips"))
+                val savedRow = Ui.row(ctx, p, "🛣", "#1EA7E8", "10.17", "Saved routes", "${SavedRoutes.list(ctx).size}")
+                savedRow.setOnClickListener { startActivity(Intent(ctx, SavedRoutesActivity::class.java)) }
+                addCard(listOf(
+                    Ui.switchRow(ctx, p, "📶", "#1EA7E8", "10.16", "Save routes on Wi-Fi", Prefs.saveRoutes(ctx)) { Prefs.setSaveRoutes(ctx, it) },
+                    savedRow,
+                    Ui.switchRow(ctx, p, "💾", "#1EA7E8", "10.18", "Save every finished trip automatically", Prefs.autoSaveTrips(ctx)) { Prefs.setAutoSaveTrips(ctx, it) },
+                    Ui.switchRow(ctx, p, "👪", "#1EA7E8", "10.19", "Share my finished trips with the room", Prefs.shareTrips(ctx)) { Prefs.setShareTrips(ctx, it) },
+                    Ui.row(ctx, p, "📤", "#1EA7E8", "10.20", "Export my saved trips", "One file in Download/NovaNavigation/Trips") {
+                        TBuilder(ctx).setTitle("Export the saved trips?")
+                            .setMessage("All routes you saved (also the automatic trip saves) are written as one file with their coordinates. The file is not part of the backup.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Export") { _, _ -> Thread { val n = TripShare.exportAll(ctx); runOnUiThread { T.toast(ctx, if (n != null) "Saved: Download/NovaNavigation/Trips/$n" else "The export failed.", Toast.LENGTH_LONG).show() } }.start() }
+                            .show()
+                    }
+                ))
+                addNote("10.18 to 10.20 (build 121): at the end of every real trip Nova saves its route by itself and keeps it in Saved routes (10.17); delete it there when you do not want it. 10.16: every route you start, and the routes to your usual places from Home, are saved while the device is on Wi-Fi (never on mobile data), with the map 2 km each side.")
+                content.addView(Ui.header(ctx, p, "Mapbox areas (older way, uses your Mapbox key)").apply { setTextColor(0xFFD9534F.toInt()) })
+                addCard(listOf(mine, managed, areaRow, widthRow, space, autoRow, netRow))
+                addNote("The Mapbox download saves only map pictures and counts against your Mapbox account. Routes, search, traffic and Ask AI still need the internet. Since build 205 you can no longer start a new Mapbox download here: use the Nova download above, which also gives offline routes and search. 10.21 to 10.27 only manage what you already downloaded.")
             }
             "permissions" -> buildPermissions()
             "mapitems" -> buildMapItems()

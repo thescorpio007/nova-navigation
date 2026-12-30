@@ -214,7 +214,7 @@ object OfflineMaps {
 
     fun overQuotaMessage(c: Context, need: Int): String =
         "This needs about $need of the $QUOTA offline map tiles Mapbox allows, and about ${packsUsed(c)} are already used. " +
-            "Delete an old area (10.5) or choose a smaller area. Roads-only detail does not save tiles."
+            "Delete an old area (10.22) or choose a smaller area. Roads-only detail does not save tiles."
 
     private fun friendly(msg: String?): String {
         val m = msg ?: "unknown"

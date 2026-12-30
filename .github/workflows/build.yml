@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: stall watchdog (the log names the feature and code that hold the screen, with the last taps), background features pause by themselves after 3 failures (Settings 22.4), queued taps after a stall are thinned out, stress test switch 22.5."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Settings 10 rebuilt (country download first, groups, renumbered 10.1 to 10.27), switch 10.3 downloads the routing pack and map items with every Nova map, new Mapbox downloads removed (older areas stay manageable)."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

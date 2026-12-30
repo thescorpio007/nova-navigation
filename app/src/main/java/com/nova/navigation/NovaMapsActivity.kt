@@ -47,6 +47,37 @@ class NovaMapsActivity : NovaActivity() {
             setPadding(0, dp(8), 0, dp(8))
         })
         setContentView(rootCol)
+        if (savedInstanceState == null && intent.getBooleanExtra("country", false)) content.post { countryDownload() }
+    }
+
+    /** Build 205, Settings 10.1: a whole country with Nova's own download (no Mapbox key); its routing pack and map items follow (Settings 10.3). */
+    private fun countryDownload() {
+        val et = EditText(this).apply {
+            hint = T.t("Country (for example Oman, UAE, Tunisia, Saudi)"); inputType = InputType.TYPE_CLASS_TEXT; setSingleLine(true)
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+        }
+        TBuilder(this).setTitle("Download a country").setView(et)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search") { _, _ ->
+                val q = et.text.toString().trim()
+                if (q.length < 2) return@setPositiveButton
+                val wait = TBuilder(this).setTitle("Searching…").setMessage("Reading the border").setCancelable(false).show()
+                OfflineMaps.searchCountry(q, T.cur) { list, err ->
+                    runOnUiThread {
+                        try { wait.dismiss() } catch (_: Throwable) {}
+                        if (isFinishing) return@runOnUiThread
+                        if (err != null) { toast(err); return@runOnUiThread }
+                        if (list.isEmpty()) { toast(T.t("No country found.")); return@runOnUiThread }
+                        TBuilder(this).setTitle("Choose the country")
+                            .setItems(list.map { it.name }.toTypedArray()) { _, i ->
+                                val ct = list[i]
+                                val iso = CountryGuard.named(ct.name)
+                                start(if (iso != null) CountryNames.name(iso) else ct.name, "country", ct.w, ct.s, ct.e, ct.n, 14)
+                            }
+                            .setNegativeButton("Cancel", null).show()
+                    }
+                }
+            }.show()
     }
 
     override fun onStart() { super.onStart(); render() }
@@ -67,6 +98,7 @@ class NovaMapsActivity : NovaActivity() {
             textSize = 13f; setTextColor(p.sub); setPadding(dp(4), dp(2), dp(4), dp(6))
         })
         summarySections()
+        action("🌍", T.t("Download a country"), T.t("Search a country: map, routing pack and map items")) { countryDownload() }
         action("📍", T.t("Around me"), T.t("A map around your position (10, 25 or 50 km each side)")) { aroundMe() }
         action("🔎", T.t("Search a place or a country"), T.t("A city, a region or a whole country")) { searchDialog() }
         action("📦", T.t("Send a country bundle"), T.t("Routing pack, country map and map items to a trusted phone over Wi-Fi")) { sendBundleFlow() }

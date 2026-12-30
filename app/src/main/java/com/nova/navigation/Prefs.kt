@@ -151,6 +151,9 @@ object Prefs {
     /** Build 123, Settings 5.17: when the 750 tiles are full, the oldest area is released (record kept) to make room. On by default. */
     fun autoFreeMaps(c: Context) = sp(c).getBoolean("auto_free_maps", true)
     fun novaMapAuto(c: Context) = sp(c).getBoolean("nova_map_auto", true)
+    /** Build 205, Settings 10.3: every Nova map (country, city, area, saved place) brings its routing pack and map items with it. On by default. */
+    fun autoRelated(c: Context) = sp(c).getBoolean("auto_related", true)
+    fun setAutoRelated(c: Context, v: Boolean) { sp(c).edit().putBoolean("auto_related", v).apply() }
     /** Build 183: a saved trip keeps its directions; a map strip is saved with it only when this is on (default off). */
     fun routeMapStrip(c: Context) = sp(c).getBoolean("route_map_strip", false)
     fun setRouteMapStrip(c: Context, v: Boolean) { sp(c).edit().putBoolean("route_map_strip", v).apply() }

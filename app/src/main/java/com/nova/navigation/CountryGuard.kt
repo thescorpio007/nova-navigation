@@ -47,6 +47,12 @@ object CountryGuard {
         return null
     }
 
+    /** Build 205: the country of a map centre: a saved country map that covers it first (no network), else the reverse lookup. */
+    fun codeAt(c: Context, lat: Double, lon: Double): String? {
+        try { NovaTiles.list(c).firstOrNull { it.kind == "country" && it.covers(lat, lon) }?.let { m -> CountryNames.isoOf(m.name)?.let { return it } } } catch (_: Throwable) {}
+        return reverse(Point.fromLngLat(lon, lat))
+    }
+
     private fun reverse(p: Point): String? = try {
         val r = Net.getJson("SEARCH", "https://photon.komoot.io/reverse?lat=${p.latitude()}&lon=${p.longitude()}&limit=1")
         val f = r.json?.optJSONArray("features")?.optJSONObject(0)

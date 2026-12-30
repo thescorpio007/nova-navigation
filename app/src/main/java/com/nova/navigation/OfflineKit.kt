@@ -94,7 +94,7 @@ object OfflineKit {
     }
 
     /** Starts the download of everything for this country. [manual] = the person tapped the row (the notice comes every time). */
-    fun runAsync(c: Context, manual: Boolean, forCode: String? = null, done: ((String) -> Unit)? = null) {
+    fun runAsync(c: Context, manual: Boolean, forCode: String? = null, done: ((String) -> Unit)? = null, withMap: Boolean = true) {
         val app = c.applicationContext
         if (running) { done?.invoke("Already running"); return }
         running = true
@@ -113,14 +113,17 @@ object OfflineKit {
                     errs = ArrayList()
                     NovaLog.info("OFFKIT", "Round ${round + 1}: ${CountryNames.name(code)}")
                     val e1 = packStep(app, code, forCode == null); if (e1 != null) { errs.add("Routing pack - $e1"); NovaLog.warn("OFFKIT", "Routing pack: $e1") }
-                    val e2 = mapStep(app, code); if (e2 != null) { errs.add("Country map - $e2"); NovaLog.warn("OFFKIT", "Country map: $e2") }
+                    val e2 = if (withMap) mapStep(app, code) else null; if (e2 != null) { errs.add("Country map - $e2"); NovaLog.warn("OFFKIT", "Country map: $e2") }
                     val e3 = itemsStep(app); if (e3 != null) { NovaLog.info("OFFKIT", "Map items: $e3") }
                     if (errs.isEmpty()) break
                 }
                 val c2 = code
                 if (errs.isEmpty() && c2 != null) {
                     val shown = CountryNames.name(c2)
-                    if (itemsPending) {
+                    if (!withMap) {
+                        text = "$shown: " + T.t("routing pack") + " ✔. " + T.t("The map items follow by themselves.")
+                        NovaLog.info("OFFKIT", text)
+                    } else if (itemsPending) {
                         text = "$shown: " + T.t("routing pack") + " ✔, " + T.t("map") + " ✔. " + T.t("Offline navigation is ready.") + " " + T.t("The map items (cameras, petrol stations, mosques, traffic lights) are still downloading; a notice comes when they are done.")
                         NovaLog.info("OFFKIT", text)
                         notice(app, 85, T.t("Nova offline data"), text)
@@ -152,9 +155,28 @@ object OfflineKit {
 
     /** Build 196: a country map was saved (by search, by hand or by itself): its routing pack and map items follow at once. */
     fun afterMap(c: Context, mapName: String) {
+        if (!Prefs.autoRelated(c)) { NovaLog.info("OFFKIT", "Country map saved ($mapName): related data is off (Settings 10.3)"); return }
         val code = CountryNames.isoOf(mapName) ?: return
         NovaLog.info("OFFKIT", "Country map saved ($mapName): now its routing pack and map items")
         runAsync(c, false, code)
+    }
+
+    /** Build 205, Settings 10.3: a city, area, around-me or saved-place map was saved: the routing pack of its country and the map items of its box follow (never the whole country map). */
+    fun afterOther(c: Context, name: String, kind: String, lat: Double, lon: Double) {
+        if (!Prefs.autoRelated(c)) { NovaLog.info("OFFKIT", "Map saved ($name, $kind): related data is off (Settings 10.3)"); return }
+        val app = c.applicationContext
+        thread(name = "OfflineKitRelated") {
+            val code = try { CountryGuard.codeAt(app, lat, lon) } catch (_: Throwable) { null } ?: try { CountryGuard.home(app, null) } catch (_: Throwable) { null }
+            if (code == null) {
+                NovaLog.info("OFFKIT", "Map saved ($name, $kind): country not known, only the map items follow")
+                if (!PoiStore.isBusy) PoiStore.runAsync(app, false)
+                return@thread
+            }
+            NovaLog.info("OFFKIT", "Map saved ($name, $kind): now the routing pack of ${CountryNames.name(code)} and the map items")
+            var waited = 0
+            while (running && waited < 600) { try { Thread.sleep(1000) } catch (_: Throwable) {}; waited++ }
+            runAsync(app, false, code, null, false)
+        }
     }
 
     /** Called while Nova is open (every few minutes): if the country is not complete, it starts by itself; complete = nothing happens. */
