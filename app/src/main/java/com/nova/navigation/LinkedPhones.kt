@@ -43,10 +43,10 @@ object LinkedPhones {
     /** Build 82: long press on a phone anywhere (GPS page, Linked phones): one choice, then a Yes / No window. */
     fun askUnlink(c: Context, addr: String, name: String, done: () -> Unit) {
         TBuilder(c).setTitle(name)
-            .setMessage(T.t("What do you want to do with this phone?"))
-            .setPositiveButton("Unlink and delete this phone") { _, _ ->
-                TBuilder(c).setTitle("Unlink and delete this phone?")
-                    .setMessage(name + ": " + T.t("all its links are closed, it is removed from Linked phones and its code is deleted. To use it again, link it by code (Settings 14.6 and 14.7). The Android Bluetooth pairing stays until you forget it in Android settings."))
+            .setMessage(T.t("What do you want to do with this device?"))
+            .setPositiveButton("Unlink and delete this device") { _, _ ->
+                TBuilder(c).setTitle("Unlink and delete this device?")
+                    .setMessage(name + ": " + T.t("all its links are closed, it is removed from Linked devices and its code is deleted. To use it again, link it by code (Settings 14.6 and 14.7). The Android Bluetooth pairing stays until you forget it in Android settings."))
                     .setNegativeButton("No", null)
                     .setPositiveButton("Yes") { _, _ -> forget(c, addr, name); done() }
                     .show()

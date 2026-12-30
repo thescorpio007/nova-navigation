@@ -37,7 +37,10 @@ object NearbyNova {
     private const val WIFI_FRESH_MS = 12_000L
     private const val BT_FRESH_MS = 25_000L
 
-    class Item(val key: String, var name: String, var room: String, var owner: Boolean, var build: String, var wifiAt: Long, var btAt: Long, var rssi: Int)
+    class Item(val key: String, var name: String, var room: String, var owner: Boolean, var build: String, var wifiAt: Long, var btAt: Long, var rssi: Int) {
+        var ip: String = ""
+        var recv: Boolean = false
+    }
     class Row(val name: String, val sub: String, val wifi: Boolean, val bt: Boolean, val inMyRoom: Boolean)
     class Snap(val rows: List<Row>, val wifi: Int, val bt: Int)
 
@@ -67,6 +70,7 @@ object NearbyNova {
         running = true
         val g = ++gen
         thread(name = "nova-nearby-wifi") { wifiLoop(cx, g) }
+        try { NearbySend.startServer(cx) } catch (_: Throwable) {}
         startAdvert(cx)
         NovaLog.info("NEARBY", "Looking for Nova phones nearby (Wi-Fi announcements and Bluetooth signal)")
     }
@@ -78,6 +82,7 @@ object NearbyNova {
         sock = null
         stopAdvert()
         stopScan()
+        try { NearbySend.stopServer() } catch (_: Throwable) {}
         items.clear()
     }
 
@@ -106,6 +111,7 @@ object NearbyNova {
         val r = try { Room.get(c) } catch (_: Throwable) { null }
         val j = JSONObject().put("nova", 1).put("id", myId(c)).put("n", try { CarLink.myDeviceName() } catch (_: Throwable) { Build.MODEL })
             .put("r", r?.name ?: "").put("o", if (r?.mine == true) 1 else 0).put("b", BuildInfo.label(c))
+            .put("rv", if (Prefs.nearbyRecv(c)) 1 else 0)
         return j.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -137,6 +143,7 @@ object NearbyNova {
                 val it = items.getOrPut("w:$id") { Item("w:$id", "", "", false, "", 0L, 0L, 0) }
                 it.name = clean(j.optString("n")); it.room = clean(j.optString("r")); it.owner = j.optInt("o", 0) == 1; it.build = clean(j.optString("b"))
                 it.wifiAt = SystemClock.elapsedRealtime()
+                it.ip = pk.address?.hostAddress ?: ""; it.recv = j.optInt("rv", 0) == 1
                 if (seenLogged.put("w:$id", true) == null) LinkLog.add("NEARBY", "Detected ${it.name} over Wi-Fi (build ${it.build})")
             } catch (e: Throwable) {
                 if (!running || g != gen) break
@@ -213,6 +220,13 @@ object NearbyNova {
     }
 
     // ---------------------------------------------------------------- list
+
+    /** Build 200: Nova devices seen on the Wi-Fi right now that accept files from nearby devices. */
+    fun sendTargets(c: Context): List<NearbySend.Target> {
+        val now = SystemClock.elapsedRealtime()
+        return items.values.filter { it.key.startsWith("w:") && now - it.wifiAt < WIFI_FRESH_MS && it.recv && it.ip.isNotEmpty() }
+            .map { NearbySend.Target(it.name.ifEmpty { T.t("Nova device") }, it.ip, it.build) }
+    }
 
     fun snapshot(c: Context): Snap {
         val now = SystemClock.elapsedRealtime()

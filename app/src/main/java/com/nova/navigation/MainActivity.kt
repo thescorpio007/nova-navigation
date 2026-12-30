@@ -864,7 +864,7 @@ class MainActivity : NovaActivity() {
         val on = Prefs.carLinkOn(this)
         if (on) {
             TBuilder(this).setTitle(T.t("Switch the link off?"))
-                .setMessage(T.t("The car link, Nova Share and the nearby announcements stop. Nothing is sent while it is off, and the battery use is lower. A phone or the car box that is connected now will be disconnected."))
+                .setMessage(T.t("The car link, Nova Share and the nearby announcements stop. Nothing is sent while it is off, and the battery use is lower. Every device that is connected now (master or slave, for example the car box) will be disconnected, and receiving files from nearby devices stops."))
                 .setNegativeButton(T.t("Cancel"), null)
                 .setPositiveButton(T.t("Switch off")) { _, _ ->
                     getSharedPreferences("nova_nav", MODE_PRIVATE).edit().putBoolean("link_prev_near", Prefs.nearbyVisible(this)).apply()

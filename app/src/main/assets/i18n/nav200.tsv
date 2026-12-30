@@ -1,0 +1,126 @@
+This device	هذا الجهاز	Cet appareil
+Create the room, QR code, 6 numbers, remove a device, close the room	إنشاء الغرفة، رمز QR، 6 أرقام، إزالة جهاز، إغلاق الغرفة	Créer la salle, code QR, 6 chiffres, retirer un appareil, fermer la salle
+Devices in the room	الأجهزة في الغرفة	Appareils dans la salle
+Trusted devices	الأجهزة الموثوقة	Appareils de confiance
+Which devices may send files and share internet	أي الأجهزة يمكنها إرسال الملفات ومشاركة الإنترنت	Quels appareils peuvent envoyer des fichiers et partager internet
+Be seen by other Nova devices nearby (Wi-Fi and Bluetooth)	اجعل جهازك مرئياً لأجهزة نوفا القريبة (واي فاي وبلوتوث)	Être visible des autres appareils Nova à proximité (Wi-Fi et Bluetooth)
+devices in the room, this one included	أجهزة في الغرفة بما فيها هذا الجهاز	appareils dans la salle, celui-ci compris
+Name of the room (every device gets the new name)	اسم الغرفة (كل الأجهزة تحصل على الاسم الجديد)	Nom de la salle (tous les appareils reçoivent le nouveau nom)
+Add a device: show a QR code	إضافة جهاز: عرض رمز QR	Ajouter un appareil : afficher un code QR
+The other device scans it and joins the room	يمسحه الجهاز الآخر وينضم إلى الغرفة	L'autre appareil le scanne et rejoint la salle
+Add a device: show 6 numbers	إضافة جهاز: عرض 6 أرقام	Ajouter un appareil : afficher 6 chiffres
+For a device without a camera, for example the car box	لجهاز بلا كاميرا مثل صندوق السيارة	Pour un appareil sans caméra, par exemple le boîtier de voiture
+Nova shows 6 numbers for 5 minutes. For the first 2 minutes this device must be visible by Bluetooth so the other device can find it: Android asks you once to allow it. On the other device open 14.26 and type the numbers.	تعرض Nova 6 أرقام لمدة 5 دقائق. في أول دقيقتين يجب أن يكون هذا الجهاز ظاهراً عبر البلوتوث ليجده الجهاز الآخر: سيطلب منك أندرويد الموافقة مرة واحدة. على الجهاز الآخر افتح 14.26 واكتب الأرقام.	Nova affiche 6 chiffres pendant 5 minutes. Pendant les 2 premières minutes cet appareil doit être visible en Bluetooth pour que l'autre le trouve : Android vous demande une fois d'autoriser. Sur l'autre appareil ouvrez 14.26 et tapez les chiffres.
+Scan the code shown on a device of the room	امسح الرمز المعروض على جهاز من الغرفة	Scannez le code affiché sur un appareil de la salle
+A device of the room shows 6 numbers; type them here	يعرض جهاز من الغرفة 6 أرقام؛ اكتبها هنا	Un appareil de la salle affiche 6 chiffres ; saisissez-les ici
+Any device can leave; the others stay	يمكن لأي جهاز المغادرة؛ يبقى الآخرون	Tout appareil peut partir ; les autres restent
+Remove a device from the room	إزالة جهاز من الغرفة	Retirer un appareil de la salle
+Only the owner can; the device is cut off and the room key changes	للمالك فقط؛ يُفصل الجهاز ويتغير مفتاح الغرفة	Seul le propriétaire peut ; l'appareil est coupé et la clé de la salle change
+Remove which device?	أي جهاز تريد إزالته؟	Quel appareil retirer ?
+A device that was offline may still have the connector token and the keys you shared. Create a new connector token and replace the keys you want to keep private.	قد يحتفظ جهاز كان غير متصل بالرمز والمفاتيح التي شاركتها. أنشئ رمزاً جديداً للموصل واستبدل المفاتيح التي تريد إبقاءها خاصة.	Un appareil hors ligne peut encore avoir le jeton du connecteur et les clés partagées. Créez un nouveau jeton et remplacez les clés à garder privées.
+Claude connector (20.0) on the room devices starts as On	موصل Claude (9.0) على أجهزة الغرفة يبدأ مفعلاً	Le connecteur Claude (9.0) des appareils de la salle démarre activé
+Every connected device leaves it; make a new room to start again	يغادرها كل جهاز متصل؛ أنشئ غرفة جديدة للبدء من جديد	Chaque appareil connecté la quitte ; créez une nouvelle salle pour recommencer
+Only the owner of the room can invite devices, remove a device or close the room. Ask the owner, or leave the room in 'This device' (14.29) and make your own.	مالك الغرفة فقط يمكنه دعوة الأجهزة أو إزالة جهاز أو إغلاق الغرفة. اطلب من المالك، أو غادر الغرفة من "هذا الجهاز" (14.29) وأنشئ غرفتك.	Seul le propriétaire de la salle peut inviter des appareils, en retirer un ou fermer la salle. Demandez-lui, ou quittez la salle dans « Cet appareil » (14.29) et créez la vôtre.
+Join a room: a device of the room shows a QR code (14.23) or 6 numbers (14.24). Scan it here (14.25) or type the numbers (14.26). Joining another room replaces the room on this device. After that Nova connects to every device of the room by itself.	الانضمام إلى غرفة: يعرض جهاز من الغرفة رمز QR (14.23) أو 6 أرقام (14.24). امسحه هنا (14.25) أو اكتب الأرقام (14.26). الانضمام إلى غرفة أخرى يستبدل الغرفة على هذا الجهاز. بعدها يتصل نوفا بكل أجهزة الغرفة تلقائياً.	Rejoindre une salle : un appareil de la salle affiche un code QR (14.23) ou 6 chiffres (14.24). Scannez-le ici (14.25) ou tapez les chiffres (14.26). Rejoindre une autre salle remplace la salle de cet appareil. Ensuite Nova se connecte tout seul à chaque appareil de la salle.
+This device is not in a room yet. Create one in 'Invite others' or join one in 'Join a room'.	هذا الجهاز ليس في غرفة بعد. أنشئ غرفة في "دعوة الآخرين" أو انضم إلى غرفة في "الانضمام إلى غرفة".	Cet appareil n'est pas encore dans une salle. Créez-en une dans « Inviter les autres » ou rejoignez-en une dans « Rejoindre une salle ».
+Code for the other device	رمز للجهاز الآخر	Code pour l'autre appareil
+Nova devices nearby	أجهزة نوفا القريبة	Appareils Nova à proximité
+Car link is off. Switch it on in 'This device' (14.1) to find Nova devices.	ربط السيارة مطفأ. شغّله في "هذا الجهاز" (14.1) للعثور على أجهزة نوفا.	Car link est désactivé. Activez-le dans « Cet appareil » (14.1) pour trouver les appareils Nova.
+No Nova device found yet. Both devices need Nova open and Car link on (14.1). The list fills by itself.	لم يتم العثور على جهاز نوفا بعد. يجب أن يكون نوفا مفتوحاً وربط السيارة مشغلاً على الجهازين (14.1). تمتلئ القائمة تلقائياً.	Aucun appareil Nova trouvé. Nova doit être ouvert et Car link activé sur les deux appareils (14.1). La liste se remplit toute seule.
+This device is already in your room.	هذا الجهاز موجود بالفعل في غرفتك.	Cet appareil est déjà dans votre salle.
+Waiting for the other device to find this one. On the other device open 14.26 Join a room: type 6 numbers. The 6 numbers appear here after it finds this device.	في انتظار الجهاز الآخر ليجد هذا الجهاز. على الجهاز الآخر افتح 14.26 الانضمام إلى غرفة: كتابة 6 أرقام. تظهر الأرقام الستة هنا بعد أن يجد هذا الجهاز.	En attente que l'autre appareil trouve celui-ci. Sur l'autre appareil, ouvrez 14.26 Rejoindre une salle : saisir 6 chiffres. Les 6 chiffres s'affichent ici après qu'il a trouvé cet appareil.
+Numbers for the other device	أرقام للجهاز الآخر	Chiffres pour l'autre appareil
+No Nova device detected yet	لم يتم اكتشاف أي جهاز نوفا بعد	Aucun appareil Nova détecté pour l'instant
+Type these 6 numbers on the other device.	اكتب هذه الأرقام الستة على الجهاز الآخر.	Saisissez ces 6 chiffres sur l'autre appareil.
+Linked. The devices are connected.	تم الربط. الجهازان متصلان.	Liés. Les appareils sont connectés.
+Searching for the other device…	جارٍ البحث عن الجهاز الآخر…	Recherche de l'autre appareil…
+Looking for the other device	البحث عن الجهاز الآخر	Recherche de l'autre appareil
+Bluetooth search: devices seen	بحث البلوتوث: الأجهزة التي ظهرت	Recherche Bluetooth : appareils vus
+Type the 6 numbers shown on the other device	اكتب الأرقام الستة المعروضة على الجهاز الآخر	Saisissez les 6 chiffres affichés sur l'autre appareil
+Trust the devices of my room	الوثوق بأجهزة غرفتي	Faire confiance aux appareils de ma salle
+device(s) not trusted yet (tap to trust)	جهاز غير موثوق بعد (اضغط للوثوق)	appareil(s) pas encore de confiance (touchez)
+All devices of the room are trusted. Change one in Linked devices.	كل أجهزة الغرفة موثوقة. غيّر واحداً في الأجهزة المرتبطة.	Tous les appareils de la salle sont de confiance. Modifiez-en un dans Appareils liés.
+File transfer with trusted devices	نقل الملفات مع الأجهزة الموثوقة	Transfert de fichiers avec les appareils de confiance
+Use Wi-Fi for files when both devices share a network	استخدم Wi-Fi للملفات عندما يتشارك الجهازان الشبكة	Utiliser le Wi-Fi pour les fichiers quand les deux appareils partagent un réseau
+No trusted device in the room yet. Trust the room devices first (16.10 in Trusted devices).	لا يوجد جهاز موثوق في الغرفة بعد. ثق بأجهزة الغرفة أولاً (16.10 في الأجهزة الموثوقة).	Aucun appareil de confiance dans la salle. Faites d'abord confiance aux appareils de la salle (16.10 dans Appareils de confiance).
+Which devices may use my internet?	أي الأجهزة يمكنها استخدام إنترنتي؟	Quels appareils peuvent utiliser mon internet ?
+Share with the ticked devices	شارك مع الأجهزة المحددة	Partager avec les appareils cochés
+No device ticked: nothing is shared.	لم يتم تحديد أي جهاز: لا شيء يُشارك.	Aucun appareil coché : rien n'est partagé.
+This device accepts internet from the trusted devices of your room that share it, over Wi-Fi when there is a Wi-Fi path and over Bluetooth only when there is none. In whole-device mode all apps of this device use it and Android shows a key icon. It uses the data plan of the sharing device. You can stop it here at any time.	يقبل هذا الجهاز الإنترنت من الأجهزة الموثوقة في غرفتك التي تشاركه، عبر الواي فاي عند وجود مسار واي فاي وعبر البلوتوث فقط عند عدم وجوده. في وضع الجهاز الكامل تستخدمه كل تطبيقات هذا الجهاز ويعرض أندرويد أيقونة مفتاح. يستهلك باقة بيانات الجهاز المشارك. يمكنك إيقافه هنا في أي وقت.	Cet appareil accepte internet des appareils de confiance de votre salle qui le partagent, par Wi-Fi quand un chemin Wi-Fi existe et par Bluetooth seulement s'il n'y en a pas. En mod'appareil entier, toutes les applications l'utilisent et Android affiche une icône de clé. Cela utilise le forfait de données de l'appareil qui partage. Vous pouvez l'arrêter ici à tout moment.
+This device has its own internet, so Nova does not take any now. It is used only when this device has none (16.11).	لدى هذا الجهاز إنترنت خاص به، لذلك لا يأخذ نوفا أي إنترنت الآن. يُستخدم فقط عندما لا يملك هذا الجهاز إنترنت (16.11).	Cet appareil a son propre internet, Nova n'en prend donc pas maintenant. Il n'est utilisé que si cet appareil n'en a pas (16.11).
+Path: Wi-Fi first, Bluetooth only when there is no Wi-Fi path. Each device decides for itself; both buttons start Off.	المسار: الواي فاي أولاً، والبلوتوث فقط عند عدم وجود مسار واي فاي. كل جهاز يقرر لنفسه؛ يبدأ الزران مطفأين.	Chemin : Wi-Fi d'abord, Bluetooth seulement s'il n'y a pas de chemin Wi-Fi. Chaque appareil décide pour lui-même ; les deux boutons sont d'abord désactivés.
+Whole-device internet and Bluetooth tethering helper	إنترنت الجهاز كاملاً ومساعد المشاركة عبر البلوتوث	Internet pour tout l'appareil et assistant de partage Bluetooth
+Use the other device's internet first, take internet only when none, tethering helper and VPN	استخدام إنترنت الجهاز الآخر أولاً، أخذ الإنترنت فقط عند عدم وجوده، مساعد المشاركة وVPN	Utiliser d'abord l'internet de l'autre appareil, prendre internet seulement sans le sien, aide au partage et VPN
+Per-device exceptions are in Trusted devices (16.7).	الاستثناءات لكل جهاز في الأجهزة الموثوقة (16.7).	Les exceptions par appareil sont dans Appareils de confiance (16.7).
+What do you want to do with this device?	ماذا تريد أن تفعل بهذا الجهاز؟	Que voulez-vous faire avec cet appareil ?
+Unlink and delete this device	إلغاء الربط وحذف هذا الجهاز	Délier et supprimer cet appareil
+Unlink and delete this device?	إلغاء ربط هذا الجهاز وحذفه؟	Délier et supprimer cet appareil ?
+all its links are closed, it is removed from Linked devices and its code is deleted. To use it again, link it by code (Settings 14.6 and 14.7). The Android Bluetooth pairing stays until you forget it in Android settings.	تُغلق جميع روابطه ويُحذف من الأجهزة المرتبطة ويُحذف رمزه. لاستخدامه مجددًا اربطه بالرمز (الإعدادات 14.6 و11.7). يبقى اقتران بلوتوث أندرويد حتى تنساه من إعدادات أندرويد.	toutes ses liaisons sont fermées, il est retiré de Appareils liés et son code est supprimé. Pour l'utiliser de nouveau, liez-le par code (Réglages 14.6 et 14.7). L'appairage Bluetooth d'Android reste jusqu'à ce que vous l'oubliiez dans les réglages Android.
+Let the linked master control me (slave)	دع الـ master المرتبط يتحكم بي (slave)	Laisser le master lié me contrôler (slave)
+Send a map download to the linked slave	إرسال تنزيل خريطة إلى الـ slave المرتبط	Envoyer un téléchargement de carte au slave lié
+Stop the trip on the linked slave	إيقاف الرحلة على الـ slave المرتبط	Arrêter le trajet sur le slave lié
+Shut off Nova on the linked slave	إغلاق نوفا على الـ slave المرتبط	Éteindre Nova sur le slave lié
+Around my position or around Home	حول موقعي أو حول المنزل	Autour de ma position ou autour du domicile
+Around my position	حول موقعي	Autour de ma position
+Download for the linked slave	تنزيل للـ slave المرتبط	Téléchargement pour le slave lié
+Use the master's position first	استخدم موقع الـ master أولاً	Utiliser d'abord la position du master
+Share my internet: this device is the MASTER (it has internet)	مشاركة إنترنتي: هذا الجهاز هو MASTER (لديه إنترنت)	Partager mon internet : cet appareil est le MASTER (il a internet)
+Use internet through Nova: this device is the SLAVE (no internet)	استخدام الإنترنت عبر نوفا: هذا الجهاز هو SLAVE (بدون إنترنت)	Utiliser internet via Nova : cet appareil est le SLAVE (sans internet)
+Use the master's internet first (even when this device has internet)	استخدم إنترنت الـ master أولاً (حتى لو كان لدى هذا الجهاز إنترنت)	Utiliser d'abord l'internet du master (même si cet appareil a internet)
+Take internet from Nova only when this device (slave) has none of its own	خذ الإنترنت من نوفا فقط عندما لا يملك هذا الجهاز (slave) إنترنتاً خاصاً به	Prendre internet de Nova seulement quand cet appareil (slave) n'a pas le sien
+Linked devices	الأجهزة المرتبطة	Appareils liés
+Trusted, share my internet (master), use a master's internet (slave), per device	موثوق، مشاركة إنترنتي (master)، استخدام إنترنت master (slave)، لكل جهاز	De confiance, partager mon internet (master), utiliser l'internet d'un master (slave), par appareil
+Devices that linked with {me} over the Car link. A code link is encrypted by Nova; a paired link is not. MASTER is the device that shares its internet or gives commands; SLAVE is the device that uses the internet or follows commands.	الأجهزة التي ارتبطت مع {me} عبر Car link. الربط بالرمز مشفّر من نوفا والربط بالاقتران غير مشفّر. الـ MASTER هو الجهاز الذي يشارك إنترنته أو يعطي الأوامر، والـ SLAVE هو الجهاز الذي يستخدم الإنترنت أو ينفذ الأوامر.	Appareils liés à {me} par Car link. Un lien par code est chiffré par Nova, un lien jumelé ne l'est pas. Le MASTER est l'appareil qui partage son internet ou donne les commandes ; le SLAVE est celui qui utilise l'internet ou suit les commandes.
+No device has linked yet.	لم يرتبط أي جهاز بعد.	Aucun appareil n'est encore lié.
+Internet: {me} = MASTER, {n} = SLAVE	الإنترنت: {me} = MASTER، {n} = SLAVE	Internet : {me} = MASTER, {n} = SLAVE
+Internet: {me} = SLAVE, {n} = MASTER	الإنترنت: {me} = SLAVE، {n} = MASTER	Internet : {me} = SLAVE, {n} = MASTER
+Control: {n} = MASTER, {me} = SLAVE	التحكم: {n} = MASTER، {me} = SLAVE	Contrôle : {n} = MASTER, {me} = SLAVE
+No master or slave role set yet.	لم يتم تحديد دور master أو slave بعد.	Aucun rôle master ou slave défini pour l'instant.
+Trust {n}?	هل تثق بـ {n}؟	Faire confiance à {n} ?
+{n}: it can send you files and receive yours without asking, in both ways, over the encrypted link (Settings 16.1 must be on). Received files are only saved, never opened. Trust only a device that is yours.	{n}: يمكنه إرسال ملفات إليك واستقبال ملفاتك دون سؤال، في الاتجاهين، عبر الرابط المشفّر (يجب تشغيل 16.1). الملفات المستلمة تُحفظ فقط ولا تُفتح أبداً. ثق فقط بجهاز يخصك.	{n} : il peut vous envoyer des fichiers et recevoir les vôtres sans demander, dans les deux sens, par le lien chiffré (le réglage 16.1 doit être activé). Les fichiers reçus sont seulement enregistrés, jamais ouverts. Ne faites confiance qu'à un appareil à vous.
+Share my internet with {n} (slave)	مشاركة إنترنتي مع {n} (slave)	Partager mon internet avec {n} (slave)
+I am the MASTER: it may use my internet for Nova's own requests (search, routes, traffic, AI). Needs Trusted, Settings 16.4 on, and the encrypted code link. Off by default.	أنا الـ MASTER: يمكنه استخدام إنترنتي لطلبات نوفا فقط (البحث، المسارات، الازدحام، الذكاء الاصطناعي). يتطلب الثقة وتشغيل 16.4 والرابط المشفّر بالرمز. مطفأ افتراضياً.	Je suis le MASTER : il peut utiliser mon internet pour les requêtes de Nova (recherche, itinéraires, trafic, IA). Nécessite Confiance, le réglage 16.4 activé et le lien chiffré par code. Désactivé par défaut.
+Share your internet with {n}?	هل تشارك إنترنتك مع {n}؟	Partager votre internet avec {n} ?
+{n} (slave) can send Nova's own web requests (search, routes, traffic, AI) through my internet (master). This uses my data plan. Nothing else on that device gets internet.	{n} (slave) يمكنه إرسال طلبات نوفا فقط (البحث، المسارات، الازدحام، الذكاء الاصطناعي) عبر إنترنتي (master). هذا يستهلك باقة بياناتي. لا شيء آخر على ذلك الجهاز يحصل على إنترنت.	{n} (slave) peut envoyer les requêtes web de Nova (recherche, itinéraires, trafic, IA) par mon internet (master). Cela utilise mon forfait de données. Rien d'autre sur cet appareil n'obtient internet.
+Use the internet of {n} (master)	استخدام إنترنت {n} (master)	Utiliser l'internet de {n} (master)
+I am the SLAVE: when I have no internet, Nova's own requests go through that device (it must share with me). Needs Trusted and Settings 16.4 on.	أنا الـ SLAVE: عندما لا يكون لدي إنترنت تمر طلبات نوفا عبر ذلك الجهاز (يجب أن يشاركني). يتطلب الثقة وتشغيل 16.4.	Je suis le SLAVE : quand je n'ai pas d'internet, les requêtes de Nova passent par cet appareil (il doit partager avec moi). Nécessite Confiance et le réglage 16.4 activé.
+Let {n} (master) control me (slave)	السماح لـ {n} (master) بالتحكم بي (slave)	Laisser {n} (master) me contrôler (slave)
+Forget {n}	نسيان {n}	Oublier {n}
+Forget {n}?	هل تنسى {n}؟	Oublier {n} ?
+{n} is removed from this list and its code is deleted. To use it again, link it by code (Settings 14.6 and 14.7).	تتم إزالة {n} من هذه القائمة ويُحذف رمزه. لاستخدامه مجدداً اربطه بالرمز (الإعدادات 14.6 و 14.7).	{n} est retiré de cette liste et son code est supprimé. Pour le réutiliser, liez-le par code (réglages 14.6 et 14.7).
+Files move both ways without asking, only over the encrypted code link. Trust only your own devices.	تنتقل الملفات في الاتجاهين دون سؤال، فقط عبر الرابط المشفّر بالرمز. ثق فقط بأجهزتك أنت.	Les fichiers circulent dans les deux sens sans demander, seulement par le lien chiffré par code. Ne faites confiance qu'à vos propres appareils.
+Link this device by code first (Settings 14.6 and 14.7, or 14.20 and 14.21).	اربط هذا الجهاز بالرمز أولاً (الإعدادات 14.6 و 14.7 أو 14.20 و 14.21).	Liez d'abord cet appareil par code (réglages 14.6 et 14.7, ou 14.20 et 14.21).
+Trust this device first (switch above).	ثق بهذا الجهاز أولاً (المفتاح أعلاه).	Faites d'abord confiance à cet appareil (interrupteur ci-dessus).
+Send to a Nova device	إرسال إلى جهاز نوفا	Envoyer à un appareil Nova
+Devices of my room	أجهزة غرفتي	Appareils de ma salle
+Nearby Nova devices on this Wi-Fi	أجهزة نوفا القريبة على هذا الـ Wi-Fi	Appareils Nova proches sur ce Wi-Fi
+No device in the room yet (Car link, Settings 14).	لا يوجد جهاز في الغرفة بعد (Car link، الإعدادات 14).	Aucun appareil dans la salle pour l'instant (Car link, réglages 14).
+not trusted yet (Linked devices, Settings 16.7)	غير موثوق بعد (الأجهزة المرتبطة، الإعدادات 16.7)	pas encore de confiance (Appareils liés, réglages 16.7)
+not connected now: it is sent as soon as the device connects	غير متصل الآن: يُرسل فور اتصال الجهاز	pas connecté maintenant : envoyé dès que l'appareil se connecte
+Files go over Wi-Fi: both devices must be on the same Wi-Fi or hotspot.	تنتقل الملفات عبر Wi-Fi: يجب أن يكون الجهازان على نفس الـ Wi-Fi أو نقطة الاتصال.	Les fichiers passent par Wi-Fi : les deux appareils doivent être sur le même Wi-Fi ou point d'accès.
+Link is off. Switch it on (the Link button on the map or Settings 14.1) to find nearby Nova devices.	Link مطفأ. شغّله (زر Link على الخريطة أو الإعدادات 14.1) للعثور على أجهزة نوفا القريبة.	Link est désactivé. Activez-le (bouton Link sur la carte ou réglage 14.1) pour trouver les appareils Nova proches.
+No nearby Nova device found yet. The other device needs Nova open with this build, Link on, 'Receive files from nearby devices' (14.36) on, and the same Wi-Fi.	لم يتم العثور على جهاز نوفا قريب بعد. يحتاج الجهاز الآخر إلى نوفا مفتوح بهذا الإصدار وتشغيل Link وتشغيل 'استقبال الملفات من الأجهزة القريبة' (14.36) ونفس الـ Wi-Fi.	Aucun appareil Nova proche trouvé. L'autre appareil doit avoir Nova ouvert avec cette version, Link activé, « Recevoir des fichiers des appareils proches » (14.36) activé, et le même Wi-Fi.
+Nearby on Wi-Fi	قريب على Wi-Fi	Proche sur Wi-Fi
+needs a code	يحتاج رمزاً	code nécessaire
+The other device shows a 6-digit code and you type it here. The file is encrypted and only saved there, never opened.	يعرض الجهاز الآخر رمزاً من 6 أرقام وتكتبه هنا. الملف مشفّر ويُحفظ هناك فقط ولا يُفتح أبداً.	L'autre appareil affiche un code à 6 chiffres que vous tapez ici. Le fichier est chiffré et seulement enregistré là-bas, jamais ouvert.
+A nearby send is already running.	هناك إرسال قريب قيد التنفيذ.	Un envoi à proximité est déjà en cours.
+The other device will show a 6-digit code. Type it here to send. The file is only saved there; Nova never opens it.	سيعرض الجهاز الآخر رمزاً من 6 أرقام. اكتبه هنا للإرسال. يُحفظ الملف هناك فقط ولا تفتحه نوفا أبداً.	L'autre appareil affichera un code à 6 chiffres. Tapez-le ici pour envoyer. Le fichier est seulement enregistré là-bas ; Nova ne l'ouvre jamais.
+Preparing	جارٍ التحضير	Préparation
+Waiting for the code shown on	بانتظار الرمز المعروض على	En attente du code affiché sur
+Checking the code…	جارٍ التحقق من الرمز…	Vérification du code…
+Sending to	جارٍ الإرسال إلى	Envoi à
+Waiting for	بانتظار	En attente de
+to save it	ليحفظه	pour l'enregistrer
+Sent to	تم الإرسال إلى	Envoyé à
+It is saved in its Download/NovaNavigation/Received folder.	حُفظ في مجلد Download/NovaNavigation/Received لديه.	Il est enregistré dans son dossier Download/NovaNavigation/Received.
+Type the 6-digit code shown on	اكتب الرمز المكوّن من 6 أرقام المعروض على	Tapez le code à 6 chiffres affiché sur
+tries left	محاولات متبقية	essais restants
+Nova device	جهاز نوفا	Appareil Nova
+wants to send you a file	يريد إرسال ملف إليك	veut vous envoyer un fichier
+Open Nova to see the code. It works for 2 minutes.	افتح نوفا لرؤية الرمز. يعمل لمدة دقيقتين.	Ouvrez Nova pour voir le code. Il est valable 2 minutes.
+If you know this device and expect the file, tell it this code. The code works once and for 2 minutes.	إذا كنت تعرف هذا الجهاز وتتوقع الملف فأخبره بهذا الرمز. يعمل الرمز مرة واحدة ولمدة دقيقتين.	Si vous connaissez cet appareil et attendez le fichier, donnez-lui ce code. Le code ne marche qu'une fois et pendant 2 minutes.
+The file is only saved in Download/NovaNavigation/Received. Nova never opens it or installs it. If you do not know this device, tap Decline.	يُحفظ الملف فقط في Download/NovaNavigation/Received. لا تفتحه نوفا ولا تثبّته أبداً. إذا كنت لا تعرف هذا الجهاز فاضغط رفض.	Le fichier est seulement enregistré dans Download/NovaNavigation/Received. Nova ne l'ouvre ni ne l'installe jamais. Si vous ne connaissez pas cet appareil, touchez Refuser.
+Received from	استُلم من	Reçu de
+Saved in Download/NovaNavigation/Received. Nova does not open it or install it.	حُفظ في Download/NovaNavigation/Received. لا تفتحه نوفا ولا تثبّته.	Enregistré dans Download/NovaNavigation/Received. Nova ne l'ouvre ni ne l'installe.
+Receive files from nearby devices (same Wi-Fi, a 6-digit code every time)	استقبال الملفات من الأجهزة القريبة (نفس الـ Wi-Fi، رمز من 6 أرقام كل مرة)	Recevoir des fichiers des appareils proches (même Wi-Fi, un code à 6 chiffres à chaque fois)
+The car link, Nova Share and the nearby announcements stop. Nothing is sent while it is off, and the battery use is lower. Every device that is connected now (master or slave, for example the car box) will be disconnected, and receiving files from nearby devices stops.	يتوقف Car link و Nova Share وإعلانات الأجهزة القريبة. لا يُرسل شيء وهو مطفأ ويقل استهلاك البطارية. كل جهاز متصل الآن (master أو slave، مثل صندوق السيارة) سيُفصل، ويتوقف استقبال الملفات من الأجهزة القريبة.	Le lien voiture, Nova Share et les annonces de proximité s'arrêtent. Rien n'est envoyé tant qu'il est désactivé, et la batterie est moins sollicitée. Tout appareil connecté maintenant (master ou slave, par exemple le boîtier voiture) sera déconnecté, et la réception de fichiers des appareils proches s'arrête.

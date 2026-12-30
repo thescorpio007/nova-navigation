@@ -608,6 +608,9 @@ object Prefs {
     /** Build 165: this phone is seen by other Nova phones nearby (14.35), on by default. */
     fun nearbyVisible(c: Context) = sp(c).getBoolean("nearby_visible", true)
     fun setNearbyVisible(c: Context, v: Boolean) = sp(c).edit().putBoolean("nearby_visible", v).apply()
+    /** Build 200: this device receives files from nearby Nova devices on the same Wi-Fi (14.36), on by default; every file still needs the 6-digit code. */
+    fun nearbyRecv(c: Context) = sp(c).getBoolean("nearby_recv", true)
+    fun setNearbyRecv(c: Context, v: Boolean) = sp(c).edit().putBoolean("nearby_recv", v).apply()
     fun netShareOn(c: Context) = sp(c).getBoolean("net_share", false)
     fun setNetShareOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share", v).apply()
     fun ftWifi(c: Context) = sp(c).getBoolean("ft_wifi", true)
