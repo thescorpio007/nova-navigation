@@ -74,7 +74,7 @@ object WebReader {
         val prov = Prefs.aiProvider(c)
         // 1. a short search phrase
         var q = question.trim()
-        val sq = Ai.ask(c, "Write ONE short web search phrase (2 to 7 words, English, no quotes, no other words) for this question: \"$question\"", prov, "Reply with the phrase only. This overrides the length rules.")
+        val sq = Ai.askAuto(c, "Write ONE short web search phrase (2 to 7 words, English, no quotes, no other words) for this question: \"$question\"", prov, "Reply with the phrase only. This overrides the length rules.").out
         sq.answer?.lines()?.firstOrNull { it.isNotBlank() }?.trim()?.trim('"')?.takeIf { it.length in 3..90 }?.let { q = it }
         if (sq.answer == null && sq.error != null && sq.allFailed) return Answer(null, sq.error, emptyList(), true)
         NovaLog.info("WEB", "Web question searched as: ${q.take(60)}")
@@ -92,7 +92,7 @@ object WebReader {
         }
         val prompt = "Answer the question ONLY from the numbered texts below. Name the source numbers like [1]. If the texts do not contain the answer, say exactly: not found in the texts I read. " +
             "Never use your own memory for facts, numbers, times, prices or opening hours.\nQuestion: $question\n\nTEXTS:\n$sb"
-        val o = Ai.ask(c, prompt, prov, "Answer in at most 5 short sentences. This overrides the length rules.")
+        val o = Ai.askAuto(c, prompt, prov, "Answer in at most 5 short sentences. This overrides the length rules.").out
         val t = o.answer ?: return Answer(null, o.error ?: "No answer.", used, o.allFailed)
         return Answer(t, null, used)
     }

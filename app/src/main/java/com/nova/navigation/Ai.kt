@@ -334,6 +334,21 @@ object Ai {
         return Outcome(null, msg, true)
     }
 
+    class Auto(val out: Outcome, val by: String?)
+
+    /** Build 210: asks the chosen assistant; when it fails (limit, refused, empty answer) and "ask before switching" is off, the next assistant with a working key answers. */
+    fun askAuto(c: Ctx, question: String, provider: String = Prefs.aiProvider(c), extra: String? = null): Auto {
+        val o = ask(c, question, provider, extra)
+        if (o.answer != null) return Auto(o, null)
+        val retry = o.allFailed || (o.error?.contains("empty", true) == true)
+        if (!retry || Prefs.aiAskSwitch(c)) return Auto(o, null)
+        for (a in alternatives(c, provider)) {
+            val o2 = ask(c, question, a, extra)
+            if (o2.answer != null) { NovaLog.info("AI", "${label(provider)} failed; ${label(a)} answered"); return Auto(o2, a) }
+        }
+        return Auto(o, null)
+    }
+
     /** Other assistants that have at least one key that is not refused or resting. */
     fun alternatives(c: Ctx, current: String): List<String> {
         val now = System.currentTimeMillis()

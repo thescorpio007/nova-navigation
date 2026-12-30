@@ -9,6 +9,20 @@ import org.json.JSONObject
  * itself and asks the map data for the places within a few km of the route line. The AI is only used to read the spoken request.
  */
 object RouteSearch {
+    /** Build 210: shown in the waiting bubble of Ask AI while the map servers are retried. */
+    @Volatile var onNote: ((String) -> Unit)? = null
+    private val chunkCache = HashMap<String, org.json.JSONArray>()
+
+    private fun overpass(q: String): org.json.JSONArray? {
+        synchronized(chunkCache) { chunkCache[q]?.let { return it } }
+        for (n in 1..3) {
+            val a = Overpass.run("ROUTESEARCH", q)
+            if (a != null) { synchronized(chunkCache) { if (chunkCache.size > 80) chunkCache.clear(); chunkCache[q] = a }; return a }
+            if (n < 3) { onNote?.invoke(T.t("Map data busy. Retrying") + " (" + (n + 1) + " / 3)…"); try { Thread.sleep(3000L * n) } catch (_: InterruptedException) { } }
+        }
+        return null
+    }
+
     private val what = Regex("(mosque|masjid|prayer|petrol|gas station|fuel|hospital|clinic|pharmac|restaurant|cafe|atm|bank|charging|supermarket|toilet|parking|car wash|garage|مسجد|مساجد|جامع|بنزين|محطة وقود|مستشفى|صيدلية|مطعم|مقهى|صراف|بنك|شحن|سوبرماركت|بقالة|حمام|دورة مياه|موقف|مواقف|مغسلة|ورشة|mosqu|essence|carburant|hôpital|pharmacie|toilettes|supermarché|distributeur|lavage)", RegexOption.IGNORE_CASE)
     private val range = Regex("(\\bfrom\\b.*\\b(to|until|till)\\b|\\bbetween\\b.*\\band\\b|\\b(on|in) (the|my) way\\b|\\balong\\b|\\bto\\b.*\\bon the road\\b|من .* (إلى|الى|لـ)|(على|في|ب)\\s*(ال)?طريق|\\bde\\b.* \\bà\\b|sur la route|sur mon chemin)", RegexOption.IGNORE_CASE)
 
@@ -51,7 +65,7 @@ object RouteSearch {
             "\"from\" is the place where the route starts (empty when the request does not say, meaning the current position). \"to\" is where it ends. " +
             "\"what\" is the kind of place wanted, exactly one of: $keys (use mosque for mosques and prayer places, fuel for petrol stations). " +
             "Use the place names as spoken. Request: \"$text\""
-        val o = Ai.ask(c, q, Prefs.aiProvider(c), "Reply with JSON only. This overrides the length rules.")
+        val o = Ai.askAuto(c, q, Prefs.aiProvider(c), "Reply with JSON only. This overrides the length rules.").out
         val ans = o.answer ?: return fail(o.error ?: "The assistant could not read the request.", o.allFailed)
         var from = ""; var to = ""; var whatKey = ""
         try {
@@ -97,8 +111,8 @@ object RouteSearch {
             val sb = StringBuilder("[out:json][timeout:60];(")
             for (qq in cat.q) sb.append("nwr").append(qq).append("(around:").append(rad).append(",").append(Overpass.pts(part)).append(");")
             sb.append(");out tags center 3000;")
-            val els = Overpass.run("ROUTESEARCH", sb.toString())
-                ?: return null to "The map data servers are busy. Try again in a moment."
+            val els = overpass(sb.toString())
+                ?: return null to "The map data servers (OpenStreetMap) are busy after 3 tries. Tap Retry in a moment."
             for (i in 0 until els.length()) {
                 val e = els.getJSONObject(i)
                 if (seen.add(e.optString("type") + e.optLong("id"))) all.add(e)

@@ -40,7 +40,7 @@ object TripPlan {
             "\"to\" is the FINAL destination only. \"stops\" lists, in the order wanted, the extra stops to make on the way, each exactly one of: $keys " +
             "(mosque for praying, fuel for petrol). The destination itself is NEVER a stop. Do not invent places. " +
             "\"understood\" is one short sentence, in the language of the request, saying what you understood (final destination and which stops). Request: \"$text\""
-        val o = Ai.ask(c, q, Prefs.aiProvider(c), "Reply with JSON only. This overrides the length rules.")
+        val o = Ai.askAuto(c, q, Prefs.aiProvider(c), "Reply with JSON only. This overrides the length rules.").out
         val ans = o.answer ?: return fail(o.error ?: "The assistant could not read the request.", o.allFailed)
         var from = ""; var to = ""; var understood = ""
         val kinds = ArrayList<String>()

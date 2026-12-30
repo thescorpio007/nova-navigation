@@ -178,7 +178,17 @@ class AskActivity : NovaActivity() {
         input = NEditText(this).apply {
             hint = "Ask a question"; textSize = 17f; setTextColor(p.text); setHintTextColor(p.sub)
             background = Ui.round(p.chip, dp(24).toFloat()); setPadding(dp(16), dp(10), dp(16), dp(10))
-            maxLines = 3
+            val short = resources.configuration.screenHeightDp < 520
+            minLines = if (short) 2 else 5; maxLines = if (short) 4 else 10
+            gravity = Gravity.TOP or Gravity.START
+            isVerticalScrollBarEnabled = true; isScrollbarFadingEnabled = false
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            movementMethod = android.text.method.ScrollingMovementMethod.getInstance()
+            setOnTouchListener { v, ev ->
+                v.parent?.requestDisallowInterceptTouchEvent(true)
+                if (ev.action == android.view.MotionEvent.ACTION_UP) v.parent?.requestDisallowInterceptTouchEvent(false)
+                false
+            }
         }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(NTextView(this).apply {
@@ -263,6 +273,11 @@ class AskActivity : NovaActivity() {
         if (busy) return
         busy = true
         bubble(shown, true)
+        chat.addView(NTextView(this).apply {
+            text = "↻ " + T.t("Retry"); textSize = 14f; setTextColor(Color.BLACK); setTypeface(typeface, Typeface.BOLD)
+            background = Ui.round(Color.parseColor("#FFB300"), dp(14).toFloat()); setPadding(dp(14), dp(5), dp(14), dp(5))
+            setOnClickListener { if (!busy) go(shown, task, webMode) else Toast.makeText(this@AskActivity, T.t("Wait for the answer first."), Toast.LENGTH_SHORT).show() }
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4); gravity = Gravity.END })
         bubble("…", false)
         val waiting = chat.getChildAt(chat.childCount - 1)
         val prov = Prefs.aiProvider(this)
@@ -272,11 +287,13 @@ class AskActivity : NovaActivity() {
             var along: AlongMap.Found? = null
             var plan: TripPlan.Plan? = null
             var planRes: TripPlan.Result? = null
+            var by: String? = null
+            RouteSearch.onNote = { m -> runOnUiThread { (waiting as? TextView)?.text = m } }
             var web: WebReader.Answer? = null
             if (task != null) {
                 val pr = AiSupport.prepare(this, task)
                 if (pr.question == null) out = Ai.Outcome(pr.problem, null)
-                else { q = pr.question; out = Ai.ask(this, q, prov) }
+                else { q = pr.question; val au = Ai.askAuto(this, q, prov); by = au.by; out = au.out }
             } else if (webMode || Regex("^\\s*(web|search|google)\\s*:", RegexOption.IGNORE_CASE).containsMatchIn(q)) {
                 val wq = q.replace(Regex("^\\s*(web|search|google)\\s*:", RegexOption.IGNORE_CASE), "").trim()
                 val wa = try { WebReader.ask(this, wq) } catch (e: Throwable) { NovaLog.error("WEB", "Web answer failed", e); WebReader.Answer(null, "The web search failed: " + (e.message ?: e.javaClass.simpleName), emptyList()) }
@@ -294,11 +311,12 @@ class AskActivity : NovaActivity() {
             }
             else if (LiveFacts.wants(q)) {
                 val sh = try { LiveFacts.sheet(this) } catch (e: Throwable) { NovaLog.warn("LIVE", "Live facts failed: ${e.javaClass.simpleName}"); null }
-                out = Ai.ask(this, q, prov, sh)
+                val au = Ai.askAuto(this, q, prov, sh); by = au.by; out = au.out
             }
-            else out = Ai.ask(this, q, prov)
+            else { val au = Ai.askAuto(this, q, prov); by = au.by; out = au.out }
             runOnUiThread {
                 busy = false
+                RouteSearch.onNote = null
                 chat.removeView(waiting)
                 val af = along
                 val pl = plan
@@ -309,7 +327,7 @@ class AskActivity : NovaActivity() {
                     AlongMap.set(af)
                     alongCard(af)
                 } else if (out.answer != null) {
-                    bubble(out.answer, false)
+                    bubble(out.answer + (if (by != null) "\n(" + T.t("Answered by") + " " + Ai.label(by!!) + ")" else ""), false)
                     if (wb != null) sourcesCard(wb.sources)
                     if (voiceIsOn()) voice?.speak(out.answer)
                 } else {

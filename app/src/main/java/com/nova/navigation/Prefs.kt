@@ -358,7 +358,7 @@ object Prefs {
     fun setAiModelList(c: Context, p: String, v: List<String>) =
         sp(c).edit().putString("ai_models_$p", JSONArray(v).toString()).apply()
     /** Ask before using another assistant when the chosen one has no working key left. */
-    fun aiAskSwitch(c: Context) = sp(c).getBoolean("ai_ask_switch", true)
+    fun aiAskSwitch(c: Context) = sp(c).getBoolean("ai_ask_switch", false)   // build 210: default is automatic switching
     fun setAiAskSwitch(c: Context, v: Boolean) = sp(c).edit().putBoolean("ai_ask_switch", v).apply()
     /** Short card on the driving screen when Nova detects a real problem (nothing is spoken). */
     fun aiCard(c: Context) = sp(c).getBoolean("ai_card", true)
