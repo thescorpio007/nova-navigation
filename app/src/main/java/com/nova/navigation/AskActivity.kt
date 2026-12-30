@@ -163,6 +163,15 @@ class AskActivity : NovaActivity() {
                     setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { go(T.t(l), t) }
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
             }
+        tasks.addView(NTextView(this).apply {
+            text = T.t("Search the web"); textSize = 14f; setTextColor(Color.BLACK); background = Ui.round(p.accent, dp(16).toFloat())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener {
+                val wq = input.text.toString().trim()
+                if (wq.isEmpty()) Toast.makeText(this@AskActivity, T.t("Type your question first, then tap Search the web."), Toast.LENGTH_LONG).show()
+                else { input.setText(""); go(wq, null, true) }
+            }
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         col.addView(android.widget.HorizontalScrollView(this).apply { addView(tasks) })
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(10)) }
@@ -187,7 +196,7 @@ class AskActivity : NovaActivity() {
         })
         col.addView(row)
         col.addView(NTextView(this).apply {
-            text = "Answers can be wrong. No live traffic, cameras or opening hours. " + BuildInfo.footer(context)
+            text = "Answers can be wrong. Live facts (traffic, weather, prayer times) come only from the sources named in the answer. Cameras and queues are not known. " + BuildInfo.footer(context)
             textSize = 11f; setTextColor(p.sub); gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), dp(10))
         })
         setContentView(col)
@@ -250,7 +259,7 @@ class AskActivity : NovaActivity() {
     }
 
     /** A typed or spoken question, or one of the four ready tasks (facts are collected first). */
-    private fun go(shown: String, task: String?) {
+    private fun go(shown: String, task: String?, webMode: Boolean = false) {
         if (busy) return
         busy = true
         bubble(shown, true)
@@ -261,25 +270,47 @@ class AskActivity : NovaActivity() {
             var q = shown
             val out: Ai.Outcome
             var along: AlongMap.Found? = null
+            var plan: TripPlan.Plan? = null
+            var planRes: TripPlan.Result? = null
+            var web: WebReader.Answer? = null
             if (task != null) {
                 val pr = AiSupport.prepare(this, task)
                 if (pr.question == null) out = Ai.Outcome(pr.problem, null)
                 else { q = pr.question; out = Ai.ask(this, q, prov) }
+            } else if (webMode || Regex("^\\s*(web|search|google)\\s*:", RegexOption.IGNORE_CASE).containsMatchIn(q)) {
+                val wq = q.replace(Regex("^\\s*(web|search|google)\\s*:", RegexOption.IGNORE_CASE), "").trim()
+                val wa = try { WebReader.ask(this, wq) } catch (e: Throwable) { NovaLog.error("WEB", "Web answer failed", e); WebReader.Answer(null, "The web search failed: " + (e.message ?: e.javaClass.simpleName), emptyList()) }
+                web = wa
+                out = Ai.Outcome(wa.text, wa.error, wa.allFailed)
+            } else if (TripPlan.wantsPlan(q) && run {
+                    val tr = try { TripPlan.plan(this, q) } catch (e: Throwable) { NovaLog.error("TRIPPLAN", "Trip plan failed", e); TripPlan.Result(null, "The trip plan failed: " + (e.message ?: e.javaClass.simpleName)) }
+                    if (tr.fallback) false else { plan = tr.plan; planRes = tr; true }
+                }) {
+                out = Ai.Outcome(null, planRes?.error, planRes?.allFailed ?: false)
             } else if (RouteSearch.looksLike(q)) {
                 val rr = try { RouteSearch.find(this, q) } catch (e: Throwable) { NovaLog.error("ROUTESEARCH", "Search along the route failed", e); RouteSearch.Result(null, "The search along the route failed: " + (e.message ?: e.javaClass.simpleName)) }
                 along = rr.found
                 out = Ai.Outcome(null, rr.error, rr.allFailed)
+            }
+            else if (LiveFacts.wants(q)) {
+                val sh = try { LiveFacts.sheet(this) } catch (e: Throwable) { NovaLog.warn("LIVE", "Live facts failed: ${e.javaClass.simpleName}"); null }
+                out = Ai.ask(this, q, prov, sh)
             }
             else out = Ai.ask(this, q, prov)
             runOnUiThread {
                 busy = false
                 chat.removeView(waiting)
                 val af = along
-                if (af != null) {
+                val pl = plan
+                val wb = web
+                if (pl != null) {
+                    planCard(pl)
+                } else if (af != null) {
                     AlongMap.set(af)
                     alongCard(af)
                 } else if (out.answer != null) {
                     bubble(out.answer, false)
+                    if (wb != null) sourcesCard(wb.sources)
                     if (voiceIsOn()) voice?.speak(out.answer)
                 } else {
                     bubble(out.error ?: "No answer.", false)
@@ -331,6 +362,94 @@ class AskActivity : NovaActivity() {
             if (alongShown >= f.hits.size) more.visibility = View.GONE
             else { more.visibility = View.VISIBLE; more.text = T.t("Show more") + " (" + (f.hits.size - alongShown) + ")" }
         }
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    // ---- Build 209: the trip plan card (stops chosen from Nova's map data and calculated prayer times)
+    private var planBox: LinearLayout? = null
+
+    private fun hmText(ms: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(ms))
+
+    private fun planFill(box: LinearLayout, pl: TripPlan.Plan) {
+        box.removeAllViews()
+        val now = System.currentTimeMillis()
+        val drive = Math.round(pl.route.durationS / 60.0).toInt()
+        val stay = pl.stops.sumOf { it.stayMin }
+        box.addView(NTextView(this).apply {
+            text = (if (pl.understood.isNotBlank()) T.t("I understood") + ": " + pl.understood + "\n" else "") +
+                (pl.origin?.name ?: T.t("Your position")) + " → " + pl.dest.name + "\n" +
+                AlongMap.km(pl.route.distanceM / 1000.0) + " " + T.t("km") + " · " + T.t("driving") + " " + AlongMap.timeText(drive) +
+                " + " + T.t("stops") + " " + AlongMap.timeText(stay) + " = " + AlongMap.timeText(drive + stay) + " · " + T.t("arrive about") + " " + hmText(now + (drive + stay) * 60000L)
+            textSize = 16f; setTextColor(p.text); setTypeface(typeface, Typeface.BOLD)
+        })
+        pl.stops.forEachIndexed { i, s ->
+            val h = s.current
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = Ui.round(p.chip, dp(12).toFloat()); setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            row.addView(NTextView(this).apply {
+                text = (i + 1).toString() + ". " + s.cat.emoji + " " + T.t(s.cat.title) + " · " + h.name + "\n" + AlongMap.lineFor(h) +
+                    "\n" + (if (h === s.pick) s.note else T.t("Chosen by you") + " · " + (if (h.hours == null) T.t("hours not known") else T.t("hours") + ": " + h.hours))
+                textSize = 15f; setTextColor(p.text)
+            })
+            if (s.alts.isNotEmpty()) row.addView(NTextView(this).apply {
+                text = T.t("Other") + " (" + s.alts.size + ")"; textSize = 14f; setTextColor(Color.BLACK); gravity = Gravity.CENTER
+                background = Ui.round(p.accent, dp(14).toFloat()); setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener {
+                    val names = (listOf(s.pick) + s.alts).map { a -> a.name + " · " + AlongMap.km(a.alongKm) + " " + T.t("km") + " · " + "%.1f".format(java.util.Locale.US, a.offKm) + " " + T.t("km") + " " + T.t("off the road") }
+                    android.app.AlertDialog.Builder(this@AskActivity).setTitle(T.t(s.cat.title))
+                        .setItems(names.toTypedArray()) { _, which -> s.current = (listOf(s.pick) + s.alts)[which]; planBox?.let { planFill(it, pl) } }
+                        .setNegativeButton(T.t("Cancel"), null).show()
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        if (pl.missing.isNotEmpty()) box.addView(NTextView(this).apply {
+            text = T.t("Not found in the map data") + ": " + pl.missing.joinToString(", ") { T.t(it) }; textSize = 14f; setTextColor(p.sub); setPadding(0, dp(6), 0, 0)
+        })
+        pl.extra?.let { ex -> box.addView(NTextView(this).apply { text = ex; textSize = 14f; setTextColor(p.text); setPadding(0, dp(8), 0, 0) }) }
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(4)) }
+        btns.addView(NButton(this).apply {
+            text = "Show on the map"; isAllCaps = false
+            setOnClickListener { val f = TripPlan.toFound(pl); AlongMap.set(f); alongOpenMain("show") }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(btns)
+        box.addView(NTextView(this).apply {
+            text = T.t("Plan with my stops") + " (" + pl.stops.size + ")"; textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.BLACK); setTypeface(typeface, Typeface.BOLD)
+            background = Ui.round(p.accent, dp(16).toFloat()); setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { val f = TripPlan.toFound(pl); AlongMap.set(f); AlongMap.chosen.addAll(f.hits); alongOpenMain("plan") }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+        box.addView(NTextView(this).apply {
+            text = T.t("Stops are chosen from the map data (OpenStreetMap) and prayer times calculated in Nova. Queues and crowds are not known. Check the stops before you go.")
+            textSize = 12f; setTextColor(p.sub); setPadding(0, dp(6), 0, 0)
+        })
+    }
+
+    private fun planCard(pl: TripPlan.Plan) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = Ui.round(p.card, dp(16).toFloat()); setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        planBox = card
+        planFill(card, pl)
+        chat.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        if (voiceIsOn()) voice?.speak(pl.understood.ifBlank { pl.dest.name } + ". " + pl.stops.joinToString(", ") { T.t(it.cat.title) + " " + it.current.name })
+    }
+
+    /** Build 210: the pages the web answer was read from; tap to open in the browser. */
+    private fun sourcesCard(srcs: List<WebReader.Src>) {
+        if (srcs.isEmpty()) return
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = Ui.round(p.card, dp(16).toFloat()); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        card.addView(NTextView(this).apply { text = T.t("Read from"); textSize = 13f; setTextColor(p.sub) })
+        srcs.forEachIndexed { i, s ->
+            card.addView(NTextView(this).apply {
+                text = "[" + (i + 1) + "] " + s.title; textSize = 14f; setTextColor(p.text); setPadding(0, dp(6), 0, dp(2))
+                setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(s.url))) } catch (_: Throwable) { } }
+            })
+        }
+        chat.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 

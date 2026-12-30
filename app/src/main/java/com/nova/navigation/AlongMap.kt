@@ -26,7 +26,7 @@ import com.mapbox.maps.extension.style.sources.getSourceAs
  * you chose as stops. Drawn on the main map as numbered pins (1 to 99, then plain dots).
  */
 object AlongMap {
-    class Hit(val name: String, val lat: Double, val lon: Double, val alongKm: Double, val offKm: Double, val etaMin: Int)
+    class Hit(val name: String, val lat: Double, val lon: Double, val alongKm: Double, val offKm: Double, val etaMin: Int, val hours: String? = null)
 
     class Found(
         val cat: PoiMap.Cat, val route: List<Point>, val hits: List<Hit>,

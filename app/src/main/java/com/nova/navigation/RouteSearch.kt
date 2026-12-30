@@ -73,8 +73,15 @@ object RouteSearch {
         // 3. the route
         val r = Providers.routes(c, a, dest.point, lang, null, emptyList()).first?.minByOrNull { it.durationS }
             ?: return fail("Could not plan the route now. Check the internet and try again.")
-        // 4. every place in the corridor, searched in pieces along the route so a long trip does not overload the map servers
+        // 4. every place in the corridor (build 209: one shared function, also used by the trip plan)
         val w = Prefs.routeSearchM(c)
+        val cr = corridor(c, cat, r, w)
+        val dedup = cr.first ?: return fail(cr.second ?: "No places found.")
+        return Result(AlongMap.Found(cat, r.points, dedup, origin, dest, r.distanceM / 1000.0, Math.round(r.durationS / 60.0).toInt(), w), null)
+    }
+
+    /** Blocking. Every place of one kind within [w] m of the route, in order along it; or null and a message. */
+    fun corridor(c: Context, cat: PoiMap.Cat, r: Routing.RouteInfo, w: Int): Pair<List<AlongMap.Hit>?, String?> {
         val rad = maxOf(2500, w + 1500)
         val spacing = 0.9 * 2.0 * Math.sqrt((rad.toDouble() * rad - w.toDouble() * w))
         val samples = Overpass.samples(r.points, spacing, 600).toMutableList()
@@ -91,7 +98,7 @@ object RouteSearch {
             for (qq in cat.q) sb.append("nwr").append(qq).append("(around:").append(rad).append(",").append(Overpass.pts(part)).append(");")
             sb.append(");out tags center 3000;")
             val els = Overpass.run("ROUTESEARCH", sb.toString())
-                ?: return fail("The map data servers are busy. Try again in a moment.")
+                ?: return null to "The map data servers are busy. Try again in a moment."
             for (i in 0 until els.length()) {
                 val e = els.getJSONObject(i)
                 if (seen.add(e.optString("type") + e.optLong("id"))) all.add(e)
@@ -119,13 +126,13 @@ object RouteSearch {
             if (best > w) continue
             val name = t.optString("name", t.optString("name:en", t.optString("name:ar", "")))
             val eta = Math.round(r.durationS / 60.0 * (cum[bi] / total)).toInt()
-            hits.add(AlongMap.Hit(name.ifBlank { cat.title }, lat, lon, cum[bi] / 1000.0, best / 1000.0, eta))
+            hits.add(AlongMap.Hit(name.ifBlank { cat.title }, lat, lon, cum[bi] / 1000.0, best / 1000.0, eta, t.optString("opening_hours").trim().ifBlank { null }))
         }
         val sorted = hits.sortedBy { it.alongKm }
         val dedup = ArrayList<AlongMap.Hit>()
         for (h in sorted) if (dedup.none { Math.abs(it.alongKm - h.alongKm) < 0.15 && it.name == h.name }) dedup.add(h)
         NovaLog.info("ROUTESEARCH", "${cat.key}: ${dedup.size} places within $w m along ${"%.0f".format(java.util.Locale.US, r.distanceM / 1000.0)} km ($chunkNo map requests)")
-        if (dedup.isEmpty()) return fail("No ${cat.title.lowercase()} found within ${w / 1000.0} km of the route (${"%.0f".format(java.util.Locale.US, r.distanceM / 1000.0)} km) in the map data.")
-        return Result(AlongMap.Found(cat, r.points, dedup, origin, dest, r.distanceM / 1000.0, Math.round(r.durationS / 60.0).toInt(), w), null)
+        if (dedup.isEmpty()) return null to ("No ${cat.title.lowercase()} found within ${w / 1000.0} km of the route (${"%.0f".format(java.util.Locale.US, r.distanceM / 1000.0)} km) in the map data.")
+        return dedup to null
     }
 }

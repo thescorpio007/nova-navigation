@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Link panel opens right above the Link button and stays on the screen (scrolls if tall); the close button sits in a header row, no more overlap with the lines below (also on the Point on the map sheet)."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Ask AI trip plan (one card: route, prayer stop and petrol stop chosen from Nova map data, swap lists, repeat-back line), prayer times calculated in Nova, OpenStreetMap opening hours, text-only web reader (Search the web chip), live facts sheet (traffic, incidents, weather) for the assistant."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

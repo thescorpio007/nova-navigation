@@ -32,6 +32,23 @@ object Net {
         } catch (e: Throwable) { NetHealth.fail(c0); Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: "")) }
     }
 
+    /** Build 210: the text of a page (no pictures are asked for), at most [maxBytes]; null when it cannot be read. */
+    fun getText(tag: String, url: String, maxBytes: Int = 300_000): String? {
+        if (SimNet.noInternet) return null
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return null
+        return try {
+            slow.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) NovaNavigation").header("Accept", "text/html,text/plain,application/json").header("Accept-Language", "en,ar;q=0.8,fr;q=0.6").build()).execute().use { r ->
+                if (!r.isSuccessful) { NovaLog.warn(tag, "HTTP ${r.code} for a page"); return null }
+                val ct = r.header("content-type") ?: ""
+                if (ct.isNotEmpty() && !(ct.contains("text") || ct.contains("json") || ct.contains("xml"))) return null
+                val src = r.body?.source() ?: return null
+                val buf = okio.Buffer()
+                while (buf.size < maxBytes && src.read(buf, 8192) != -1L) { }
+                buf.readUtf8()
+            }
+        } catch (e: Throwable) { NovaLog.warn(tag, "Page not read: ${e.javaClass.simpleName}"); null }
+    }
+
     class Result(val code: Int, val json: JSONObject?, val error: String?, val retryAfterS: Long = 0L, val body: String = "")
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
