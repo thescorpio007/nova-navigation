@@ -67,7 +67,7 @@ object Net {
                 http.newCall(make()).execute().use { r ->
                     val body = r.body?.string() ?: ""
                     val j = try { JSONObject(body) } catch (_: Exception) { null }
-                    NetHealth.ok()
+                    NetHealth.ok(); NetSource.noteOwn(true)
                     last = Result(r.code, j, null, r.header("retry-after")?.toDoubleOrNull()?.toLong() ?: 0L, body.take(2000))
                     if (r.code in 500..599 && attempt == 1) {
                         NovaLog.warn(tag, "HTTP ${r.code}, retrying")
@@ -78,7 +78,7 @@ object Net {
                 }
             } catch (e: Throwable) {
                 last = Result(-1, null, e.javaClass.simpleName + " " + (e.message ?: ""))
-                NetHealth.fail(c0)
+                NetHealth.fail(c0); NetSource.noteOwn(false)
                 NovaLog.warn(tag, "Attempt $attempt failed: ${last.error}")
             }
             if (attempt == 1) Thread.sleep(2000)

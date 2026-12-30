@@ -88,6 +88,7 @@ object KeyGuard {
 
     /** Build 162: a key that failed is tested again after 10 minutes only (not every minute); nothing is tested while a file moves. */
     private val nextTest = HashMap<String, Long>()
+    private val failCount = HashMap<String, Int>()
 
     fun tick(c: Context) {
         try {
@@ -98,7 +99,10 @@ object KeyGuard {
             val it = cand[Math.floorMod(turn++, cand.size)]
             val was = valid(c, it.key)
             val ok = testOne(c, it)
-            nextTest[it.key] = System.currentTimeMillis() + (if (ok) 0L else 10L * 60_000L)
+            // build 201: a key that keeps failing is tested less and less (10 min, 20, 40 ... up to 24 h): a refused key (401) is not tested every minute
+            val n = if (ok) 0 else (failCount[it.key] ?: 0) + 1
+            if (ok) failCount.remove(it.key) else failCount[it.key] = n
+            nextTest[it.key] = System.currentTimeMillis() + (if (ok) 0L else minOf(24L * 3_600_000L, 10L * 60_000L * (1L shl minOf(n - 1, 8))))
             setValid(c, it.key, ok, if (ok) "ok" else "failed")
             if (ok) {
                 if (it.kind == "map") Keys.clearRest(c, it.prov, it.key) else Ai.clearMarks(c, it.prov, it.key)

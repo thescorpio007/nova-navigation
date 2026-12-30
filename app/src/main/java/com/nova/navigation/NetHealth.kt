@@ -8,7 +8,7 @@ import kotlin.concurrent.thread
 
 /**
  * Build 173: Nova decides by itself whether the internet works. Android can say "connected" while nothing loads
- * (a mobile signal with no data, a Wi-Fi without internet). Two failed requests in a row with no success in between
+ * (a mobile signal with no data, a Wi-Fi without internet). Four failed requests in a row with no success in between
  * mean "down". While down, a tiny test request runs at once and then every 30 seconds; one success means "up" again.
  */
 object NetHealth {
@@ -25,7 +25,7 @@ object NetHealth {
     fun fail(c: Context?) {
         if (SimNet.noInternet) return
         fails++
-        if (fails >= 2 && !down) { down = true; since = System.currentTimeMillis(); NovaLog.warn("NET", "Two requests failed in a row: Nova treats the internet as down and uses the saved maps") }
+        if (fails >= 4 && !down) { down = true; since = System.currentTimeMillis(); NovaLog.warn("NET", "Four requests failed in a row: Nova treats the internet as down and uses the saved maps") }
         if (down && c != null) probe(c, false)
     }
 

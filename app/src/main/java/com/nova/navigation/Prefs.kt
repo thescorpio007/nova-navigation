@@ -610,6 +610,10 @@ object Prefs {
     fun setNearbyVisible(c: Context, v: Boolean) = sp(c).edit().putBoolean("nearby_visible", v).apply()
     /** Build 200: this device receives files from nearby Nova devices on the same Wi-Fi (14.36), on by default; every file still needs the 6-digit code. */
     fun nearbyRecv(c: Context) = sp(c).getBoolean("nearby_recv", true)
+    /** Build 201: the Link panel. GPS = share the position over Bluetooth; data = internet, files, routes, commands and nearby sending over Wi-Fi. */
+    fun linkGps(c: Context) = sp(c).getBoolean("link_gps", true)
+    fun linkData(c: Context) = sp(c).getBoolean("link_data", true)
+    fun setLinkParts(c: Context, gps: Boolean, data: Boolean) = sp(c).edit().putBoolean("link_gps", gps).putBoolean("link_data", data).apply()
     fun setNearbyRecv(c: Context, v: Boolean) = sp(c).edit().putBoolean("nearby_recv", v).apply()
     fun netShareOn(c: Context) = sp(c).getBoolean("net_share", false)
     fun setNetShareOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("net_share", v).apply()

@@ -36,7 +36,7 @@ object NetShare {
         fun body(): String = String(parts.values.fold(java.io.ByteArrayOutputStream()) { o, b -> o.write(b); o }.toByteArray(), Charsets.UTF_8)
     }
     private val waits = ConcurrentHashMap<String, Wait>()
-    private val pool = Executors.newFixedThreadPool(3)
+    private val pool = Executors.newFixedThreadPool(2) { r -> Thread(r, "nova-serve").also { it.priority = Thread.MIN_PRIORITY + 1 } }   // build 201: serving others never beats this device's own work
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
     /** Per phone traffic through Nova's internet sharing (this phone's view: tx = sent to that phone, rx = received from it). */
     class Stat(val name: String) {
@@ -191,7 +191,7 @@ object NetShare {
     /** Called by Net and by the OkHttp interceptor. Returns null when sharing cannot be used (the caller goes on alone). */
     fun fetchRaw(method: String, url: String, headers: Map<String, String>, body: ByteArray?, ct: String?): Raw? {
         val c = CarLink.ctx ?: return null
-        if (!Prefs.netShareOn(c)) return null
+        if (!Prefs.netShareOn(c) || !Prefs.linkData(c)) return null
         val urgent = isUrgent(url)
         val onMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
         var p = provider(c)
@@ -251,6 +251,7 @@ object NetShare {
         h.post(object : Runnable {
             override fun run() {
                 try { if (borrowing(app) && CarLink.ctx != null && providerNow(app) == null) CarLink.shareWake() } catch (_: Throwable) {}
+                try { NetSource.tick(app) } catch (_: Throwable) {}
                 h.postDelayed(this, 20_000L)
             }
         })
@@ -262,7 +263,10 @@ object NetShare {
         return Net.Result(r.code, try { JSONObject(txt) } catch (_: Exception) { null }, null, r.retry, txt.take(2000))
     }
 
-    fun shouldPrefer(c: Context): Boolean = Prefs.netShareOn(c) && (Prefs.netShareForce(c) || !hasInternet(c)) && provider(c) != null
+    fun shouldPrefer(c: Context): Boolean = Prefs.netShareOn(c) && Prefs.linkData(c) && !NetSource.useOwn && (Prefs.netShareForce(c) || !hasInternet(c)) && provider(c) != null
+
+    /** True while this device's internet really comes through the Nova link (the saved map is used then). */
+    fun viaLink(c: Context): Boolean = try { shouldPrefer(c) } catch (_: Throwable) { false }
 
     /** For every OkHttp client of Nova (search, routes, updates check, key tests, links, voice). Falls back to the direct call. */
     val interceptor = Interceptor { chain ->
@@ -327,7 +331,7 @@ object NetShare {
         fun no(why: String) { CarLink.sendTo(p, JSONObject().put("ish", "no").put("id", id).put("why", why)) }
         try {
             val ph = LinkedPhones.get(c, p.addr)
-            if (!Prefs.netShareOn(c) || ph == null || !ph.trusted || !ph.netOut || p.key == null || !Room.isMember(c, p.addr)) { no("${CarLink.myDeviceName()} does not share its internet with this phone"); return }
+            if (!Prefs.netShareOn(c) || !Prefs.linkData(c) || ph == null || !ph.trusted || !ph.netOut || p.key == null || !Room.isMember(c, p.addr)) { no("${CarLink.myDeviceName()} does not share its internet with this phone"); return }
             if (!hasInternet(c)) { no("${CarLink.myDeviceName()} has no internet either"); return }
             val url = j.optString("u")
             val uri = try { java.net.URI(url) } catch (_: Throwable) { null }

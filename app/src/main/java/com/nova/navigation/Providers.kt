@@ -374,8 +374,11 @@ object Providers {
                 })
             }
         }
-        ts.forEach { it.start() }
-        ts.forEach { try { it.join(20000) } catch (_: Throwable) {} }
+        // build 201: at most 4 route requests at the same time (14 at once timed out on the link)
+        val gate = java.util.concurrent.Semaphore(4)
+        val gated = ts.map { t0 -> Thread { try { gate.acquire() } catch (_: Throwable) {}; try { t0.run() } finally { gate.release() } } }
+        gated.forEach { it.start() }
+        gated.forEach { try { it.join(30000) } catch (_: Throwable) {} }
         if (viaMapbox) {
             tollRes?.firstOrNull { !it.hasToll }?.let { noToll = it }
             hwRes?.firstOrNull()?.let { lessHw = it }

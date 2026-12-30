@@ -190,6 +190,7 @@ object NearbySend {
     }
 
     private fun handle(c: Context, x: Socket) {
+        if (!Prefs.linkData(c)) { try { x.close() } catch (_: Throwable) {}; return }   // build 201: data switched off in the Link panel
         val ip = x.inetAddress?.hostAddress ?: ""
         x.soTimeout = 15_000
         x.tcpNoDelay = true

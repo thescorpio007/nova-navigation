@@ -176,7 +176,7 @@ object NovaTiles {
     } catch (_: Throwable) { true }
 
     /** True when there is no working internet and a saved Nova map covers the place: the Nova map is used by itself. */
-    fun offlineSwitch(c: Context): Boolean = try { hasAny(c) && !online(c) && coversHere(c) } catch (_: Throwable) { false }
+    fun offlineSwitch(c: Context): Boolean = try { hasAny(c) && (!online(c) || NetShare.viaLink(c)) && coversHere(c) } catch (_: Throwable) { false }
 
     fun delete(c: Context, m: MapInfo) {
         resetDbs()

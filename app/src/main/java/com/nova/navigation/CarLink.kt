@@ -167,6 +167,12 @@ object CarLink {
         return if (SystemClock.elapsedRealtime() - lost < 120_000L) 120 else 16
     }
 
+    /** Build 201: Link panel, data switched off: every Wi-Fi path is closed at once (Bluetooth stays for the position). */
+    fun closeWifiAll() {
+        for (p in (sharePeers.toList() + wifiOnly.toList())) { val w = p.wifi ?: continue; p.wifi = null; try { w.sock.close() } catch (_: Throwable) {} }
+        NovaLog.info("LINK", "Data switched off: Wi-Fi paths closed")
+    }
+
     /** Build 162: the Wi-Fi path did not answer: it is dropped at once, the next try goes over Bluetooth and Wi-Fi is opened again. */
     fun dropWifi(p: Peer, why: String) {
         val w = p.wifi ?: return
@@ -195,7 +201,7 @@ object CarLink {
                     try { Thread.sleep(3000) } catch (_: Throwable) {}
                     n++
                     val cx = ctx ?: break
-                    if (!Prefs.ftWifi(cx)) break
+                    if (!Prefs.ftWifi(cx) || !Prefs.linkData(cx)) break
                     val q = sharePeers.firstOrNull { it.addr == p.addr } ?: p
                     if (q.wifi != null) break
                     if (sharePeers.any { it.addr == p.addr } || wifiOnly.contains(p)) tryWifi(q)
@@ -211,7 +217,7 @@ object CarLink {
     fun tryWifi(p: Peer) {
         if (p.wifi != null || wifiOnly.any { it.addr == p.addr && it.wifi != null }) return
         val cx = ctx ?: return
-        if (!Prefs.ftWifi(cx)) return
+        if (!Prefs.ftWifi(cx) || !Prefs.linkData(cx)) return
         p.wfTry = 0L
         p.wfForce = true
         if (p.wfIps.isEmpty()) { try { sendTo(p, WifiLink.advert()) } catch (_: Throwable) {} }
@@ -223,6 +229,7 @@ object CarLink {
     fun sendTo(p: Peer, j: JSONObject): Boolean {
         val w = p.wifi
         val isData = j.has("ft") || j.has("ish") || j.has("mp")
+        if (isData && ctx?.let { Prefs.linkData(it) } == false) return false   // build 201: Link panel, data off
         if (isData && (w == null || p.key == null)) return false   // build 182: internet and files travel over Wi-Fi only, never over Bluetooth
         if (w != null && isData && p.key != null) {
             try {
@@ -911,6 +918,7 @@ object CarLink {
             p.lastRx = now
             if (p.share) {
                 if (!viaWifi && (j.has("ft") || j.has("ish") || j.has("mp"))) return   // build 182: data lines are accepted over Wi-Fi only
+                if ((j.has("ft") || j.has("ish") || j.has("mp")) && ctx?.let { Prefs.linkData(it) } == false) return   // build 201: data off
                 receiveShare(j, p); return
             }
             if (j.has("rm")) { roomLine(j, p); return }
@@ -956,7 +964,7 @@ object CarLink {
                 r.name = p.name; r.used = j.optInt("sat", 0); r.seen = 0; r.sys = null
                 r.acc = j.optDouble("acc", -1.0).toFloat(); r.spd = j.optDouble("spd", -1.0).toFloat(); r.at = now
             }
-            if (j.has("lat")) {
+            if (j.has("lat") && ctx?.let { Prefs.linkGps(it) } != false) {
                 val l = Location("carlink")
                 l.latitude = j.getDouble("lat"); l.longitude = j.getDouble("lon")
                 l.accuracy = j.getDouble("acc").toFloat()
@@ -1034,6 +1042,7 @@ object CarLink {
     /** Sends this phone's fix to every linked phone. */
     fun send(l: Location, used: Int) {
         if (peers.isEmpty()) return
+        if (ctx?.let { Prefs.linkGps(it) } == false) return   // build 201: Link panel, GPS off
         broadcast(buildLine(l, false))
     }
 
@@ -1041,6 +1050,7 @@ object CarLink {
 
     /** The phone with the lower number opens the connection (so there is only one); tried at most every 20 s. */
     private fun maybeWifi(p: Peer) {
+        if (ctx?.let { Prefs.linkData(it) } == false) return
         if (p.wifi != null || p.rid == 0L || (myId >= p.rid && !p.wfForce) || p.wfIps.isEmpty() || p.wfPort == 0) return
         if (wifiOnly.any { it.addr == p.addr && it.wifi != null }) return
         val now = SystemClock.elapsedRealtime()
@@ -1138,7 +1148,7 @@ object CarLink {
                     val d = (encrypt(key, JSONObject().put("wh", 1).toString()) + "\n").toByteArray()
                     ch.lock.lock()
                     try { sock.getOutputStream().write(d); sock.getOutputStream().flush() } finally { ch.lock.unlock() }
-                    if (SystemClock.elapsedRealtime() - p.wifiRx > 16_000L) { dropWifi(p, "no answer on the Wi-Fi path for 16 s"); break }
+                    if (SystemClock.elapsedRealtime() - p.wifiRx > 30_000L) { dropWifi(p, "no answer on the Wi-Fi path for 30 s"); break }
                 }
             } catch (_: Throwable) { if (p.wifi === ch) dropWifi(p, "the Wi-Fi path could not be written to") }
         }

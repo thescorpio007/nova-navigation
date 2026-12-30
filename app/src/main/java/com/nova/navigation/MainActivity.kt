@@ -843,13 +843,15 @@ class MainActivity : NovaActivity() {
     }
     private var mainSig = ""
 
-    /** Build 197: the Link square. ON = Car link is on (Nova Share and the nearby announcements ride on it). */
+    /** Build 201: the Link square shows the state: OFF grey, GPS green, DATA blue, GPS and data purple. */
     private fun refreshLink() {
         val b = linkBtn ?: return
         val on = Prefs.carLinkOn(this)
-        val col = if (on) Color.parseColor("#1E9650") else Color.parseColor("#7A7E85")
-        val icon = if (on) "\uD83D\uDD17" else "\u26D3"
-        val sp = android.text.SpannableString(icon + "\n" + (if (on) "ON" else "OFF"))
+        val g = on && Prefs.linkGps(this); val d = on && Prefs.linkData(this)
+        val col = when { g && d -> Color.parseColor("#8E44AD"); g -> Color.parseColor("#1E9650"); d -> Color.parseColor("#1E88E5"); else -> Color.parseColor("#7A7E85") }
+        val label = when { g && d -> "BOTH"; g -> "GPS"; d -> "DATA"; else -> "OFF" }
+        val icon = if (g || d) "\uD83D\uDD17" else "\u26D3"
+        val sp = android.text.SpannableString(icon + "\n" + label)
         val at = icon.length + 1
         sp.setSpan(android.text.style.RelativeSizeSpan(0.55f), at, sp.length, 0)
         sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, sp.length, 0)
@@ -857,29 +859,75 @@ class MainActivity : NovaActivity() {
         b.text = sp
         b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f)
         b.background = Ui.round(pal.card, dp(11).toFloat(), col, dp(2))
-        b.alpha = if (on) 1f else 0.85f
+        b.alpha = if (g || d) 1f else 0.85f
     }
 
+    private var linkPop: android.widget.PopupWindow? = null
+
+    /** Build 201: tap on Link opens the panel with 3 switches: 1 Share GPS, 2 Share internet and data, 3 Both. */
     private fun toggleLink() {
+        linkPop?.let { if (it.isShowing) { it.dismiss(); return } }
         val on = Prefs.carLinkOn(this)
-        if (on) {
-            TBuilder(this).setTitle(T.t("Switch the link off?"))
-                .setMessage(T.t("The car link, Nova Share and the nearby announcements stop. Nothing is sent while it is off, and the battery use is lower. Every device that is connected now (master or slave, for example the car box) will be disconnected, and receiving files from nearby devices stops."))
-                .setNegativeButton(T.t("Cancel"), null)
-                .setPositiveButton(T.t("Switch off")) { _, _ ->
-                    getSharedPreferences("nova_nav", MODE_PRIVATE).edit().putBoolean("link_prev_near", Prefs.nearbyVisible(this)).apply()
-                    Prefs.setCarLinkOn(this, false); try { CarLink.stop() } catch (_: Throwable) {}
-                    Prefs.setNearbyVisible(this, false); try { NearbyNova.refresh(this) } catch (_: Throwable) {}
-                    NovaLog.info("LINK", "Link switched off from the map button")
-                    refreshLink()
-                }.show()
-        } else {
-            if (!CarLink.hasPermission(this)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); T.toast(this, "Allow Bluetooth, then tap Link again.", Toast.LENGTH_LONG).show(); return }
-            Prefs.setCarLinkOn(this, true); try { CarLink.start(this) } catch (_: Throwable) {}
-            Prefs.setNearbyVisible(this, getSharedPreferences("nova_nav", MODE_PRIVATE).getBoolean("link_prev_near", true)); try { NearbyNova.refresh(this) } catch (_: Throwable) {}
-            NovaLog.info("LINK", "Link switched on from the map button")
-            refreshLink()
+        var gps = on && Prefs.linkGps(this); var data = on && Prefs.linkData(this)
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = Ui.round(pal.card, dp(14).toFloat(), Color.parseColor("#8E44AD"), dp(2)) }
+        card.addView(NTextView(this).apply { text = T.t("Link – Car link and Nova Share"); setTextColor(pal.text); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        val sw = arrayOfNulls<android.widget.Switch>(3)
+        var busy = false
+        fun row(i: Int, title: String, sub: String) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
+            val tv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            tv.addView(NTextView(this).apply { text = T.t(title); setTextColor(pal.text); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f) })
+            tv.addView(NTextView(this).apply { text = T.t(sub); setTextColor(pal.text); alpha = 0.65f; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f) })
+            r.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
+            val s = android.widget.Switch(this); sw[i] = s; r.addView(s)
+            card.addView(r)
         }
+        row(0, "1  Share GPS", "Position over Bluetooth")
+        row(1, "2  Share internet and data", "Internet, files, routes, commands over Wi-Fi")
+        row(2, "3  Both", "Shortcut: on only when 1 and 2 are on")
+        fun sync() { busy = true; sw[0]!!.isChecked = gps; sw[1]!!.isChecked = data; sw[2]!!.isChecked = gps && data; busy = false }
+        fun apply(g: Boolean, d: Boolean) {
+            if (!g && !d) {
+                TBuilder(this).setTitle(T.t("Switch the link off?"))
+                    .setMessage(T.t("The car link, Nova Share and the nearby announcements stop. Nothing is sent while it is off, and the battery use is lower. Every device that is connected now (master or slave, for example the car box) will be disconnected, and receiving files from nearby devices stops."))
+                    .setNegativeButton(T.t("Cancel")) { _, _ -> sync() }
+                    .setPositiveButton(T.t("Switch off")) { _, _ ->
+                        gps = false; data = false
+                        Prefs.setLinkParts(this, false, false)
+                        getSharedPreferences("nova_nav", MODE_PRIVATE).edit().putBoolean("link_prev_near", Prefs.nearbyVisible(this)).apply()
+                        Prefs.setCarLinkOn(this, false); try { CarLink.stop() } catch (_: Throwable) {}
+                        Prefs.setNearbyVisible(this, false); try { NearbyNova.refresh(this) } catch (_: Throwable) {}
+                        NovaLog.info("LINK", "Link switched off from the panel")
+                        refreshLink(); sync()
+                    }.setOnCancelListener { sync() }.show()
+                return
+            }
+            val wasOn = Prefs.carLinkOn(this)
+            if (!wasOn && !CarLink.hasPermission(this)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); T.toast(this, "Allow Bluetooth, then tap Link again.", Toast.LENGTH_LONG).show(); sync(); return }
+            val dataWas = data
+            gps = g; data = d
+            Prefs.setLinkParts(this, g, d)
+            Prefs.setCarLinkOn(this, true)
+            if (!wasOn) { try { CarLink.start(this) } catch (_: Throwable) {} }
+            if (!d) {
+                try { CarLink.closeWifiAll() } catch (_: Throwable) {}
+                if (dataWas) getSharedPreferences("nova_nav", MODE_PRIVATE).edit().putBoolean("link_prev_near", Prefs.nearbyVisible(this)).apply()
+                Prefs.setNearbyVisible(this, false)
+            } else if (!dataWas) Prefs.setNearbyVisible(this, getSharedPreferences("nova_nav", MODE_PRIVATE).getBoolean("link_prev_near", true))
+            try { NearbyNova.refresh(this) } catch (_: Throwable) {}
+            NovaLog.info("LINK", "Link panel: GPS ${if (g) "on" else "off"}, data ${if (d) "on" else "off"}")
+            refreshLink(); sync()
+        }
+        sw[0]!!.setOnCheckedChangeListener { _, v -> if (!busy) apply(v, data) }
+        sw[1]!!.setOnCheckedChangeListener { _, v -> if (!busy) apply(gps, v) }
+        sw[2]!!.setOnCheckedChangeListener { _, v -> if (!busy) apply(v, v) }
+        sync()
+        card.addView(NTextView(this).apply { text = T.t("Both off stops the link and nearby sending. Nova asks first."); setTextColor(pal.text); alpha = 0.65f; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f); setPadding(0, dp(8), 0, dp(6)) })
+        val pw = android.widget.PopupWindow(card, dp(290), -2, true)
+        card.addView(NTextView(this).apply { text = T.t("Close"); gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(0, dp(8), 0, dp(8)); background = Ui.round(Color.parseColor("#8E44AD"), dp(10).toFloat(), Color.TRANSPARENT, 0); setOnClickListener { pw.dismiss() } })
+        pw.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); pw.elevation = dp(8).toFloat()
+        linkPop = pw
+        linkBtn?.let { pw.showAsDropDown(it, dp(56), -dp(50)) }
     }
 
     /** Build 131: switches between the normal map and the satellite map. Returns true when the satellite map is now chosen. */
