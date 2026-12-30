@@ -27,7 +27,17 @@ object Keys {
     }
 
     /** The saved list. A key found in the old single-key place (older build, or restored from an old backup) joins the front. */
+    // build 202: the key page asked for the list many times per drawing and every ask decrypted all keys (slow on Nox): the answer is kept for 3 s and replaced at once by save()
+    private val memo = HashMap<String, Pair<Long, List<Prefs.AiKey>>>()
+
     @Synchronized fun list(c: Context, prov: String): List<Prefs.AiKey> {
+        memo[prov]?.let { if (System.currentTimeMillis() - it.first < 3000L) return it.second }
+        val r = listRaw(c, prov)
+        memo[prov] = System.currentTimeMillis() to r
+        return r
+    }
+
+    private fun listRaw(c: Context, prov: String): List<Prefs.AiKey> {
         var l = parse(Prefs.pkeysGet(c, prov))
         val lg = (legacy[prov]?.let { Prefs.rawSecret(c, it) } ?: "").trim()
         if (lg.isNotEmpty() && l.none { it.key == lg }) {
@@ -41,6 +51,7 @@ object Keys {
         val a = JSONArray()
         l.forEach { a.put(JSONObject().put("n", it.name).put("k", it.key).put("c", it.coolUntil)) }
         Prefs.pkeysPut(c, prov, a.toString())
+        memo[prov] = System.currentTimeMillis() to l
         // the old single place always holds key 1, so older code and backups keep working
         legacy[prov]?.let { Prefs.putSecret(c, it, l.firstOrNull()?.key ?: "") }
     }

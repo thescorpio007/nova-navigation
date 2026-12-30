@@ -57,11 +57,18 @@ object Net {
     private fun hdrs(r: Request): Map<String, String> = r.headers.names().associateWith { r.header(it) ?: "" }
     private fun bodyOf(r: Request): String? = r.body?.let { b -> val buf = okio.Buffer(); b.writeTo(buf); buf.readUtf8() }
 
+    @Volatile private var lastMainWarn = 0L
     private fun run(tag: String, make: () -> Request): Result {
         if (SimNet.noInternet) return Result(-1, null, "No internet (simulated)")
         var last: Result = Result(-1, null, "no attempt")
         val c0 = CarLink.ctx
         if (c0 != null && NetShare.shouldPrefer(c0)) { val rq = make(); NetShare.fetch(rq.method, rq.url.toString(), hdrs(rq), bodyOf(rq))?.let { return it } }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            // build 202: a web request on the screen thread is refused at once (Android would stop it anyway) and the caller is logged
+            val now = System.currentTimeMillis()
+            if (now - lastMainWarn > 30_000L) { lastMainWarn = now; NovaLog.warn(tag, "Web request asked on the main thread by: " + Throwable().stackTrace.filter { it.className.startsWith("com.nova.navigation") && !it.className.contains("Net") }.take(4).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }) }
+            return Result(-1, null, "main thread")
+        }
         for (attempt in 1..2) {
             try {
                 http.newCall(make()).execute().use { r ->

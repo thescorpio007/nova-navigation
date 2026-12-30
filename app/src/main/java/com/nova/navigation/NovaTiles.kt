@@ -154,8 +154,12 @@ object NovaTiles {
             readInfo(f)?.let { out.add(it) }
         }
         out.sortByDescending { it.updated }
-        cache = out
-        return out
+        // build 202: two files of the same map (for example one copied from another phone): the newest data is used
+        val seenNames = HashSet<String>()
+        val dedup = ArrayList<MapInfo>()
+        for (m in out) { if (seenNames.add(m.name + "|" + m.kind)) dedup.add(m) else NovaLog.info("NOVAMAP", "${m.file.name} is an older copy of ${m.name}: the newer one is used") }
+        cache = dedup
+        return dedup
     }
 
     fun hasAny(c: Context): Boolean = list(c).isNotEmpty()
@@ -540,13 +544,16 @@ object NovaTiles {
                 setMeta("gz", if (p.rem.tileGz) "1" else "0"); setMeta("tiles", p.tiles.toString()); setMeta("done", "1")
                 d.close(); db = null
                 resetDbs()
-                fin.delete()
-                if (!part.renameTo(fin)) throw IOException("could not finish the file")
+                // build 202: the file name carries the date and time of the data: <name>_yyyyMMdd-HHmm.novamap (the same date is inside the file)
+                val stampNow = java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(java.util.Date())
+                val dated = File(dir(c), slug(p.name) + "_" + stampNow + ".novamap")
+                dated.delete()
+                if (!part.renameTo(dated)) throw IOException("could not finish the file")
                 invalidate()
                 PendingDl.remove(c, PendingDl.novaKey(p.name))
-                NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(fin.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}")
-                if (p.kind == "country") keepPrevious(c, fin.name)
-                publish(c, fin)
+                NovaLog.info("NOVAMAP", "Map saved: ${p.name}, ${mb(dated.length())}, ${p.tiles} tiles, zoom up to ${p.maxz}, file ${dated.name}")
+                retireOlder(c, p.name, p.kind, dated.name)
+                publish(c, dated)
                 if (p.kind == "country") try { OfflineKit.afterMap(c, p.name) } catch (_: Throwable) {}
             } catch (ex: Throwable) {
                 NovaLog.warn("NOVAMAP", "Download failed: ${ex.javaClass.simpleName} ${ex.message}")
@@ -570,13 +577,28 @@ object NovaTiles {
     @Volatile private var autoRunning = false
 
     /** Build 170: moves a finished map into Download/NovaNavigation/Maps; the private copy is removed only when the public one has the same size. */
+    /** Build 202: every older file of the same map (old plain name or an older dated name) leaves the Maps folder: a country map is kept once in Maps/Previous, the others are deleted. */
+    private fun retireOlder(c: Context, name: String, kind: String, keepName: String) {
+        try {
+            val rx = Regex("^" + Regex.escape(slug(name)) + "(_\\d{8}-\\d{4})?\\.novamap$")
+            val pub = DownloadStore.folder("Maps")
+            for (f in pub.listFiles() ?: emptyArray()) {
+                if (f.name == keepName || !rx.matches(f.name)) continue
+                if (kind == "country") keepPrevious(c, f.name) else DownloadStore.delete(c, "Maps", f.name)
+            }
+            for (f in dir(c).listFiles() ?: emptyArray()) if (f.name != keepName && rx.matches(f.name)) f.delete()
+            invalidate()
+        } catch (ex: Throwable) { NovaLog.warn("NOVAMAP", "Older files of $name not removed: ${ex.message}") }
+    }
+
     /** Build 187: before a country map is replaced, the map that is there is kept once in Maps/Previous with its date and time; the copy before it is deleted. */
     fun keepPrevious(c: Context, name: String) {
         try {
             val old = File(DownloadStore.folder("Maps"), name)
             if (!old.exists() || old.length() == 0L) return
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(java.util.Date(old.lastModified()))
-            val base = name.removeSuffix(".novamap")
+            val dm = Regex("^(.*)_(\\d{8}-\\d{4})\\.novamap$").find(name)
+            val stamp = dm?.groupValues?.get(2) ?: java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(java.util.Date(old.lastModified()))
+            val base = dm?.groupValues?.get(1) ?: name.removeSuffix(".novamap")
             val rx = Regex("^" + Regex.escape(base) + "-\\d{8}-\\d{4}\\.novamap$")
             for (f in DownloadStore.folder("Maps/Previous").listFiles() ?: emptyArray()) if (rx.matches(f.name)) DownloadStore.delete(c, "Maps/Previous", f.name)
             if (DownloadStore.copyFile(c, "Maps/Previous", "$base-$stamp.novamap", old, "application/octet-stream")) {
@@ -702,7 +724,8 @@ object NovaTiles {
         try {
             if (!Prefs.novaMapAuto(c) || autoRunning || busy) return
             if (!UpdateFlow.onWifi(c)) return
-            val due = list(c).filter { System.currentTimeMillis() - it.updated > MAX_AGE && (it.kind != "route" || Prefs.routeMapStrip(c)) }
+            // build 202: one automatic try per map per 7 days, and none after 2 failures in a row (until the person updates by hand)
+            val due = list(c).filter { System.currentTimeMillis() - it.updated > MAX_AGE && (it.kind != "route" || Prefs.routeMapStrip(c)) && AutoGate.allowed(c, "nova:" + it.name, AutoGate.WEEK, 2, it.updated) }
             if (due.isEmpty()) return
             autoRunning = true
             for (m in due) {
@@ -710,8 +733,10 @@ object NovaTiles {
                 NovaLog.info("NOVAMAP", "Automatic update of ${m.name} (older than 7 days, on Wi-Fi)")
                 val latch = CountDownLatch(1)
                 var res: String? = "x"
+                AutoGate.attempt(c, "nova:" + m.name)
                 updateMap(c, m, { }) { err -> res = err; latch.countDown() }
                 latch.await(3, TimeUnit.HOURS)
+                AutoGate.result(c, "nova:" + m.name, res == null)
                 if (res == null) notifyDone(c, T.t("Map updated") + ": " + m.name)
                 else { NovaLog.warn("NOVAMAP", "Automatic update of ${m.name} stopped: $res"); break }
             }
@@ -722,7 +747,7 @@ object NovaTiles {
 
     fun autoUpdateAsync(c: Context) {
         if (autoRunning || busy || !Prefs.novaMapAuto(c)) return
-        if (list(c).none { System.currentTimeMillis() - it.updated > MAX_AGE }) return
+        if (list(c).none { System.currentTimeMillis() - it.updated > MAX_AGE && AutoGate.allowed(c, "nova:" + it.name, AutoGate.WEEK, 2, it.updated) }) return
         val app = c.applicationContext
         thread(name = "NovaTilesAuto") { autoUpdateRun(app) }
     }

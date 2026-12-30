@@ -123,10 +123,10 @@ object DownloadStore {
     fun ensureFolders(c: Context) {
         for ((sub, what) in FOLDERS) {
             try {
-                if (Build.VERSION.SDK_INT < 29) {
-                    if (!hasStoragePermission(c)) return
-                    if (java.io.File(legacyDir(sub), "README.txt").exists()) continue
-                } else if (find(c, sub, "README.txt") != null) continue
+                if (Build.VERSION.SDK_INT < 29 && !hasStoragePermission(c)) return
+                // build 202: the file is looked for by its path too (after a reinstall the system hides it from the app, and a second README (1).txt was made each time)
+                if (java.io.File(legacyDir(sub), "README.txt").exists()) continue
+                if (Build.VERSION.SDK_INT >= 29 && find(c, sub, "README.txt") != null) continue
                 write(c, sub, "README.txt", ("Nova Navigation: $sub\n$what\nThis folder is made by the app. Do not rename it.\n").toByteArray())
             } catch (_: Throwable) {}
         }

@@ -87,22 +87,21 @@ object KeyGuard {
     }
 
     /** Build 162: a key that failed is tested again after 10 minutes only (not every minute); nothing is tested while a file moves. */
-    private val nextTest = HashMap<String, Long>()
-    private val failCount = HashMap<String, Int>()
+    // build 202: saved, so a restart of Nova does not start testing a refused key again
+    private fun bsp(c: Context) = c.applicationContext.getSharedPreferences("key_backoff", Context.MODE_PRIVATE)
 
     fun tick(c: Context) {
         try {
             if (FileTransfer.busy.isNotEmpty()) return
             val now0 = System.currentTimeMillis()
-            val cand = all(c).filter { (valid(c, it.key) != true || it.resting) && (nextTest[it.key] ?: 0L) <= now0 }
+            val cand = all(c).filter { (valid(c, it.key) != true || it.resting) && bsp(c).getLong("n_" + id(it.key), 0L) <= now0 }
             if (cand.isEmpty()) return
             val it = cand[Math.floorMod(turn++, cand.size)]
             val was = valid(c, it.key)
             val ok = testOne(c, it)
             // build 201: a key that keeps failing is tested less and less (10 min, 20, 40 ... up to 24 h): a refused key (401) is not tested every minute
-            val n = if (ok) 0 else (failCount[it.key] ?: 0) + 1
-            if (ok) failCount.remove(it.key) else failCount[it.key] = n
-            nextTest[it.key] = System.currentTimeMillis() + (if (ok) 0L else minOf(24L * 3_600_000L, 10L * 60_000L * (1L shl minOf(n - 1, 8))))
+            val n = if (ok) 0 else bsp(c).getInt("c_" + id(it.key), 0) + 1
+            bsp(c).edit().putInt("c_" + id(it.key), n).putLong("n_" + id(it.key), System.currentTimeMillis() + (if (ok) 0L else minOf(24L * 3_600_000L, 10L * 60_000L * (1L shl minOf(n - 1, 8))))).apply()
             setValid(c, it.key, ok, if (ok) "ok" else "failed")
             if (ok) {
                 if (it.kind == "map") Keys.clearRest(c, it.prov, it.key) else Ai.clearMarks(c, it.prov, it.key)

@@ -2426,6 +2426,7 @@ open class SettingsActivity : NovaActivity() {
         var cancelled = false
         val dlg = TBuilder(ctx).setTitle("Updating ${m.name}").setMessage("0 %").setCancelable(false)
             .setNegativeButton("Cancel download") { _, _ -> cancelled = true; try { handle?.cancel() } catch (_: Throwable) {} }.show()
+        AutoGate.manual(ctx, "mb:" + m.name)
         OfflineMaps.update(ctx, m, { pc -> runOnUiThread { dlg.setMessage("$pc %") } }, { h -> handle = h; h }) { err ->
             runOnUiThread {
                 if (cancelled) return@runOnUiThread

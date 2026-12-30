@@ -330,6 +330,8 @@ object NovaAuto {
         try {
             if (SimNet.any || tripActive || FileTransfer.busy.isNotEmpty()) return
             if (!onWifi(c)) return
+            // build 202: the run happens at most every 2 hours (it used to start at every start and every network change)
+            if (System.currentTimeMillis() - p(c).getLong("weekly_at", 0L) < 2L * 3600 * 1000) return
             NovaLog.info("WEEKLY", "Run started")
             liteReset(c)
             try { SavedRoutes.fillMissing(c) } catch (_: Throwable) {}
@@ -346,9 +348,10 @@ object NovaAuto {
 
     private fun mapboxWeekly(c: Context) {
         if (Prefs.mapboxToken(c).isBlank()) return
-        val due = OfflineMaps.metas(c).filter { it.released == 0L && System.currentTimeMillis() - it.updated > WEEK && it.name != "Around me (auto)" }
+        val due = OfflineMaps.metas(c).filter { it.released == 0L && System.currentTimeMillis() - it.updated > WEEK && it.name != "Around me (auto)" && AutoGate.allowed(c, "mb:" + it.name, AutoGate.WEEK, 2, it.updated) }
         for (m in due) {
             if (!onWifi(c) || SimNet.any) return
+            AutoGate.attempt(c, "mb:" + m.name)
             NovaLog.info("WEEKLY", "Updating the Mapbox area ${m.name}")
             val latch = CountDownLatch(1)
             var res: String? = "x"
@@ -357,6 +360,7 @@ object NovaAuto {
                 catch (e: Throwable) { res = e.message; latch.countDown() }
             }
             latch.await(40, TimeUnit.MINUTES)
+            AutoGate.result(c, "mb:" + m.name, res == null)
             if (res != null) NovaLog.warn("WEEKLY", "Mapbox area ${m.name} stopped: $res") else NovaLog.info("WEEKLY", "Mapbox area ${m.name} updated")
         }
     }

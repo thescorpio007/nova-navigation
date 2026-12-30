@@ -126,7 +126,16 @@ object PendingDl {
                 if (!UpdateFlow.onWifi(c) || NovaTiles.busy) break
                 if (!Prefs.routeMapStrip(c) && o.optString("type") == "nova" && o.optString("name").startsWith("Route ") && o.optString("key") != man) continue   // build 183: route map strips are not resumed by themselves
                 if (System.currentTimeMillis() - o.optLong("at") > 14L * 86_400_000L) { remove(c, o.optString("key")); continue }
+                // build 202: a half-finished download is continued at most every 6 hours and not after 3 failures in a row (a tap on it by hand always works)
+                val gk = "resume:" + o.optString("key")
+                if (o.optString("key") != man && !AutoGate.allowed(c, gk, AutoGate.SIX_H, 3)) continue
+                AutoGate.attempt(c, gk)
+                try {
                 when (o.optString("type")) { "nova" -> resumeNova(c, o); "poi" -> { NovaLog.info("RESUME", "Continuing the offline map items"); PoiStore.run(c) }; "pack" -> { NovaLog.info("RESUME", "Continuing the routing pack ${o.optString("name")}"); RoutePack.download(c, o.optString("id")) }; else -> resumeMapbox(c, o) }
+                } finally {
+                    val still = try { val r = read(c); (0 until r.length()).any { r.getJSONObject(it).optString("key") == o.optString("key") } } catch (_: Throwable) { false }
+                    AutoGate.result(c, gk, !still)
+                }
             }
         } finally { running = false }
     }

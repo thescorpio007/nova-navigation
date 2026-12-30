@@ -205,6 +205,7 @@ class NovaMapsActivity : NovaActivity() {
     private fun runDownload(plan: NovaTiles.Plan) {
         val dlg = TBuilder(this).setTitle("Downloading the map").setMessage("0 %").setCancelable(false)
             .setNegativeButton("Cancel") { _, _ -> NovaTiles.cancel() }.show()
+        AutoGate.manual(this, "nova:" + plan.name)
         NovaTiles.execute(this, plan, { pc -> runOnUiThread { try { dlg.setMessage(plan.name + "\n$pc %") } catch (_: Throwable) {} } }) { err ->
             runOnUiThread {
                 try { dlg.dismiss() } catch (_: Throwable) {}
