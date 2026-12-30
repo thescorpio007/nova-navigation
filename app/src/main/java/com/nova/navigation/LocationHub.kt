@@ -156,9 +156,9 @@ object LocationHub {
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
     }
-    private val gnss = object : GnssStatus.Callback() {
+    private val gnss by lazy { object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(s: GnssStatus) { readStatus(s) }
-    }
+    } }   // lazy: Android 5 has no GnssStatus (build 216)
 
     private var provTxt = "?"
     private var appCtx: Context? = null
@@ -334,8 +334,8 @@ object LocationHub {
     @SuppressLint("MissingPermission")
     fun register(c: Context) {
         if (refs <= 0 || lm != null) return
-        if (c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { return }
         val m = c.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lm = m
         appCtx = c.applicationContext
@@ -352,7 +352,7 @@ object LocationHub {
             if (Build.VERSION.SDK_INT >= 31 && m.allProviders.contains(LocationManager.FUSED_PROVIDER))
                 m.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 1000L, 0f, fusedL, Looper.getMainLooper())
         } catch (e: Throwable) { NovaLog.warn("GPS", "Fused provider not started: ${e.message}") }
-        try { m.registerGnssStatusCallback(gnss, handler) }
+        try { if (Build.VERSION.SDK_INT >= 24) m.registerGnssStatusCallback(gnss, handler) }
         catch (e: Throwable) { NovaLog.warn("GPS", "Satellite status not started: ${e.message}") }
         handler.postDelayed(tick, 1000)
         lastKnownNow(m)

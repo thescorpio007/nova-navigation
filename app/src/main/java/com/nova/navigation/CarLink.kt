@@ -280,10 +280,10 @@ object CarLink {
     fun remoteFresh(): Boolean = peers.isNotEmpty() && SystemClock.elapsedRealtime() - remote.at < 5000 && remote.at != 0L
 
     fun hasPermission(c: Context): Boolean =
-        Build.VERSION.SDK_INT < 31 || c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     fun hasScanPermission(c: Context): Boolean =
-        Build.VERSION.SDK_INT < 31 || c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
 
     private fun adapter(c: Context): BluetoothAdapter? = try { (c.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter } catch (_: Throwable) { null }
 
@@ -1080,6 +1080,7 @@ object CarLink {
 
     /** The phone with the lower number opens the connection (so there is only one); tried at most every 20 s. */
     private fun maybeWifi(p: Peer) {
+        if (NovaFlavor.A5) return   // build 216: Nova A5 uses Bluetooth only
         if (ctx?.let { Prefs.linkData(it) } == false) return
         if (p.wifi != null || p.rid == 0L || (myId >= p.rid && !(p.wfForce && SystemClock.elapsedRealtime() - (wifiLostAt[p.addr] ?: 0L) > 30_000L)) || p.wfIps.isEmpty() || p.wfPort == 0) return
         if (wifiOnly.any { it.addr == p.addr && it.wifi != null }) return
@@ -1283,7 +1284,7 @@ object CarLink {
         list.forEach { a.put(JSONObject().put("a", it.addr).put("n", it.name).put("s", hex(it.secret))) }
         Prefs.setCarLinkQr(c, a.toString())
         (peers + sharePeers).filter { it.addr == addr || (name.isNotEmpty() && it.name == name) }.forEach { try { it.sock.close() } catch (_: Throwable) {} }
-        remotes.entries.removeIf { it.key == addr || (name.isNotEmpty() && it.value.name == name) }
+        remotes.entries.removeAll { it.key == addr || (name.isNotEmpty() && it.value.name == name) }
     }
 
     @Volatile private var pendingSecret: ByteArray? = null
@@ -1296,7 +1297,7 @@ object CarLink {
     fun startCode(c: Context, onReady: (String) -> Unit, onFail: (String) -> Unit) {
         val ad = adapter(c)
         if (ad == null || !ad.isEnabled) { onFail("Bluetooth is off. Switch it on."); return }
-        if (Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onFail("Nearby devices permission is needed."); return }
+        if (Build.VERSION.SDK_INT >= 31 && androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onFail("Nearby devices permission is needed."); return }
         val adv = ad.bluetoothLeAdvertiser
         if (adv == null || !ad.isMultipleAdvertisementSupported) { onFail("This phone cannot send the Bluetooth signal for the code. Use the 6 numbers (14.24 and 14.26) instead."); return }
         stopCode()
@@ -1542,7 +1543,7 @@ object CarLink {
         val cx = c.applicationContext
         val ad = adapter(cx)
         if (ad == null || !ad.isEnabled) { onResult(false, "Bluetooth is off. Switch it on."); return }
-        if (Build.VERSION.SDK_INT >= 31 && cx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onResult(false, "Nearby devices permission is needed."); return }
+        if (Build.VERSION.SDK_INT >= 31 && androidx.core.content.ContextCompat.checkSelfPermission(cx, android.Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) { onResult(false, "Nearby devices permission is needed."); return }
         val adv = ad.bluetoothLeAdvertiser
         if (adv == null || !ad.isMultipleAdvertisementSupported) { onResult(false, "This phone cannot send the Bluetooth signal. Let the other phone show the numbers."); return }
         stopNumbers()

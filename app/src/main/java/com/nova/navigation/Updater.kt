@@ -22,7 +22,7 @@ object Updater {
     private const val LATEST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases/latest"
     // Nova Lite has its own releases (tag lite-N, marked pre-release so the normal apps never see them)
     private const val LIST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases?per_page=20"
-    private val http = OkHttpClient.Builder().addInterceptor(NetShare.interceptor)
+    private val http = Compat.http().addInterceptor(NetShare.interceptor)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
@@ -34,7 +34,7 @@ object Updater {
     fun currentBuild(c: Context): Int = (BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull()) ?: 0
 
     /** Returns the newer release, or null when up to date or when the check failed. */
-    fun check(c: Context, lite: Boolean = NovaFlavor.LITE, force: Boolean = false): Info? = try {
+    fun check(c: Context, lite: Boolean = NovaFlavor.LITE, force: Boolean = false): Info? = if (NovaFlavor.A5) null else try {
         http.newCall(Request.Builder().url(if (lite) LIST else LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
             Prefs.setLastUpdateCheck(c, System.currentTimeMillis())
             if (!r.isSuccessful) {

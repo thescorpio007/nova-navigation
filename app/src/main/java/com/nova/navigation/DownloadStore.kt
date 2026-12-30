@@ -101,7 +101,7 @@ object DownloadStore {
 
     /** Android 10 and newer need no permission here; Android 9 and older need the storage permission. */
     fun hasStoragePermission(c: Context): Boolean =
-        Build.VERSION.SDK_INT >= 29 || c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT >= 29 || androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private val FOLDERS = listOf(
         "Logs" to "Issue and history log, crash file.",

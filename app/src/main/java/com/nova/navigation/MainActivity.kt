@@ -2481,7 +2481,7 @@ class MainActivity : NovaActivity() {
             override fun onLost(network: android.net.Network) { poke() }
             override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) { poke() }
         }
-        cm.registerDefaultNetworkCallback(cb)
+        Compat.watchNet(cm, cb)
         netCb = cb
     }
 

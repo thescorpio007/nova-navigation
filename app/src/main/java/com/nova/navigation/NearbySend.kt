@@ -132,7 +132,7 @@ object NearbySend {
 
     private fun notice(c: Context, id: Int, title: String, text: String, openApp: Boolean = true) {
         try {
-            val b = Notification.Builder(c, "nearbysend").setSmallIcon(c.applicationInfo.icon)
+            val b = Compat.nb(c, "nearbysend").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
             if (openApp) {
                 val i = Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -144,7 +144,7 @@ object NearbySend {
 
     private fun progress(c: Context, title: String, pc: Int) {
         try {
-            val b = Notification.Builder(c, "nearbysend").setSmallIcon(c.applicationInfo.icon)
+            val b = Compat.nb(c, "nearbysend").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(title).setOnlyAlertOnce(true).setOngoing(pc in 0..99).setProgress(100, pc.coerceIn(0, 100), false)
             nm(c).notify(89, b.build())
         } catch (_: Throwable) {}

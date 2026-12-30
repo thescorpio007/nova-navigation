@@ -87,7 +87,7 @@ object OfflineKit {
 
     private fun notice(c: Context, id: Int, title: String, text: String) {
         try {
-            val n = Notification.Builder(c, "offkit").setSmallIcon(c.applicationInfo.icon)
+            val n = Compat.nb(c, "offkit").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setOnlyAlertOnce(true).build()
             channel(c).notify(id, n)
         } catch (_: Throwable) {}

@@ -22,6 +22,7 @@ object Prefs {
     @Volatile private var secCache: android.content.SharedPreferences? = null
     private fun secure(c: Context): android.content.SharedPreferences? {
         secCache?.let { return it }
+        if (android.os.Build.VERSION.SDK_INT < 23) return null   // build 216 (Android 5): no hardware key store; the keys stay in the private file of the app
         return try {
             val key = MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
             val sp = EncryptedSharedPreferences.create(

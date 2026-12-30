@@ -53,7 +53,7 @@ object AutoMap {
         try {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("automap", "Automatic map", NotificationManager.IMPORTANCE_LOW))
-            val n = Notification.Builder(c, "automap").setSmallIcon(c.applicationInfo.icon)
+            val n = Compat.nb(c, "automap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Map around you")).setContentText(text)
                 .setOnlyAlertOnce(true).setTimeoutAfter(3000).build()
             nm.notify(NID, n)

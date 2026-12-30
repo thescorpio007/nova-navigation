@@ -279,6 +279,7 @@ object Ai {
 
     /** Returns the answer or an error; allFailed means no key of this assistant could answer. */
     fun ask(c: Ctx, question: String, provider: String = Prefs.aiProvider(c), extra: String? = null): Outcome {
+        if (NovaFlavor.A5) return Outcome(null, "Ask AI is switched off in Nova A5 (test app for Android 5).", true)
         val all = Prefs.aiKeys(c, provider)
         if (all.isEmpty()) return Outcome(null, "No ${label(provider)} key yet. Add it in Settings › Ask AI.", true)
         val keys = KeyGuard.order(c, all) { it.key }.ifEmpty { all }

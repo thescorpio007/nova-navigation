@@ -47,7 +47,7 @@ object UpdateWatcher {
     private fun watchNetwork(c: Context) {
         try {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+            Compat.watchNet(cm, object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(n: android.net.Network) {
                     val now = System.currentTimeMillis()
                     if (now - lastKick < 30_000L) return
@@ -97,7 +97,7 @@ object UpdateWatcher {
             if (Prefs.lastNotifiedBuild(c) == info.build && !ready) return
             if (Prefs.lastNotifiedBuild(c) == info.build && Prefs.lastNotifiedBuild(c) == readyNoticed) return
             if (ready) readyNoticed = info.build
-            if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 NovaLog.info("UPDATE", "Build ${info.build} found; notifications are not allowed (Settings 15), shown when Nova opens")
                 return
             }
@@ -105,7 +105,7 @@ object UpdateWatcher {
                 if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT))
                 val i = Intent(c, MainActivity::class.java).putExtra("update", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 val pi = PendingIntent.getActivity(c, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                val n = Notification.Builder(c, "updates").setSmallIcon(c.applicationInfo.icon)
+                val n = Compat.nb(c, "updates").setSmallIcon(c.applicationInfo.icon)
                     .setContentTitle(T.t("Update available") + ": build " + info.build)
                     .setContentText(if (ready) T.t("Downloaded. Tap to open Nova and install it") else T.t("Tap to open Nova and install it"))
                     .setContentIntent(pi).setAutoCancel(true).build()
@@ -120,7 +120,7 @@ object UpdateWatcher {
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT))
         val i = Intent(c, MainActivity::class.java).putExtra("update", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(c, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(78, Notification.Builder(c, "updates").setSmallIcon(c.applicationInfo.icon)
+        nm.notify(78, Compat.nb(c, "updates").setSmallIcon(c.applicationInfo.icon)
             .setContentTitle(T.t("Update available") + ": build " + build).setContentText(T.t("Tap to open Nova and install it")).setContentIntent(pi).setAutoCancel(true).build())
     }
 

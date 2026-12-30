@@ -34,7 +34,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="Nova Navigation"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
@@ -65,7 +65,7 @@
             android:exported="true"
             android:theme="@style/SheetTheme"
             android:excludeFromRecents="true"
-            android:label="Nova Navigation">
+            android:label="${appLabel}">
             <!-- a backup file opened from a file manager -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

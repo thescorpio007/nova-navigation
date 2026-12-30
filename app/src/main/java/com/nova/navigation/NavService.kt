@@ -19,7 +19,7 @@ class NavService : Service() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("navrun", "Navigation", NotificationManager.IMPORTANCE_LOW))
             val pi = android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
-            val n = Notification.Builder(this, "navrun")
+            val n = Compat.nb(this, "navrun")
                 .setSmallIcon(applicationInfo.icon)
                 .setContentTitle(T.t("Nova Navigation is running"))
                 .setContentText(T.t("Tap to return to the trip"))

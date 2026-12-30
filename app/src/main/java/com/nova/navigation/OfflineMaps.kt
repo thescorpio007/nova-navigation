@@ -268,7 +268,7 @@ object OfflineMaps {
     class Country(val name: String, val geoJson: String, val w: Double, val s: Double, val e: Double, val n: Double, val areaKm2: Double)
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
+        Compat.http().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
     }
 
     /** Looks a country up on OpenStreetMap (Nominatim) with its border. Runs on a background thread; cb gets (list, error). */

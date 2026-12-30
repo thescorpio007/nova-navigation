@@ -28,7 +28,7 @@ object RoutePack {
     class Piece(val cls: Int, val flags: Int, val ms: Int, val name: String, val ref: String, val lon: IntArray, val lat: IntArray)
     class Rest(val kind: Int, val vlon: Int, val vlat: Int, val flon: Int, val flat: Int, val tlon: Int, val tlat: Int)
 
-    private val http: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(true).build() }
+    private val http: OkHttpClient by lazy { Compat.http().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(true).build() }
     @Volatile var busy = false
     @Volatile var progress = ""
 

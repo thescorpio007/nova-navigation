@@ -18,7 +18,7 @@ class CarLinkService : Service() {
 
     private fun build(): Notification {
         val pi = android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
-        val b = Notification.Builder(this, "carlink").setSmallIcon(applicationInfo.icon).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true)
+        val b = Compat.nb(this, "carlink").setSmallIcon(applicationInfo.icon).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true)
         val bn = try { NetShare.banner(this) } catch (_: Throwable) { null }
         if (bn == null) {
             b.setContentTitle(T.t("Nova Car link is running")).setContentText(T.t("Sharing the position with the other phone in the car"))

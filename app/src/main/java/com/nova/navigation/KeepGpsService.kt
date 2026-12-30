@@ -27,7 +27,7 @@ class KeepGpsService : Service() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("keepgps", "GPS kept ready", NotificationManager.IMPORTANCE_LOW))
             val pi = android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
-            val n = Notification.Builder(this, "keepgps")
+            val n = Compat.nb(this, "keepgps")
                 .setSmallIcon(applicationInfo.icon)
                 .setContentTitle(T.t("Nova keeps the GPS ready"))
                 .setContentText(T.t("Tap to return. It stops by itself."))

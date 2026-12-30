@@ -29,7 +29,7 @@ object Report {
             appendLine("Map provider: ${Prefs.provider(c)}")
             appendLine("Mapbox token set: ${if (Prefs.mapboxToken(c).isNotEmpty()) "yes" else "no"}")
             appendLine("Claude connector token set: ${if (Prefs.relayToken(c).isNotEmpty()) "yes" else "no"}")
-            val fine = c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+            val fine = androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             appendLine("Location permission: ${if (fine) "yes" else "no"}")
             appendLine("Last update check: ${Prefs.lastUpdateCheckText(c)}")

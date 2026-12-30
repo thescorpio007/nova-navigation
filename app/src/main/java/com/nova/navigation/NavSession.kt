@@ -873,7 +873,7 @@ class NavSession(
             vAlong = engine.along
             simJumpsAtStart = LocationHub.jumpsIgnored
             handler.postDelayed(simTicker, 250)
-        } else if (act.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+        } else if (androidx.core.content.ContextCompat.checkSelfPermission(act, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
                 LocationHub.addListener(hubL)
                 LocationHub.tracking = true

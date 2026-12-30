@@ -52,7 +52,7 @@ object BaseMaps {
     fun isSat(id: String) = id == "mb_satellite" || id == "mb_satstreets" || id == "sat_s2y" || id == "sat_nasa" || id == "sat_s2l"
     fun satTitle(c: Context): String = bases.firstOrNull { it.id == Prefs.satSource(c) }?.title ?: "Mapbox Satellite with streets"
 
-    private val probeHttp: okhttp3.OkHttpClient by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
+    private val probeHttp: okhttp3.OkHttpClient by lazy { Compat.http().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     /** Once a day: which year of the free Sentinel-2 mosaic is the newest one on the EOX server (2024 at least). */
     fun probeS2Async(c: Context) {

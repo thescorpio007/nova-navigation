@@ -11,6 +11,8 @@ android {
 
     defaultConfig {
         applicationId = "com.nova.navigation"
+        manifestPlaceholders["appLabel"] = "Nova Navigation"
+        buildConfigField("boolean", "A5", "false")
         minSdk = 26
         targetSdk = 34
         versionCode = (buildNumber.toIntOrNull() ?: 0) + 1
@@ -23,7 +25,17 @@ android {
     productFlavors {
         create("full") { dimension = "chip" }
         create("lite") { dimension = "chip" }
+        // build 216: third app for Android 5 (test only): own package and name, the Lite map, runs from Android 5 (API 21)
+        create("a5") {
+            dimension = "chip"
+            applicationIdSuffix = ".a5"
+            minSdk = 21
+            manifestPlaceholders["appLabel"] = "Nova A5"
+            buildConfigField("boolean", "A5", "true")
+        }
     }
+    sourceSets { getByName("a5") { java.srcDir("src/lite/java") } }
+    buildFeatures { buildConfig = true }
 
     signingConfigs {
         // Fixed key so every build can update the previous one. No secrets inside.
@@ -46,6 +58,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -58,6 +71,9 @@ dependencies {
     "fullImplementation"("com.mapbox.maps:android:11.10.2")
     "liteImplementation"("com.mapbox.mapboxsdk:mapbox-sdk-geojson:6.9.0")
     "liteImplementation"("com.google.code.gson:gson:2.10.1")
+    "a5Implementation"("com.mapbox.mapboxsdk:mapbox-sdk-geojson:6.9.0")
+    "a5Implementation"("com.google.code.gson:gson:2.10.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")

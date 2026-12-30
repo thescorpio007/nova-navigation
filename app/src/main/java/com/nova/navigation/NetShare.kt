@@ -37,7 +37,7 @@ object NetShare {
     }
     private val waits = ConcurrentHashMap<String, Wait>()
     private val pool = Executors.newFixedThreadPool(2) { r -> Thread(r, "nova-serve").also { it.priority = Thread.MIN_PRIORITY + 1 } }   // build 201: serving others never beats this device's own work
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
+    private val http = Compat.http().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
     /** Per phone traffic through Nova's internet sharing (this phone's view: tx = sent to that phone, rx = received from it). */
     class Stat(val name: String) {
         @Volatile var tx = 0L; @Volatile var rx = 0L

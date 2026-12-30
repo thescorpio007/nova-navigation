@@ -18,7 +18,7 @@ object NovaMapSearch {
     class Hit(val name: String, val detail: String, val w: Double, val s: Double, val e: Double, val n: Double)
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        Compat.http().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     }
 
     /** A box at least 10 km wide each way, so a single building still gives a useful map. */

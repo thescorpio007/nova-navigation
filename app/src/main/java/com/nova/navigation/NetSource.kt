@@ -23,7 +23,7 @@ object NetSource {
     @Volatile private var busy = false
     @Volatile private var ownFails = 0
     @Volatile var note = ""; private set
-    private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
+    private val http = Compat.http().connectTimeout(5, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
     private const val BIG = "https://speed.cloudflare.com/__down?bytes=262144"
     private const val SMALL = "https://www.gstatic.com/generate_204"
 

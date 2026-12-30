@@ -17,7 +17,7 @@ object NetHealth {
     @Volatile private var lastProbe = 0L
     @Volatile private var probing = false
     @Volatile private var since = 0L
-    private val client = OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).callTimeout(5, TimeUnit.SECONDS).build()
+    private val client = Compat.http().connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).callTimeout(5, TimeUnit.SECONDS).build()
     private val targets = listOf("https://connectivitycheck.gstatic.com/generate_204", "https://api.mapbox.com/", "https://www.openstreetmap.org/")
 
     fun ok() { if (fails != 0 || down) { fails = 0; if (down) { down = false; NovaLog.info("NET", "Internet works again (after ${(System.currentTimeMillis() - since) / 1000} s)") } } }

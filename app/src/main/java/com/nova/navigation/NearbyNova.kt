@@ -162,7 +162,7 @@ object NearbyNova {
         try {
             val ad = adapter(c) ?: return
             if (!ad.isEnabled) return
-            if (Build.VERSION.SDK_INT >= 31 && c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            if (Build.VERSION.SDK_INT >= 31 && androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
             val adv = ad.bluetoothLeAdvertiser ?: return
             val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_POWER).setConnectable(false).setTimeout(0).build()
             val data = AdvertiseData.Builder().setIncludeDeviceName(false).addServiceUuid(ParcelUuid(PRESENCE)).build()

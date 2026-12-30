@@ -53,7 +53,7 @@ object NovaTiles {
     const val MAX_AGE = 7L * 24 * 3600 * 1000
     private const val WIFI_ONLY_ABOVE = 20_000_000L
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+        Compat.http().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
     @Volatile var cancelled = false
@@ -654,7 +654,7 @@ object NovaTiles {
             if (pct == lastPct || (pct in 1..99 && now - lastNoteAt < 1500)) return
             lastPct = pct; lastNoteAt = now
             try { PendingDl.setPct(c, name, pct) } catch (_: Throwable) {}
-            val b = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
+            val b = Compat.nb(c, "novamap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Nova offline maps"))
                 .setContentText((if (pct < 0) T.t("Checking") else T.t("Downloading")) + ": " + name + (if (pct >= 0) " $pct %" else ""))
                 .setOnlyAlertOnce(true).setOngoing(true)
@@ -698,7 +698,7 @@ object NovaTiles {
                     }
                 }
                 NovaLog.info("NOVAMAP", "Start: $text")
-                val b = Notification.Builder(app, "novamap").setSmallIcon(app.applicationInfo.icon)
+                val b = Compat.nb(app, "novamap").setSmallIcon(app.applicationInfo.icon)
                     .setContentTitle(T.t("Nova offline maps")).setContentText(text)
                     .setStyle(Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true).setTimeoutAfter(10 * 60_000L)
                 noteChannel(app).notify(84, b.build())
@@ -712,7 +712,7 @@ object NovaTiles {
         try {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("novamap", "Nova offline maps", NotificationManager.IMPORTANCE_LOW))
-            val n = Notification.Builder(c, "novamap").setSmallIcon(c.applicationInfo.icon)
+            val n = Compat.nb(c, "novamap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Nova offline maps")).setContentText(text)
                 .setOnlyAlertOnce(true).setTimeoutAfter(10 * 60_000L).build()
             nm.notify(80, n)

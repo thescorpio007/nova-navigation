@@ -39,7 +39,7 @@ object LinkStats {
     private val recent = ConcurrentLinkedQueue<Rec>()
     private val bt5 = ConcurrentLinkedQueue<Long>()
 
-    private val http: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
+    private val http: OkHttpClient by lazy { Compat.http().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
 
     private fun dir(c: Context) = File(c.filesDir, "linkstat").apply { mkdirs() }
     private fun day(t: Long = System.currentTimeMillis()) = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(t))

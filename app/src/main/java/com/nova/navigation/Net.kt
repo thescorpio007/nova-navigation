@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
 
 /** Small network helper: one retry after a short pause, never throws, always logs. */
 object Net {
-    private val http = OkHttpClient.Builder()
+    private val http = Compat.http()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
