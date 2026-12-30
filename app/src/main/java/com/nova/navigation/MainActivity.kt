@@ -1633,7 +1633,7 @@ class MainActivity : NovaActivity() {
     private fun startVoiceSearch() {
         if (!Prefs.voiceAi(this)) { googleVoiceSearch(); return }
         if (VoiceRec.recording) { finishVoiceRec(true); return }
-        if (Compat.perm(this, android.Manifest.permission.RECORD_AUDIO)) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
+        if (!Compat.perm(this, android.Manifest.permission.RECORD_AUDIO)) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
         beginVoiceRec()
     }
 
