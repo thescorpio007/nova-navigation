@@ -121,7 +121,7 @@ object NetShare {
     fun hasInternet(c: Context): Boolean = try {
         if (SimNet.noInternet) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val n = cm.activeNetwork
+        val n = Compat.activeNet(cm)
         val nc = if (n == null) null else cm.getNetworkCapabilities(n)
         nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         }

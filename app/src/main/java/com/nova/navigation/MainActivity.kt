@@ -995,7 +995,7 @@ class MainActivity : NovaActivity() {
                 return
             }
             val wasOn = Prefs.carLinkOn(this)
-            if (!wasOn && !CarLink.hasPermission(this)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); T.toast(this, "Allow Bluetooth, then tap Link again.", Toast.LENGTH_LONG).show(); sync(); return }
+            if (!wasOn && !CarLink.hasPermission(this)) { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); T.toast(this, "Allow Bluetooth, then tap Link again.", Toast.LENGTH_LONG).show(); sync(); return }
             val dataWas = data
             gps = g; data = d
             Prefs.setLinkParts(this, g, d)
@@ -1633,7 +1633,7 @@ class MainActivity : NovaActivity() {
     private fun startVoiceSearch() {
         if (!Prefs.voiceAi(this)) { googleVoiceSearch(); return }
         if (VoiceRec.recording) { finishVoiceRec(true); return }
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
+        if (Compat.perm(this, android.Manifest.permission.RECORD_AUDIO)) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
         beginVoiceRec()
     }
 
@@ -2585,7 +2585,7 @@ class MainActivity : NovaActivity() {
                 .setTitle("Storage permission")
                 .setMessage("Nova saves its backups, logs, reports and updates in Download/NovaNavigation. This Android needs your permission for that.")
                 .setNegativeButton("Not now", null)
-                .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 30) }
+                .setPositiveButton("Allow") { _, _ -> androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 30) }
                 .show()
         } catch (_: Throwable) {}
     }

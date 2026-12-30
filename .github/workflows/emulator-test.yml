@@ -64,3 +64,52 @@ jobs:
           (cd emu-out && zip -qr ../emu-${BUILDNO}.zip .)
           R=$(head -c 1500 emu-out/report.txt 2>/dev/null)
           gh release create "emu-${BUILDNO}-r${{ github.run_number }}" "emu-${BUILDNO}.zip" --prerelease --title "Emulator test of build ${BUILDNO}" --notes "$R" -R "${{ github.repository }}" || true
+
+  android5:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILDNO: ${{ github.event.inputs.build || github.event.workflow_run.run_number }}
+      PKG: com.nova.navigation.a5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the Nova A5 APK of this build
+        run: |
+          mkdir -p apk
+          if [ -z "${BUILDNO}" ]; then BUILDNO=$(gh release list -R "${{ github.repository }}" --limit 40 | grep -o 'a5-[0-9]*' | head -1 | cut -d- -f2); echo "BUILDNO=${BUILDNO}" >> $GITHUB_ENV; fi
+          echo "testing build ${BUILDNO}"
+          for i in 1 2 3 4 5 6; do
+            gh release download "a5-${BUILDNO}" -p "NovaNavigationA5-build-${BUILDNO}.apk" -D apk -R "${{ github.repository }}" && break
+            sleep 20
+          done
+          ls -l apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the tests on an Android 5 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 21
+          target: default
+          arch: x86
+          profile: Nexus 5
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/emu/test.sh apk/*.apk
+      - name: Keep screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-a5-${{ env.BUILDNO }}
+          path: emu-out
+      - name: Publish the result as a release
+        if: always()
+        run: |
+          [ -d emu-out ] || exit 0
+          (cd emu-out && zip -qr ../emu5-${BUILDNO}.zip .)
+          R=$(head -c 1500 emu-out/report.txt 2>/dev/null)
+          gh release create "emu5-${BUILDNO}-r${{ github.run_number }}" "emu5-${BUILDNO}.zip" --prerelease --title "Android 5 emulator test of build ${BUILDNO}" --notes "$R" -R "${{ github.repository }}" || true

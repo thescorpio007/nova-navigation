@@ -38,14 +38,14 @@ object AutoMap {
     private fun onWifi(c: Context): Boolean = try {
         if (SimNet.noInternet || SimNet.noWifi) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        cm.getNetworkCapabilities(Compat.activeNet(cm))?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }
     } catch (_: Throwable) { false }
 
     private fun hasNet(c: Context): Boolean = try {
         if (SimNet.noInternet) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        cm.getNetworkCapabilities(Compat.activeNet(cm))?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         }
     } catch (_: Throwable) { false }
 
@@ -55,7 +55,7 @@ object AutoMap {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("automap", "Automatic map", NotificationManager.IMPORTANCE_LOW))
             val n = Compat.nb(c, "automap").setSmallIcon(c.applicationInfo.icon)
                 .setContentTitle(T.t("Map around you")).setContentText(text)
-                .setOnlyAlertOnce(true).setTimeoutAfter(3000).build()
+                .setOnlyAlertOnce(true).also { if (android.os.Build.VERSION.SDK_INT >= 26) it.setTimeoutAfter(3000) }.build()
             nm.notify(NID, n)
         } catch (_: Throwable) {}
     }

@@ -97,7 +97,7 @@ class AskActivity : NovaActivity() {
     private fun listen() {
         if (!Prefs.voiceAi(this)) { listenGoogle(); return }
         if (VoiceRec.recording) { finishRecording(true); return }
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
+        if (Compat.perm(this, android.Manifest.permission.RECORD_AUDIO)) != android.content.pm.PackageManager.PERMISSION_GRANTED) { micPerm.launch(android.Manifest.permission.RECORD_AUDIO); return }
         beginRecording()
     }
 

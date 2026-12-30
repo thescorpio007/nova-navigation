@@ -58,7 +58,7 @@ object NetPick {
             }
         }
         cb = callback
-        try { cm.requestNetwork(req, callback, if (t == NetworkCapabilities.TRANSPORT_WIFI) 4000 else 8000) }
+        try { if (android.os.Build.VERSION.SDK_INT >= 26) cm.requestNetwork(req, callback, if (t == NetworkCapabilities.TRANSPORT_WIFI) 4000 else 8000) else cm.requestNetwork(req, callback) }
         catch (e: Throwable) {
             NovaLog.warn("OFFLINE", "Connection request failed: ${e.message}")
             finished = true

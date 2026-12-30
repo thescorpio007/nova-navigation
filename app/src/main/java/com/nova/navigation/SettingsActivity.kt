@@ -510,7 +510,7 @@ open class SettingsActivity : NovaActivity() {
         val on = Prefs.carLinkOn(ctx)
         val r1 = Ui.row(ctx, p, "🚘", "#FF6F00", "14.1", "Car link", if (on) "On" else "Off (tap to switch on)") {
             if (!on) {
-                if (!CarLink.hasPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
+                if (!CarLink.hasPermission(ctx)) { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 19); return@row }
                 TBuilder(ctx).setTitle("Switch on Car link?")
                     .setMessage("The devices of your room share their GPS position over Bluetooth and every device sees all of them. Only the GPS is shared here; files and internet are in Nova Share.")
                     .setNegativeButton("Cancel", null)
@@ -573,7 +573,7 @@ open class SettingsActivity : NovaActivity() {
         fun needOn(): Boolean { if (!Prefs.carLinkOn(ctx)) { T.toast(ctx, "Switch Car link on first (14.1).", Toast.LENGTH_LONG).show(); return false }; return true }
         fun needAdvertise(): Boolean {
             if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return false
+                androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.BLUETOOTH_ADVERTISE), 21); return false
             }
             return true
         }
@@ -595,7 +595,7 @@ open class SettingsActivity : NovaActivity() {
         })
         joinRows.add(Ui.row(ctx, p, "📷", "#FF6F00", "14.25", "Join a room: scan a QR code", "Scan the code shown on a device of the room") {
             if (!needOn()) return@row
-            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+            if (!CarLink.hasScanPermission(ctx)) { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
             TBuilder(ctx).setTitle("Join a room?")
                 .setMessage(if (room == null) "The camera opens to scan the code on a device of the room." else "You are already in the room ${room.name}. Joining another room replaces it on this device.")
                 .setNegativeButton("Cancel", null)
@@ -604,7 +604,7 @@ open class SettingsActivity : NovaActivity() {
         })
         joinRows.add(Ui.row(ctx, p, "⌨️", "#FF6F00", "14.26", "Join a room: type 6 numbers", "A device of the room shows 6 numbers; type them here") {
             if (!needOn()) return@row
-            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+            if (!CarLink.hasScanPermission(ctx)) { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
             TBuilder(ctx).setTitle("Join a room?")
                 .setMessage("First open 14.24 on a device of the room. Then Nova looks for it and asks you for the 6 numbers it shows." + (if (room != null) " Joining another room replaces ${room.name} on this device." else ""))
                 .setNegativeButton("Cancel", null)
@@ -799,7 +799,7 @@ open class SettingsActivity : NovaActivity() {
                     Ui.fill(ctx, p, card, s.rows.map { r ->
                         Ui.row(ctx, p, "📱", "#FF6F00", "", r.name, r.sub) {
                             if (r.inMyRoom) { T.toast(ctx, "This device is already in your room.", Toast.LENGTH_LONG).show(); return@row }
-                            if (!CarLink.hasScanPermission(ctx)) { requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
+                            if (!CarLink.hasScanPermission(ctx)) { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.BLUETOOTH_SCAN), 20); return@row }
                             TBuilder(ctx).setTitle(T.t("Join a room with") + " " + r.name + "?")
                                 .setMessage("On " + r.name + " open 'Invite others' and press 14.24 'Add a device: show 6 numbers'. Then press 'Look for it' here and type the 6 numbers it shows. Nova searches for 2 minutes.")
                                 .setNegativeButton("Cancel", null)
@@ -999,11 +999,11 @@ open class SettingsActivity : NovaActivity() {
 
     private fun buildPermissions() {
         val ctx = this
-        fun granted(perm: String) = checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        fun granted(perm: String) = Compat.perm(this, perm)
         fun st(ok: Boolean) = if (ok) "✓ Allowed" else "✗ Not allowed (tap to allow)"
         val sdk = android.os.Build.VERSION.SDK_INT
 
-        val overlay = android.provider.Settings.canDrawOverlays(ctx)
+        val overlay = Compat.canDraw(ctx)
         val r1 = Ui.row(ctx, p, "🪟", "#4C7DF0", "15.1", "Display over other apps", st(overlay) + "\nFor a small floating window above other apps") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -1014,8 +1014,8 @@ open class SettingsActivity : NovaActivity() {
         val bg = if (sdk < 29) fine else granted(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         val r2 = Ui.row(ctx, p, "📍", "#26A69A", "15.2", "Location: Allow all the time", st(bg) + "\nSo navigation can keep working with the screen off") {
             when {
-                !fine -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 17)
-                sdk == 29 -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 17)
+                !fine -> androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 17)
+                sdk == 29 -> androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 17)
                 else -> {
                     T.toast(ctx, "Open Permissions, then Location, then choose Allow all the time.", Toast.LENGTH_LONG).show()
                     appSettings()
@@ -1026,14 +1026,14 @@ open class SettingsActivity : NovaActivity() {
         val notif = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
         val r3 = Ui.row(ctx, p, "🔔", "#FF8A00", "15.3", "Notifications", st(notif) + "\nFor the navigation notice and alerts") {
             if (sdk >= 33 && !granted(android.Manifest.permission.POST_NOTIFICATIONS)) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 17)
+                androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 17)
             } else try {
                 startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
             } catch (_: Throwable) { appSettings() }
         }
 
         val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
-        val free = pm.isIgnoringBatteryOptimizations(packageName)
+        val free = Compat.ignoringBattery(this)
         val r4 = Ui.row(ctx, p, "🔋", "#3DBE6E", "15.4", "Battery: Unrestricted", st(free) + "\nStops Android from putting Nova to sleep") {
             try {
                 startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
@@ -1044,16 +1044,16 @@ open class SettingsActivity : NovaActivity() {
 
         val mic = granted(android.Manifest.permission.RECORD_AUDIO)
         val r5 = Ui.row(ctx, p, "🎤", "#8E44AD", "15.5", "Microphone", st(mic) + "\nFor voice search") {
-            if (!mic) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 17) else appSettings()
+            if (!mic) androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.RECORD_AUDIO), 17) else appSettings()
         }
-        val allFiles = if (sdk >= 30) android.os.Environment.isExternalStorageManager() else true
+        val allFiles = if (sdk >= 30) (if (android.os.Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager() else true) else true
         val legacyFiles = sdk < 29
         val storeOk = DownloadStore.hasStoragePermission(ctx)
         val r6 = Ui.row(ctx, p, "📁", "#5C6BC0", "15.6", if (legacyFiles) "Storage (Download folder)" else "All files access",
             (if (legacyFiles) st(storeOk) else if (sdk >= 30) st(allFiles) else "Not needed on this Android") +
                 (if (legacyFiles) "\nLets Nova make Download/NovaNavigation and save backups, logs and updates there" else "\nLets Nova replace its own old log and report files in Download")) {
             if (legacyFiles) {
-                if (!storeOk) requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 17) else appSettings()
+                if (!storeOk) androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 17) else appSettings()
             } else if (sdk >= 30) {
                 try {
                     startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
@@ -1074,7 +1074,7 @@ open class SettingsActivity : NovaActivity() {
         }
         val bootOpen = Ui.switchRow(ctx, p, "🗺", "#E5484D", "15.8", "Open the map when the device starts", Prefs.autoBootOpen(ctx)) { on ->
             Prefs.setAutoBootOpen(ctx, on)
-            if (on && !android.provider.Settings.canDrawOverlays(ctx)) {
+            if (on && !Compat.canDraw(ctx)) {
                 T.toast(ctx, "Opening the map needs 15.1 Display over other apps. Allow it on the next screen.", Toast.LENGTH_LONG).show()
                 try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Throwable) { appSettings() }
             }
@@ -1342,6 +1342,7 @@ open class SettingsActivity : NovaActivity() {
                 }
                 val spkRow = Ui.row(ctx, p, "🔈", "#1E9BFF", "5.11", "Speaker check", "Where the voice plays and how loud")
                 spkRow.setOnClickListener {
+                    if (android.os.Build.VERSION.SDK_INT < 23) { T.toast(ctx, "Choosing the speaker needs Android 6 or newer.", Toast.LENGTH_LONG); return@setOnClickListener }
                     val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                     val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
                         when (d.type) {
@@ -1759,7 +1760,7 @@ open class SettingsActivity : NovaActivity() {
             }
             "providers" -> buildProviders()
             "gps" -> {
-                val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val fine = Compat.perm(this, android.Manifest.permission.ACCESS_FINE_LOCATION)
                 addCard(listOf(
                     Ui.row(ctx, p, "📡", "#26A69A", "13.1", "GPS status", "Satellites per system, accuracy, speed") {
                         startActivity(Intent(ctx, GpsActivity::class.java))

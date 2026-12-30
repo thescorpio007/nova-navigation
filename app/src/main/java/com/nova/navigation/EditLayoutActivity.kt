@@ -169,7 +169,7 @@ class EditLayoutActivity : NovaActivity() {
                     }
                 } else if (v !is ArrowView) v.backgroundTintList = null
             } else if (!e.show) v.alpha = 0.25f
-            v.foreground = if (id == cur) GradientDrawable().apply { setColor(0); setStroke(dp(2), Color.parseColor("#FFB300")); cornerRadius = dp(6).toFloat() } else null
+            if (android.os.Build.VERSION.SDK_INT >= 23) v.foreground = if (id == cur) GradientDrawable().apply { setColor(0); setStroke(dp(2), Color.parseColor("#FFB300")); cornerRadius = dp(6).toFloat() } else null
         }
     }
 

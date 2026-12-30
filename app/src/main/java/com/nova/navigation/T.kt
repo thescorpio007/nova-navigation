@@ -46,7 +46,7 @@ object T {
     }
 
     private fun systemLang(): String {
-        val l = try { android.content.res.Resources.getSystem().configuration.locales[0].language } catch (_: Throwable) { "en" }
+        val l = try { android.content.res.Resources.getSystem().configuration.let { cf -> if (android.os.Build.VERSION.SDK_INT >= 24) cf.locales[0].language else @Suppress("DEPRECATION") cf.locale.language } } catch (_: Throwable) { "en" }
         return when (l) { "ar" -> "ar"; "fr" -> "fr"; else -> "en" }
     }
 

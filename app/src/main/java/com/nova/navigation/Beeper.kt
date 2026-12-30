@@ -41,13 +41,16 @@ object Beeper {
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
-                am.requestAudioFocus(focus)
-                track = AudioTrack.Builder()
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+                    am.requestAudioFocus(focus!!)
+                }
+                track = if (android.os.Build.VERSION.SDK_INT >= 23) AudioTrack.Builder()
                     .setAudioAttributes(attrs)
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(total * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC).build()
+                else @Suppress("DEPRECATION") AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, total * 2, AudioTrack.MODE_STATIC)
                 track.write(pcm, 0, total)
                 track.play()
                 Thread.sleep(total * 1000L / RATE + 150)
@@ -55,7 +58,7 @@ object Beeper {
                 NovaLog.warn("VOICE", "Beep not played: ${e.message}")
             } finally {
                 try { track?.release() } catch (_: Throwable) {}
-                try { focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Throwable) {}
+                try { if (android.os.Build.VERSION.SDK_INT >= 26) focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Throwable) {}
                 playing = false
             }
         }

@@ -108,7 +108,7 @@ class GpsActivity : NovaActivity() {
     override fun onStart() {
         super.onStart()
         PhoneSensors.start(this); senRun = true; sh.post(senTick)
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { render(); return }
+        if (!Compat.perm(this, Manifest.permission.ACCESS_FINE_LOCATION)) { render(); return }
         if (!on) {
             on = true
             LocationHub.start(this)
@@ -198,7 +198,7 @@ class GpsActivity : NovaActivity() {
 
     private fun render() {
         content.removeAllViews()
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (!Compat.perm(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
             content.addView(NTextView(this).apply {
                 text = "Location permission is off.\nOpen the map screen once and allow Location."; textSize = 16f; setTextColor(p.text)
             })

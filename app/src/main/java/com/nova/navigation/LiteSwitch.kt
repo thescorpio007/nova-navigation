@@ -37,7 +37,7 @@ object LiteSwitch {
     }
 
     private fun start(a: Activity) {
-        if (!a.packageManager.canRequestPackageInstalls()) {
+        if (!Compat.canInstall(a)) {
             T.toast(a, "Allow Nova Navigation to install apps, then tap Switch to Nova Lite again.", Toast.LENGTH_LONG).show()
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
             return
@@ -93,7 +93,7 @@ object LiteSwitch {
                 val f = Updater.download(a, info)
                 if (f == null) { a.runOnUiThread { T.toast(a, T.t("Download failed") + ": " + Updater.lastError, Toast.LENGTH_LONG).show() }; return@thread }
                 a.runOnUiThread {
-                    if (!a.packageManager.canRequestPackageInstalls()) {
+                    if (!Compat.canInstall(a)) {
                         T.toast(a, "Allow Nova Navigation to install apps, then try again.", Toast.LENGTH_LONG).show()
                         a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
                     } else try { Updater.install(a, f) } catch (e: Throwable) { fail(a, e) }

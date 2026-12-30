@@ -713,7 +713,7 @@ object CarLink {
         thread { watchdog(g) }
         FileTransfer.start(cx)
         refreshStatus()
-        try { cx.startForegroundService(Intent(cx, CarLinkService::class.java)) } catch (e: Throwable) { NovaLog.warn("CARLINK", "Background notification not started: ${e.message}") }
+        try { androidx.core.content.ContextCompat.startForegroundService(cx, Intent(cx, CarLinkService::class.java)) } catch (e: Throwable) { NovaLog.warn("CARLINK", "Background notification not started: ${e.message}") }
         NovaLog.info("CARLINK", "Started, role $role")
     }
 

@@ -40,7 +40,7 @@ object NetSource {
         if (Feature.paused(c, "Internet source check")) { useOwn = false; return }
         val relevant = Prefs.netShareOn(c) && Prefs.linkData(c) && Prefs.netShareForce(c) && NetShare.hasInternet(c)
         if (!relevant) { if (useOwn) { useOwn = false }; return }
-        val net = try { (c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork?.hashCode() ?: 0 } catch (_: Throwable) { 0 }
+        val net = try { Compat.activeNet(c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)?.hashCode() ?: 0 } catch (_: Throwable) { 0 }
         val now = SystemClock.elapsedRealtime()
         val changed = net != lastNet
         if (!changed && now - lastCheck < 120_000L) return

@@ -66,7 +66,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
 
     private fun say(text: String) {
         try {
-            if (focus == null) {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && focus == null) {
                 val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -76,7 +76,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
                     ).build()
                 focus = f
             }
-            am.requestAudioFocus(focus!!)
+            if (android.os.Build.VERSION.SDK_INT >= 26) am.requestAudioFocus(focus!!)
             NovaLog.info("VOICE", "Said [$lang]: $text")
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova-${System.nanoTime()}")
         } catch (e: Throwable) {
@@ -92,7 +92,7 @@ class VoiceGuide(private val ctx: Context, private val lang: String) : TextToSpe
 
     fun shutdown() {
         try { tts.stop(); tts.shutdown() } catch (_: Throwable) {}
-        try { focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Throwable) {}
+        try { if (android.os.Build.VERSION.SDK_INT >= 26) focus?.let { am.abandonAudioFocusRequest(it) } } catch (_: Throwable) {}
     }
 
     companion object {

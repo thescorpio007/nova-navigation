@@ -179,7 +179,7 @@ object Recovery {
             val i = Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra("nova_recovered", true)
             val pi = PendingIntent.getActivity(c, 7213, i, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            am.setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + delayMs, pi)
+            if (android.os.Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + delayMs, pi) else am.set(AlarmManager.RTC, System.currentTimeMillis() + delayMs, pi)
         } catch (_: Throwable) {}
     }
 

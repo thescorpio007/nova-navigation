@@ -45,7 +45,7 @@ object SavedRoutes {
     fun online(c: Context): Boolean = try {
         if (SimNet.noInternet) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val n = cm.activeNetwork
+        val n = Compat.activeNet(cm)
         val cap = if (n != null) cm.getNetworkCapabilities(n) else null
         cap != null && cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }
@@ -54,7 +54,7 @@ object SavedRoutes {
     fun onWifi(c: Context): Boolean = try {
         if (SimNet.noInternet || SimNet.noWifi) false else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val n = cm.activeNetwork
+        val n = Compat.activeNet(cm)
         val cap = if (n != null) cm.getNetworkCapabilities(n) else null
         cap != null && cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }

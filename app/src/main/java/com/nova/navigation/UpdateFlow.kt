@@ -73,7 +73,7 @@ object UpdateFlow {
             var waited = 0
             while (driving() && waited < 6 * 3600) { Thread.sleep(5000); waited += 5 }
             a.runOnUiThread {
-                if (!a.packageManager.canRequestPackageInstalls()) {
+                if (!Compat.canInstall(a)) {
                     T.toast(a, "Allow Nova Navigation to install apps, then check for updates again.", Toast.LENGTH_LONG).show()
                     a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
                 } else { NovaLog.info("UPDATE", "Starting the install screen"); Updater.install(a, f) }
@@ -85,7 +85,7 @@ object UpdateFlow {
     fun onWifi(c: android.content.Context): Boolean = try {
         if (SimNet.noInternet || SimNet.noWifi) false else run {
         val cm = c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val caps = cm.getNetworkCapabilities(Compat.activeNet(cm))
         caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
             caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         }
@@ -124,7 +124,7 @@ object UpdateFlow {
 
     private fun askInstall(a: Activity, info: Updater.Info, f: java.io.File) {
         if (a.isFinishing) return
-        if (!a.packageManager.canRequestPackageInstalls()) {
+        if (!Compat.canInstall(a)) {
             T.toast(a, "Allow Nova Navigation to install apps, then check for updates again.", Toast.LENGTH_LONG).show()
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
             return
@@ -144,7 +144,7 @@ object UpdateFlow {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             val a = UpdateWatcher.foreground
             if (a != null && !a.isFinishing) {
-                if (!a.packageManager.canRequestPackageInstalls()) {
+                if (!Compat.canInstall(a)) {
                     T.toast(a, "Allow Nova Navigation to install apps, then tap Install.", Toast.LENGTH_LONG).show()
                     try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) } catch (_: Throwable) {}
                     return@post

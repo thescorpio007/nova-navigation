@@ -160,7 +160,7 @@ object Recorder {
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val at = System.currentTimeMillis()
             val sp = lastSpeedText
-            PixelCopy.request(act.window, bmp, { res ->
+            if (android.os.Build.VERSION.SDK_INT >= 26) PixelCopy.request(act.window, bmp, { res ->
                 if (res == PixelCopy.SUCCESS && active) {
                     try {
                         val name = "pictures/%04d.jpg".format(Locale.US, ++picN)

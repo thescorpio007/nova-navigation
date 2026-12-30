@@ -51,4 +51,19 @@ object Compat {
         }
         return b
     }
+
+    /** The network the phone uses now (Android 6+); on Android 5 the first connected network that has internet. */
+    fun activeNet(cm: ConnectivityManager): android.net.Network? {
+        if (Build.VERSION.SDK_INT >= 23) return cm.activeNetwork
+        @Suppress("DEPRECATION")
+        for (n in cm.allNetworks) {
+            val ok = try { cm.getNetworkInfo(n)?.isConnected == true && cm.getNetworkCapabilities(n)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true } catch (_: Throwable) { false }
+            if (ok) return n
+        }
+        return null
+    }
+    fun canDraw(c: Context): Boolean = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(c)
+    fun ignoringBattery(c: Context): Boolean = Build.VERSION.SDK_INT < 23 || (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName)
+    fun canInstall(c: Context): Boolean = Build.VERSION.SDK_INT < 26 || c.packageManager.canRequestPackageInstalls()
+    fun perm(c: Context, p: String): Boolean = androidx.core.content.ContextCompat.checkSelfPermission(c, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
 }

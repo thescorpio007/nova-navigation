@@ -23,11 +23,11 @@ class MapUpdateJob : JobService() {
         private const val ID = 7802
         fun schedule(c: Context) {
             val js = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-            if (js.getPendingJob(ID) != null) return
+            if (android.os.Build.VERSION.SDK_INT >= 24 && js.getPendingJob(ID) != null) return
             js.schedule(JobInfo.Builder(ID, ComponentName(c, MapUpdateJob::class.java))
                 .setPeriodic(12L * 3600_000L)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                .setRequiresStorageNotLow(true)
+                .also { if (android.os.Build.VERSION.SDK_INT >= 26) it.setRequiresStorageNotLow(true) }
                 .setPersisted(false)
                 .build())
         }

@@ -121,7 +121,7 @@ object LinkStats {
         var tr = "none"; var valid = 0; var down = 0
         try {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            val caps = cm.getNetworkCapabilities(Compat.activeNet(cm))
             if (caps != null) {
                 tr = if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) "wifi" else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) "mobile"
                 else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) "ethernet" else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) "bluetooth" else "other"

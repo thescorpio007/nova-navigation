@@ -174,7 +174,7 @@ object NovaTiles {
     fun online(c: Context): Boolean = try {
         if (SimNet.noInternet) false else if (NetHealth.down) { NetHealth.tick(c); false } else run {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val caps = cm.getNetworkCapabilities(Compat.activeNet(cm))
         caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         }
     } catch (_: Throwable) { true }
