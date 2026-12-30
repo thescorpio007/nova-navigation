@@ -90,7 +90,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Nova A5 (Android 5) fixes from the compatibility report: network, permissions, notifications, voice and beeps, alarms, language; Android 5 emulator test."
+            --notes "Build ${NOVA_BUILD_NUMBER}: Nova A5 icons drawn with a small black-and-white icon font (Android 5 showed empty boxes); the other apps are unchanged."
           if [ -f "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "a5-${NOVA_BUILD_NUMBER}" "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

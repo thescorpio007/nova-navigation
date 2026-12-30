@@ -213,13 +213,13 @@ open class NovaActivity : AppCompatActivity() {
 
 open class NTextView(c: Context) : TextView(c) {
     override fun setText(text: CharSequence?, type: TextView.BufferType?) {
-        super.setText(T.tc(text), type)
+        super.setText(EmojiFont.fix(T.tc(text)), type)
     }
 }
 
 open class NButton(c: Context) : Button(c) {
     override fun setText(text: CharSequence?, type: TextView.BufferType?) {
-        super.setText(T.tc(text), type)
+        super.setText(EmojiFont.fix(T.tc(text)), type)
     }
 }
 
