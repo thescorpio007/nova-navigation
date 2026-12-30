@@ -785,7 +785,7 @@ class MainActivity : NovaActivity() {
             val twoCols = land && items > cap
             val kOuter = if (twoCols) max(0, cap - 1) else n
             val menuBottom = if (land || !::sheet.isInitialized) (h - limit + dp(4)) else dp(103)
-            val sig = "$w|$h|$s|$kOuter|$n|$topM|$limit|$twoCols"
+            val sig = "$w|$h|$s|$kOuter|$n|$topM|$limit|$twoCols|$land"
             if (sig != mainSig) {
                 mainSig = sig
                 col.removeAllViews(); c2.removeAllViews()
@@ -809,15 +809,34 @@ class MainActivity : NovaActivity() {
                 }
                 menuBase = menuBottom
                 menuButtonLift(menuLiftPx)
-                // zoom + and - on the left
+                // zoom + and - : landscape on the left; build 199: portrait on the right, Link + - between the grey buttons and Menu with equal gaps
                 zoomCol?.let { zc ->
-                    val zs = min(s, dp(60))
+                    var zs = min(s, dp(60))
+                    var eq = 0
+                    var zTop = 0
+                    if (!land) {
+                        val colBottom = topM + kOuter * (s + gap) - gap
+                        val menuTop = h - menuBottom - s
+                        eq = (menuTop - colBottom - 3 * zs) / 4
+                        while (eq < dp(6) && zs > dp(36)) { zs -= dp(2); eq = (menuTop - colBottom - 3 * zs) / 4 }
+                        eq = max(eq, dp(2))
+                        zTop = colBottom + eq
+                    }
                     for (z in listOf(zoomIn, zoomOut, linkBtn)) z?.let { v ->
                         val lp = v.layoutParams as LinearLayout.LayoutParams; lp.width = zs; lp.height = zs; v.layoutParams = lp
                         if (v !== linkBtn) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * resources.displayMetrics.scaledDensity * zs / dp(50))
                     }
                     val zl = zc.layoutParams as FrameLayout.LayoutParams
-                    zl.setMargins(dp(8), if (land) dp(70) else (h * 0.30f).toInt(), 0, 0); zc.layoutParams = zl
+                    if (land) { zl.gravity = Gravity.TOP or Gravity.START; zl.setMargins(dp(8), dp(70), 0, 0) }
+                    else { zl.gravity = Gravity.TOP or Gravity.END; zl.setMargins(0, zTop, dp(12) + (s - zs) / 2, 0) }
+                    zc.layoutParams = zl
+                    val order: List<View?> = if (land) listOf(zoomIn, zoomOut, linkBtn) else listOf(linkBtn, zoomIn, zoomOut)
+                    zc.removeAllViews()
+                    for ((i, v) in order.withIndex()) v?.let { x ->
+                        val lp = LinearLayout.LayoutParams(zs, zs)
+                        lp.topMargin = when { i == 0 -> 0; land -> if (x === linkBtn) dp(14) else dp(6); else -> eq }
+                        zc.addView(x, lp)
+                    }
                 }
             }
         } catch (_: Throwable) {}
