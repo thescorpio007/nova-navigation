@@ -879,7 +879,11 @@ class MainActivity : NovaActivity() {
         val on = Prefs.carLinkOn(this)
         var gps = on && Prefs.linkGps(this); var data = on && Prefs.linkData(this)
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = Ui.round(pal.card, dp(14).toFloat(), Color.parseColor("#8E44AD"), dp(2)) }
-        card.addView(NTextView(this).apply { text = T.t("Link – Car link and Nova Share"); setTextColor(pal.text); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        // Build 208: title and the close button share one header row (no negative margins)
+        val linkHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        linkHead.addView(NTextView(this).apply { text = T.t("Link – Car link and Nova Share"); setTextColor(pal.text); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f); setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1f))
+        linkHead.addView(Ui.closeX(this, pal) { linkPop?.dismiss() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = -dp(8) })
+        card.addView(linkHead, LinearLayout.LayoutParams(-1, -2))
         val sw = arrayOfNulls<android.widget.Switch>(3)
         var busy = false
         fun row(i: Int, title: String, sub: String) {
@@ -932,13 +936,29 @@ class MainActivity : NovaActivity() {
         sw[2]!!.setOnCheckedChangeListener { _, v -> if (!busy) apply(v, v) }
         sync()
         card.addView(NTextView(this).apply { text = T.t("Both off stops the link and nearby sending. Nova asks first."); setTextColor(pal.text); alpha = 0.65f; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f); setPadding(0, dp(8), 0, dp(6)) })
-        val pw = android.widget.PopupWindow(card, dp(290), -2, true)
-        card.getChildAt(0)?.setPadding(0, 0, dp(36), 0)
-        card.addView(Ui.closeX(this, pal) { pw.dismiss() }, 1, LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END; bottomMargin = -dp(44); topMargin = -dp(52); marginEnd = -dp(12) })
+        val linkScroll = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(card) }
+        val pw = android.widget.PopupWindow(linkScroll, dp(290), -2, true)
         card.addView(NTextView(this).apply { text = T.t("Close"); gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(0, dp(8), 0, dp(8)); background = Ui.round(Color.parseColor("#8E44AD"), dp(10).toFloat(), Color.TRANSPARENT, 0); setOnClickListener { pw.dismiss() } })
         pw.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); pw.elevation = dp(8).toFloat()
         linkPop = pw
-        linkBtn?.let { pw.showAsDropDown(it, dp(56), -dp(50)) }
+        // Build 208: the panel opens right above the Link button (below it when there is no room), right edge lined up, never off the screen; a tall panel scrolls
+        val lb = linkBtn
+        if (lb != null) {
+            val pwW = dp(290)
+            linkScroll.measure(View.MeasureSpec.makeMeasureSpec(pwW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val want = linkScroll.measuredHeight
+            val lp2 = IntArray(2); lb.getLocationOnScreen(lp2)
+            val rp = IntArray(2); root.getLocationOnScreen(rp)
+            val bx = lp2[0] - rp[0]; val by = lp2[1] - rp[1]
+            val gapPx = dp(8)
+            val above = by - gapPx - dp(4); val below = root.height - (by + lb.height) - gapPx - dp(4)
+            val up = want <= above || above >= below
+            val hgt = min(want, if (up) above else below).coerceAtLeast(dp(120))
+            val x = (bx + lb.width - pwW).coerceIn(dp(8), max(dp(8), root.width - pwW - dp(8)))
+            val y = if (up) by - gapPx - hgt else by + lb.height + gapPx
+            pw.height = hgt
+            pw.showAtLocation(root, Gravity.TOP or Gravity.START, rp[0] + x, rp[1] + y.coerceAtLeast(0))
+        }
     }
 
     /** Build 131: switches between the normal map and the satellite map. Returns true when the satellite map is now chosen. */

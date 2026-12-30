@@ -92,9 +92,11 @@ class MapPicker(
         }
         nameView = NTextView(act).apply { text = "Move the map"; textSize = 21f; setTextColor(pal.text); setTypeface(typeface, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         detailView = NTextView(act).apply { text = ""; textSize = 15f; setTextColor(pal.sub); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        card.addView(Ui.closeX(act, pal) { close(); onClose() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END; bottomMargin = -dp(44); topMargin = -dp(8); marginEnd = -dp(10) })
-        nameView.setPadding(0, 0, dp(40), 0); detailView.setPadding(0, 0, dp(40), 0)
-        card.addView(nameView); card.addView(detailView)
+        // Build 208: the name and the close button share one header row (no negative margins)
+        val pickHead = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        pickHead.addView(nameView, LinearLayout.LayoutParams(0, -2, 1f))
+        pickHead.addView(Ui.closeX(act, pal) { close(); onClose() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = -dp(8) })
+        card.addView(pickHead, LinearLayout.LayoutParams(-1, -2)); card.addView(detailView)
         card.addView(NTextView(act).apply {
             text = confirm; textSize = 20f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.BLACK); background = Ui.round(pal.accent, dp(28).toFloat())
