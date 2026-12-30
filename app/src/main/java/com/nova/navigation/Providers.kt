@@ -229,13 +229,13 @@ object Providers {
         return null to (fail ?: Routing.Failure("Search is not available now."))
     }
 
-    fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null, only: List<String>? = null): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(c: Context, from: Point, to: Point, lang: String, departAt: String? = null, via0: List<Point>? = null, only: List<String>? = null, quick: Boolean = false): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val via = via0 ?: activeVia
         // Build 173: no internet (Android says so, or Nova's own check found it down): Nova makes the route from the saved maps
         val noNet = !NovaTiles.online(c)
         if (via.isEmpty() && noNet && (NovaTiles.hasAny(c) || RoutePack.installed(c).isNotEmpty())) {
             NovaLog.info("ROUTE", "No working internet: routing offline from the saved maps")
-            val o = NovaRouter.routes(c, from, to, lang, avoid(c))
+            val o = NovaRouter.routes(c, from, to, lang, avoid(c), quick)
             if (!o.first.isNullOrEmpty()) { note = "No internet: these routes are made by Nova from the saved map (no live traffic)"; return o }
             NovaLog.warn("ROUTE", "Offline route not made: ${o.second?.message}")
             return o

@@ -177,7 +177,7 @@ object NetShare {
             if (!CarLink.sendTo(p, j)) return Raw(-1, ByteArray(0), "", 0, "The link to ${p.name} could not send the request")
             if (!w.latch.await(25, TimeUnit.SECONDS)) {
                 LinkLog.add("NET", "No answer from ${p.name} within 25 s over ${CarLink.pathOf(p)}")
-                CarLink.dropWifi(p, "no answer to an internet request")
+                if (android.os.SystemClock.elapsedRealtime() - p.wifiRx > 20_000L) CarLink.dropWifi(p, "no answer to an internet request")   // build 211: one slow answer no longer closes a working Wi-Fi path
                 return Raw(-1, ByteArray(0), "", 0, "No answer from ${p.name} within 25 s (is Nova open on it, with Share my internet 16.4 on?)")
             }
             if (w.err != null) return Raw(-1, ByteArray(0), "", 0, w.err)

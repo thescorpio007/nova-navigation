@@ -23,6 +23,8 @@ object SavedRoutes {
 
     /** Set by the Saved routes screen; the main screen picks it up and shows that route ready to go. */
     @Volatile var pendingStart: String? = null
+    /** Build 211: the route was accepted automatically on the car box: start it after a short countdown. */
+    @Volatile var pendingAuto = false
     @Volatile private var lastUsualRun = 0L
     private val main = Handler(Looper.getMainLooper())
 

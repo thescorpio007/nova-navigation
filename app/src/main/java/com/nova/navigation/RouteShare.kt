@@ -184,6 +184,7 @@ object RouteShare {
         val sid = SavedRoutes.lastMineId
         NovaLog.info("ROUTESHARE", "Route ${j.optString("label")} from $from ${if (auto) "accepted automatically" else "accepted"}; saved as $sid")
         SavedRoutes.pendingStart = sid
+        SavedRoutes.pendingAuto = auto && isBox(c)
         main.post {
             val a = UpdateWatcher.foreground as? MainActivity
             if (a != null && !a.isFinishing) a.openSharedRoute(sid)

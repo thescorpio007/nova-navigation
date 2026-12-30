@@ -76,7 +76,7 @@ object CarLink {
         val keeping = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 
-    class WifiChan(val sock: java.net.Socket) { val lock = java.util.concurrent.locks.ReentrantLock(true) }
+    class WifiChan(val sock: java.net.Socket, val lowInit: Boolean = false) { val lock = java.util.concurrent.locks.ReentrantLock(true) }
 
     /** "Wi-Fi" while a direct connection to this phone is open, else "Bluetooth". */
     fun pathOf(p: Peer): String = if (p.wifi != null) "Wi-Fi" else "Bluetooth"
@@ -229,8 +229,10 @@ object CarLink {
     fun sendTo(p: Peer, j: JSONObject): Boolean {
         val w = p.wifi
         val isData = j.has("ft") || j.has("ish") || j.has("mp")
-        if (isData && ctx?.let { Prefs.linkData(it) } == false) return false   // build 201: Link panel, data off
-        if (isData && (w == null || p.key == null)) return false   // build 182: internet and files travel over Wi-Fi only, never over Bluetooth
+        val ctl = isData && FileTransfer.btAllowed(j)   // build 211: small trip and route files also go over Bluetooth
+        if (isData && !ctl && ctx?.let { Prefs.linkData(it) } == false) return false   // build 201: Link panel, data off
+        if (isData && p.key == null) return false
+        if (isData && w == null && !ctl) return false   // build 182: internet and big files travel over Wi-Fi only, never over Bluetooth
         if (w != null && isData && p.key != null) {
             try {
                 val d = (encrypt(p.key, j.toString()) + "\n").toByteArray()
@@ -795,7 +797,7 @@ object CarLink {
                             lastError = err
                             val n = (fails[k.addr] ?: 0) + 1
                             fails[k.addr] = n
-                            nextTry[k.addr] = SystemClock.elapsedRealtime() + (if (n <= 2) 2_000L shl n else if (n <= 4) 60_000L else if (n <= 8) 300_000L else 900_000L)
+                            nextTry[k.addr] = SystemClock.elapsedRealtime() + (if (n <= 2) 2_000L shl n else if (n <= 12) 15_000L else if (n <= 30) 30_000L else 60_000L)   // build 211: a lost link is looked for again every 15 to 30 s, not every 5 to 15 minutes
                         }
                     } catch (e: Throwable) {
                         nextTry[k.addr] = SystemClock.elapsedRealtime() + 10_000L
@@ -870,7 +872,11 @@ object CarLink {
                 peers.remove(p)
                 try { s.close() } catch (_: Throwable) {}
                 if (peers.isEmpty()) remote = Remote()
-                if (g == gen) { refreshStatus(); wake() }
+                if (g == gen) {
+                    // build 211: after a lost link the first new try comes after 1.5 s (the watchdog keeps the link alive)
+                    if (addr.isNotEmpty()) { fails.remove(addr); nextTry[addr] = SystemClock.elapsedRealtime() + 1500L }
+                    refreshStatus(); wake()
+                }
             }
         }
     }
@@ -917,8 +923,9 @@ object CarLink {
             val now = SystemClock.elapsedRealtime()
             p.lastRx = now
             if (p.share) {
-                if (!viaWifi && (j.has("ft") || j.has("ish") || j.has("mp"))) return   // build 182: data lines are accepted over Wi-Fi only
-                if ((j.has("ft") || j.has("ish") || j.has("mp")) && ctx?.let { Prefs.linkData(it) } == false) return   // build 201: data off
+                val ctl = j.has("ft") && FileTransfer.btAllowed(j)   // build 211: small trip and route files are accepted over Bluetooth too
+                if (!viaWifi && !ctl && (j.has("ft") || j.has("ish") || j.has("mp"))) return   // build 182: data lines are accepted over Wi-Fi only
+                if (!ctl && (j.has("ft") || j.has("ish") || j.has("mp")) && ctx?.let { Prefs.linkData(it) } == false) return   // build 201: data off
                 receiveShare(j, p); return
             }
             if (j.has("rm")) { roomLine(j, p); return }
@@ -1051,7 +1058,7 @@ object CarLink {
     /** The phone with the lower number opens the connection (so there is only one); tried at most every 20 s. */
     private fun maybeWifi(p: Peer) {
         if (ctx?.let { Prefs.linkData(it) } == false) return
-        if (p.wifi != null || p.rid == 0L || (myId >= p.rid && !p.wfForce) || p.wfIps.isEmpty() || p.wfPort == 0) return
+        if (p.wifi != null || p.rid == 0L || (myId >= p.rid && !(p.wfForce && SystemClock.elapsedRealtime() - (wifiLostAt[p.addr] ?: 0L) > 30_000L)) || p.wfIps.isEmpty() || p.wfPort == 0) return
         if (wifiOnly.any { it.addr == p.addr && it.wifi != null }) return
         val now = SystemClock.elapsedRealtime()
         if (now - p.wfTry < 20_000) return
@@ -1076,7 +1083,7 @@ object CarLink {
                 val resp = decrypt(key, line) ?: throw java.io.IOException("the answer could not be read")
                 if (JSONObject(resp).optString("ack") != nonce) throw java.io.IOException("wrong answer")
                 sock.soTimeout = 0
-                attachWifi(p, sock, rd)
+                attachWifi(p, sock, rd, true)
             } catch (e: Throwable) {
                 NovaLog.warn("WIFI", "Wi-Fi path to ${p.name} not opened: ${e.message}")
                 try { s?.close() } catch (_: Throwable) {}
@@ -1105,7 +1112,7 @@ object CarLink {
                 val out = sock.getOutputStream()
                 out.write((encrypt(pr.key!!, JSONObject().put("ack", h.optString("hello")).put("id", myId).toString()) + "\n").toByteArray()); out.flush()
                 sock.soTimeout = 0
-                attachWifi(pr, sock, rd)
+                attachWifi(pr, sock, rd, false)
             } catch (e: Throwable) {
                 NovaLog.warn("WIFI", "A Wi-Fi connection failed: ${e.message}")
                 try { sock.close() } catch (_: Throwable) {}
@@ -1113,10 +1120,21 @@ object CarLink {
         }
     }
 
-    private fun attachWifi(p: Peer, sock: java.net.Socket, rd: BufferedReader) {
+    private fun attachWifi(p: Peer, sock: java.net.Socket, rd: BufferedReader, initiatedByMe: Boolean = false) {
         val key = p.key ?: return
+        // build 211: two crossing connections no longer cancel each other: the one started by the device with the lower number is kept
+        val low = if (initiatedByMe) myId < p.rid else p.rid < myId
+        val cur = p.wifi
+        if (cur != null && !cur.sock.isClosed) {
+            val active = SystemClock.elapsedRealtime() - p.wifiRx < 15_000L
+            if (active && !(low && !cur.lowInit)) {
+                NovaLog.info("WIFI", "A second Wi-Fi connection to ${p.name} was ignored: the first one works")
+                try { sock.close() } catch (_: Throwable) {}
+                return
+            }
+        }
         p.wifi?.let { try { it.sock.close() } catch (_: Throwable) {} }
-        val ch = WifiChan(sock)
+        val ch = WifiChan(sock, low)
         p.wifi = ch
         NovaLog.info("WIFI", "Wi-Fi path to ${p.name} is open (encrypted)")
         thread(name = "nova-wifi-rx") {

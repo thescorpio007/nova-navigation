@@ -20,6 +20,27 @@ object NovaRouter {
     private const val Z_LO = 12
     private const val INF = Float.POSITIVE_INFINITY
     @Volatile private var keysLogged = false
+    private val quickTL = ThreadLocal<Boolean>()
+    private class GCache(val key: String, val from: Point, val to: Point, val short: Boolean, val bbox: DoubleArray, val g: Graph, val banned: HashSet<Long>)
+    @Volatile private var gcache: GCache? = null
+    private val warming = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Build 211: loads the road graph for a trip in the background, so the first reroute takes seconds, not 15 s. */
+    fun warm(c: Context, from: Point, to: Point) {
+        if (!warming.compareAndSet(false, true)) return
+        Thread {
+            try {
+                Thread.currentThread().priority = Thread.MIN_PRIORITY
+                val pk = RoutePack.forRoute(c, from, to) ?: return@Thread
+                val gc = gcache
+                if (gc != null && gc.key == pk.file.path + "|" + pk.built && Routing.distM(gc.to, to) < 100.0) return@Thread
+                quickTL.set(true)
+                packRoutes(c, pk, from, to, "en", null, System.currentTimeMillis())
+                NovaLog.info("OFFROUTE", "Road graph prepared in the background for a quick reroute")
+            } catch (_: Throwable) {
+            } finally { quickTL.remove(); warming.set(false) }
+        }.start()
+    }
 
     // ------------------------------------------------------------------ small containers
     internal class IA(cap: Int = 1024) {
@@ -83,6 +104,16 @@ object NovaRouter {
             ecost.add(cost); elen.add(len); ename.add(name); ecls.add(cls)
         }
         /** Edges are added in pairs: id e (a to b) and e xor 1 (b to a). A forbidden direction costs infinity. */
+        /** Build 211: a private copy of the finished road graph, so a reroute can reuse it (the routing adds its own start and end nodes). */
+        fun copy(): Graph {
+            val o = Graph()
+            fun cp(s: IA, d: IA) { d.a = s.a.copyOf(s.n + 64); d.n = s.n }
+            fun cf(s: FA, d: FA) { d.a = s.a.copyOf(s.n + 64); d.n = s.n }
+            cp(lon, o.lon); cp(lat, o.lat); cp(head, o.head); cp(eto, o.eto); cp(enext, o.enext); cf(ecost, o.ecost); cf(elen, o.elen); cp(ename, o.ename); cp(ecls, o.ecls)
+            cp(joinNode, o.joinNode); cp(joinName, o.joinName)
+            o.names.addAll(names); o.nameIdx.putAll(nameIdx)
+            return o
+        }
         fun edge(a: Int, b: Int, len: Float, secs: Float, name: Int, cls: Int, fwd: Boolean, back: Boolean) {
             one(a, b, len, if (fwd) secs else INF, name, cls)
             one(b, a, len, if (back) secs else INF, name, cls)
@@ -521,9 +552,10 @@ object NovaRouter {
     @Volatile private var packNote = ""
 
     /** Build 195: every offline route failure says where it came from. */
-    fun routes(c: Context, from: Point, to: Point, lang: String, avoid: Avoid?): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+    fun routes(c: Context, from: Point, to: Point, lang: String, avoid: Avoid?, quick: Boolean = false): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         packNote = ""
-        val r = routesCore(c, from, to, lang, avoid)
+        if (quick) quickTL.set(true)
+        val r = try { routesCore(c, from, to, lang, avoid) } finally { quickTL.remove() }
         val f = r.second ?: return r
         if (r.first != null || f.message.contains("Source:")) return r
         val src = StringBuilder("Source: Nova offline router. ")
@@ -611,7 +643,7 @@ object NovaRouter {
     /** Build 177: the part of the routing that is the same for every road source: snapping, the 5 strategies, alternatives. */
     private fun finish(c: Context, g: Graph, from: Point, to: Point, lang: String, avoid: Avoid?, t0: Long, banned: HashSet<Long>?, pack: Boolean): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
         val jsec = (if (Brain.on(c, "off_junction")) Brain.num(c, "off_junction") else 0.0).toFloat().coerceIn(0f, 40f)
-        val maxOut = (if (Brain.on(c, "off_routes")) Brain.num(c, "off_routes").toInt() else 2).coerceIn(1, 5)
+        val maxOut = if (quickTL.get() == true) 1 else (if (Brain.on(c, "off_routes")) Brain.num(c, "off_routes").toInt() else 2).coerceIn(1, 5)
             val roadNodes = g.lon.n
             val cp = components(g, roadNodes)
             var pieces = 0; var biggest = 0
@@ -670,7 +702,7 @@ object NovaRouter {
                     out.add(rt); founds.add(f)
                 } catch (ex: Throwable) { NovaLog.warn("OFFROUTE", "$name not made: ${ex.message}") }
             }
-            try {
+            if (maxOut > 1) try {
                 tryAdd("Main roads (offline)", astar(g, src, snk, penFor("main"), jn, banned), 1.6)
                 if (hwLen > 0.05 * allLen && avoid?.motorway != true) tryAdd("Without motorways (offline)", astar(g, src, snk, penFor("nohw"), jn, banned), 1.8)
                 tryAdd("Shortest (offline)", astar(g, src, snk, penFor("short"), jn, banned), 1.8)
@@ -740,6 +772,15 @@ object NovaRouter {
 
     /** Routes from the Nova Routing Pack (build 177): real road shapes, one-way streets, banned turns, speeds. */
     private fun packRoutes(c: Context, pk: RoutePack.Meta, from: Point, to: Point, lang: String, avoid: Avoid?, t0: Long): Pair<List<Routing.RouteInfo>?, Routing.Failure?> {
+        val key = pk.file.path + "|" + pk.built
+        gcache?.let { gc ->
+            val inBox = gc.short && from.longitude() in gc.bbox[0]..gc.bbox[1] && from.latitude() in gc.bbox[2]..gc.bbox[3]
+            val nearOld = abs(from.longitude() - gc.from.longitude()) < 0.05 && abs(from.latitude() - gc.from.latitude()) < 0.05
+            if (gc.key == key && Routing.distM(gc.to, to) < 100.0 && (inBox || nearOld)) {
+                NovaLog.info("OFFROUTE", "Routing pack graph reused (${gc.g.lon.n} points): no loading needed")
+                return finish(c, gc.g.copy(), from, to, lang, avoid, t0, gc.banned, true)
+            }
+        }
         val g = Graph()
         val banned = HashSet<Long>()
         val sc = (if (Brain.on(c, "off_speed")) Brain.num(c, "off_speed") / 100.0 else 1.0).toFloat().coerceIn(0.4f, 1.3f)
@@ -803,7 +844,8 @@ object NovaRouter {
                 cur.close()
             }
             NovaLog.info("OFFROUTE", "Routing pack ${pk.name} (${pk.built}): $cellN cells, $pieces road pieces, ${g.lon.n} points, $bans banned turns in ${System.currentTimeMillis() - t0} ms")
-            return finish(c, g, from, to, lang, avoid, t0, banned, true)
+            gcache = GCache(key, from, to, short, doubleArrayOf(min(from.longitude(), to.longitude()) - 0.08, max(from.longitude(), to.longitude()) + 0.08, min(from.latitude(), to.latitude()) - 0.08, max(from.latitude(), to.latitude()) + 0.08), g, banned)
+            return finish(c, g.copy(), from, to, lang, avoid, t0, banned, true)
         } finally { try { db.close() } catch (_: Throwable) {} }
     }
 

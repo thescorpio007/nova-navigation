@@ -29,6 +29,22 @@ object FileTransfer {
     const val TO = "Transfer/To other phone"
     const val FROM = "Transfer/From other phone"
     private const val CHUNK = 6 * 1024
+    /** Build 211: small control files (a shared route or trip, at most 1 MB) may travel over Bluetooth; maps and big files never do. */
+    private const val MAX_BT = 1024 * 1024
+    private val smallTids: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    fun smallName(n: String): Boolean = n.endsWith(RouteShare.EXT) || n.endsWith(".novatrip")
+    fun smallItem(name: String, size: Long): Boolean = smallName(name) && size in 0..MAX_BT.toLong()
+    /** True for the lines of a small control file (its start line registers it): these are allowed over Bluetooth, and do not depend on the data switch. */
+    fun btAllowed(j: JSONObject): Boolean {
+        if (!j.has("ft")) return false
+        val tid = j.optString("tid")
+        if (j.optString("ft") == "start") {
+            val ok = smallItem(j.optString("name"), j.optLong("size", Long.MAX_VALUE))
+            if (ok) { if (smallTids.size > 300) smallTids.clear(); smallTids.add(tid) }
+            return ok
+        }
+        return smallTids.contains(tid)
+    }
     private const val WIFI_CHUNK = 48 * 1024
     private const val WINDOW = 32
 
@@ -220,7 +236,8 @@ object FileTransfer {
         try {
             busy = "Sending $name"
             // build 162: Wi-Fi first, always: if there is no Wi-Fi path yet, it is tried now (up to 4 s); Bluetooth only when Wi-Fi is not possible
-            if (p.wifi == null && !CarLink.awaitWifi(p, 15)) { note("No Wi-Fi path to ${p.name}: files go over Wi-Fi only. Join its hotspot; the transfer continues when Wi-Fi is back."); return false }
+            val small = smallItem(name, it.size)
+            if (!small && p.wifi == null && !CarLink.awaitWifi(p, 15)) { note("No Wi-Fi path to ${p.name}: files go over Wi-Fi only. Join its hotspot; the transfer continues when Wi-Fi is back."); return false }
             var usedWifi = p.wifi != null
             if (!CarLink.sendTo(p, JSONObject().put("ft", "start").put("tid", tid).put("name", name).put("size", it.size).put("sha", hash))) return false
             val ok = awaitReply(tid, 20) ?: run { note("No answer from ${p.name} for $name over ${CarLink.pathOf(p)}"); CarLink.dropWifi(p, "no answer"); return false }
@@ -238,7 +255,7 @@ object FileTransfer {
                 while (off < it.size) {
                     if (!CarLink.isConnected(p)) { note("Link to ${p.name} lost during $name; it continues when the link is back"); return false }
                     if (p.wifi != null) usedWifi = true
-                    else if (usedWifi) {
+                    else if (usedWifi && !small) {
                         // build 164: Wi-Fi stopped in the middle of a file: wait and retry Wi-Fi only; Bluetooth is used only when no Wi-Fi path comes back
                         note("Wi-Fi to ${p.name} stopped during $name: waiting for Wi-Fi (Bluetooth is not used while Wi-Fi is possible)")
                         var w2 = 0

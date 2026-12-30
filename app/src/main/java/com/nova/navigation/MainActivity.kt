@@ -416,7 +416,7 @@ class MainActivity : NovaActivity() {
         } catch (_: Throwable) {}
         try {
             if (nav == null) {
-                SavedRoutes.pendingStart?.let { id -> SavedRoutes.pendingStart = null; showSavedRoute(id) }
+                SavedRoutes.pendingStart?.let { id -> SavedRoutes.pendingStart = null; showSavedRoute(id); autoStartIfAsked() }
                 SavedRoutes.askRoom(this) { }
                 SavedRoutes.refreshUsual(this)
             }
@@ -428,6 +428,35 @@ class MainActivity : NovaActivity() {
         if (nav != null) return
         SavedRoutes.pendingStart = null
         showSavedRoute(id)
+        autoStartIfAsked()
+    }
+
+    private var autoDlg: android.app.AlertDialog? = null
+
+    /** Build 211: a trip shared by the owner phone starts by itself on the car box after a few seconds; Cancel stops it. */
+    private fun autoStartIfAsked() {
+        if (!SavedRoutes.pendingAuto) return
+        SavedRoutes.pendingAuto = false
+        if (nav != null || routes.isEmpty()) return
+        var left = Prefs.boxAutoStartS(this)
+        val d = android.app.AlertDialog.Builder(this).setTitle(T.t("Trip from the phone"))
+            .setMessage("")
+            .setNegativeButton(T.t("Cancel")) { dd, _ -> autoDlg = null; dd.dismiss() }
+            .setPositiveButton(T.t("Start now")) { dd, _ -> autoDlg = null; dd.dismiss(); if (nav == null) startNavigation() }
+            .setCancelable(false).create()
+        autoDlg = d
+        d.show()
+        NovaLog.info("ROUTESHARE", "Auto start in $left s (the box leads from then on)")
+        val tick = object : Runnable {
+            override fun run() {
+                if (autoDlg !== d || !d.isShowing) return
+                if (left <= 0) { autoDlg = null; d.dismiss(); if (nav == null) startNavigation(); return }
+                d.setMessage((destination?.name ?: "") + "\n\n" + T.t("Starting in") + " " + left + " s")
+                left--
+                handler.postDelayed(this, 1000)
+            }
+        }
+        handler.post(tick)
     }
 
     /** Build 156: Share route (menu and navigation button). */

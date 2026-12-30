@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: Ask AI question box 5 to 10 rows with scroll bar, Retry button under every question, map servers retried 3 times with a note, automatic switch to the next AI key and assistant (default), Answered by line."
+            --notes "Build ${NOVA_BUILD_NUMBER}: car box leads: reroute works offline at once (road graph kept in memory, one quick route), shared trip starts by itself after 5 s with Cancel, small trip and route files travel over Bluetooth, Wi-Fi crossing-connection fix, Bluetooth link looked for again every 15 to 30 s."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

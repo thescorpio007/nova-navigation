@@ -883,6 +883,8 @@ class NavSession(
             }
         }
         loadCams()
+        // build 211: the offline road graph is prepared now, so the first reroute is quick (also with no internet)
+        if (!sim) try { NovaRouter.warm(act, engine.currentFix().snapped, dest) } catch (_: Throwable) {}
         NovaLog.info("NAV", "Navigation started: ${Units.distance(engine.totalM)}")
         refresh()
         handler.postDelayed(ticker, 500)
@@ -1165,7 +1167,9 @@ class NavSession(
     private fun tryReroute(from: Point) {
         val now = SystemClock.elapsedRealtime()
         if (rerouting || now - lastReroute < 15000) return
-        if (!SavedRoutes.online(act)) {
+        // build 211: the box leads. Without internet Providers.routes plans offline from the routing pack; only with no saved map at all is there nothing to plan with
+        val noSavedMap = RoutePack.installed(act).isEmpty() && !NovaTiles.hasAny(act)
+        if (!SavedRoutes.online(act) && noSavedMap) {
             // build 84: no data, so no new road can be found; the way back to the route stays shown
             lastReroute = now
             if (now - lastNoData > 60000) {
@@ -1180,7 +1184,7 @@ class NavSession(
         say(VoiceGuide.phrase(lang, "reroute"), 2)
         NovaLog.info("NAV", "Off route: recalculating")
         thread {
-            val (list, fail) = Providers.routes(act, from, dest, lang)
+            val (list, fail) = Providers.routes(act, from, dest, lang, quick = true)
             act.runOnUiThread {
                 rerouting = false
                 Providers.takeNote()?.let { T.toast(act, it, Toast.LENGTH_LONG).show() }
