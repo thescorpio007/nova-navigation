@@ -104,6 +104,7 @@ class MainActivity : NovaActivity() {
     private var satBadge: SatBadge? = null
     private var sheetBack: View? = null
     private var sheetClose: View? = null
+    private var focusSink: View? = null
     private var resumeChecked = false
     private var mapCol: LinearLayout? = null
     private var mapCol2: LinearLayout? = null
@@ -812,7 +813,7 @@ class MainActivity : NovaActivity() {
                 menuButtonLift(menuLiftPx)
                 // zoom + and - : landscape on the left; build 199: portrait on the right, Link + - between the grey buttons and Menu with equal gaps
                 zoomCol?.let { zc ->
-                    var zs = min(s, dp(60))
+                    var zs = if (land) s else min(s, dp(60))
                     var eq = 0
                     var zTop = 0
                     if (!land) {
@@ -828,14 +829,21 @@ class MainActivity : NovaActivity() {
                         if (v !== linkBtn) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * resources.displayMetrics.scaledDensity * zs / dp(50))
                     }
                     val zl = zc.layoutParams as FrameLayout.LayoutParams
-                    if (land) { zl.gravity = Gravity.TOP or Gravity.START; zl.setMargins(dp(8), dp(70), 0, 0) }
+                    if (land) {
+                        // Build 207: wide screens: one row at the bottom right, left of the menu button: - + Link, same size as the right buttons
+                        val c2on = c2.visibility == View.VISIBLE && c2.childCount > 0
+                        zl.gravity = Gravity.BOTTOM or Gravity.END
+                        zl.setMargins(0, 0, dp(12) + s + gap + (if (c2on) s + gap else 0), if (menuLiftPx > 0) maxOf(menuBottom, menuLiftPx) else menuBottom)
+                    }
                     else { zl.gravity = Gravity.TOP or Gravity.END; zl.setMargins(0, zTop, dp(12) + (s - zs) / 2, 0) }
                     zc.layoutParams = zl
-                    val order: List<View?> = if (land) listOf(zoomIn, zoomOut, linkBtn) else listOf(linkBtn, zoomIn, zoomOut)
+                    zc.orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    for (zb in listOf(zoomIn, zoomOut)) zb?.background = if (land) Ui.round(pal.card, zs / 2f) else Ui.round(pal.card, dp(40).toFloat(), Color.parseColor("#2BC4F0"), dp(2))
+                    val order: List<View?> = if (land) listOf(zoomOut, zoomIn, linkBtn) else listOf(linkBtn, zoomIn, zoomOut)
                     zc.removeAllViews()
                     for ((i, v) in order.withIndex()) v?.let { x ->
                         val lp = LinearLayout.LayoutParams(zs, zs)
-                        lp.topMargin = when { i == 0 -> 0; land -> if (x === linkBtn) dp(14) else dp(6); else -> eq }
+                        if (land) { lp.marginStart = if (i == 0) 0 else gap } else { lp.topMargin = if (i == 0) 0 else eq }
                         zc.addView(x, lp)
                     }
                 }
@@ -1210,6 +1218,10 @@ class MainActivity : NovaActivity() {
             setOnClickListener { tap() }
             head.addView(this, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or side).apply { setMargins(0, 0, 0, dp(8)) })
         }
+        // Build 207: an invisible view that takes the focus when the panel folds, so the search box can never get it back by itself
+        focusSink = View(this).apply { isFocusable = true; isFocusableInTouchMode = true }
+        sheet.addView(focusSink, LinearLayout.LayoutParams(1, 1))
+        focusSink?.post { if (!expanded) focusSink?.requestFocus() }
         sheet.addView(head, LinearLayout.LayoutParams(-1, -2))
 
         val bar = LinearLayout(this).apply {
@@ -1227,7 +1239,9 @@ class MainActivity : NovaActivity() {
             background = null
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setOnFocusChangeListener { _, f -> if (f) expand() }
+            // Build 207: the panel raises only when the box is tapped (or by the History chip, the voice result, a drag), never by a focus that Android hands back by itself
+            setOnTouchListener { _, ev -> if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) expand(); false }
+            setOnClickListener { expand() }
             // Build 141: Enter runs the search at once and closes the keyboard
             setOnEditorActionListener { _, a, ev ->
                 if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH || (ev != null && ev.keyCode == android.view.KeyEvent.KEYCODE_ENTER && ev.action == android.view.KeyEvent.ACTION_DOWN)) {
@@ -1448,6 +1462,7 @@ class MainActivity : NovaActivity() {
         updateClear()
         clearSearchPins()
         searchBox.clearFocus()
+        focusSink?.requestFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchBox.windowToken, 0)
         if (routes.isEmpty()) { recenterBtn?.visibility = View.VISIBLE; mapCol?.visibility = View.VISIBLE ; zoomCol?.visibility = View.VISIBLE; mapCol2?.visibility = View.VISIBLE }
     }
@@ -1995,6 +2010,7 @@ class MainActivity : NovaActivity() {
             val lp = b.layoutParams as? FrameLayout.LayoutParams ?: return
             val m = if (px > 0) maxOf(menuBase, px) else menuBase
             if (lp.bottomMargin != m) { lp.bottomMargin = m; b.layoutParams = lp }
+            zoomCol?.let { zc -> val zl = zc.layoutParams as? FrameLayout.LayoutParams; if (zl != null && zc.orientation == LinearLayout.HORIZONTAL && zl.bottomMargin != m) { zl.bottomMargin = m; zc.layoutParams = zl } }
         } catch (_: Throwable) {}
     }
 

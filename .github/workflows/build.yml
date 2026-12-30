@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: small drawn close button (x) at the top right of the Where to? panel (when open), the Point on the map / Start point sheet and the Link panel."
+            --notes "Build ${NOVA_BUILD_NUMBER}: wide screens: zoom - and + and Link are one row at the bottom right beside the menu button (same size as the right buttons, never under the panel); the Where to? panel raises only when the search box is tapped, never by a focus Android gives back by itself."
           if [ -f "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "lite-${NOVA_BUILD_NUMBER}" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationLite-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
