@@ -358,6 +358,19 @@ class MainActivity : NovaActivity() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         root = FrameLayout(this)
         setContentView(root)
+        // build 214: when the keyboard opens the window shrinks and the Menu button rose above it; push it back down so it stays behind the keyboard
+        try {
+            val dv = window.decorView
+            dv.viewTreeObserver.addOnGlobalLayoutListener {
+                try {
+                    val r = android.graphics.Rect(); dv.getWindowVisibleDisplayFrame(r)
+                    val full = dv.rootView.height
+                    val kb = full - r.bottom
+                    val open = kb > full * 0.15f
+                    menuBtn?.translationY = if (open) kb.toFloat() else 0f
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
     }
 
     override fun onStart() {
@@ -1341,7 +1354,8 @@ class MainActivity : NovaActivity() {
             text = "✕"
             textSize = 16f
             gravity = Gravity.CENTER
-            setTextColor(pal.sub)
+            setTextColor(Color.WHITE)
+            background = Ui.round(Color.parseColor("#CD3232"), dp(17).toFloat())
             visibility = View.GONE
             contentDescription = T.t("Clear")
             setOnClickListener { if (searchBox.text.isNotEmpty()) { searchBox.setText(""); searchBox.requestFocus() } }
@@ -1351,13 +1365,14 @@ class MainActivity : NovaActivity() {
             text = "\u21B5"
             textSize = 22f
             gravity = Gravity.CENTER
-            setTextColor(pal.sub)
+            setTextColor(Color.WHITE)
+            background = Ui.round(Color.parseColor("#2EA043"), dp(17).toFloat())
             alpha = 0.4f
             contentDescription = T.t("Search")
             setOnClickListener { submitSearch() }
         }
-        bar.addView(enterBtn, LinearLayout.LayoutParams(dp(36), dp(34)))
-        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        bar.addView(enterBtn, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(4) })
+        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(2) })
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun chip(icon: String, label: String, tap: () -> Unit, hold: (() -> Unit)? = null) = NTextView(this).apply {
             text = icon
