@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 object Updater {
     private const val LATEST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases/latest"
     // Nova Lite has its own releases (tag lite-N, marked pre-release so the normal apps never see them)
-    private const val LIST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases?per_page=20"
+    private const val LIST = "https://api.github.com/repos/thescorpio007/nova-navigation/releases?per_page=100"
     private val http = Compat.http().addInterceptor(NetShare.interceptor)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -34,11 +34,43 @@ object Updater {
     fun currentBuild(c: Context): Int = (BuildInfo.label(c).filter { it.isDigit() }.toIntOrNull()) ?: 0
 
     /** Returns the newer release, or null when up to date or when the check failed. */
-    fun check(c: Context, lite: Boolean = NovaFlavor.LITE, force: Boolean = false): Info? = if (NovaFlavor.A5) null else try {
+    @Volatile private var apiOk = true
+    private const val REPO = "https://github.com/thescorpio007/nova-navigation"
+
+    /** Build 222: asks the GitHub API first; when it fails (rate limit 403, no lite release in the list) reads the public releases feed instead. */
+    fun check(c: Context, lite: Boolean = NovaFlavor.LITE, force: Boolean = false): Info? {
+        if (NovaFlavor.A5) return null
+        apiOk = true
+        val r = checkApi(c, lite, force)
+        if (r != null || apiOk) return r
+        return try { viaFeed(c, lite, force) } catch (e: Throwable) {
+            NovaLog.warn("UPDATE", "Feed check failed: ${e.javaClass.simpleName} ${e.message}")
+            null
+        }
+    }
+
+    private fun viaFeed(c: Context, lite: Boolean, force: Boolean): Info? {
+        http.newCall(Request.Builder().url("$REPO/releases.atom").header("User-Agent", "NovaNavigation").build()).execute().use { r ->
+            if (!r.isSuccessful) { NovaLog.warn("UPDATE", "Feed: HTTP ${r.code}"); return null }
+            val text = r.body?.string() ?: ""
+            val pre = if (lite) "lite" else "build"
+            val best = Regex("releases/tag/" + pre + "-(\\d+)").findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull() ?: return null
+            Prefs.setLastUpdateCheck(c, System.currentTimeMillis())
+            if (!force) Prefs.setUpdateSeen(c, best)
+            if (!force && best <= currentBuild(c)) { NovaLog.info("UPDATE", "Up to date (build ${currentBuild(c)}) [feed]"); return null }
+            val name = (if (lite) "NovaNavigationLite-build-" else "NovaNavigation-build-") + best
+            val base = "$REPO/releases/download/$pre-$best/$name"
+            NovaLog.info("UPDATE", "New build $best available [feed]")
+            return Info(best, "$base.apk", "$base.sha256", "$REPO/releases/tag/$pre-$best", lite)
+        }
+    }
+
+    private fun checkApi(c: Context, lite: Boolean, force: Boolean): Info? = try {
         http.newCall(Request.Builder().url(if (lite) LIST else LATEST).header("User-Agent", "NovaNavigation").build()).execute().use { r ->
             Prefs.setLastUpdateCheck(c, System.currentTimeMillis())
             if (!r.isSuccessful) {
                 NovaLog.warn("UPDATE", "Check: HTTP ${r.code}")
+                apiOk = false
                 null
             } else {
                 val text = r.body?.string() ?: "{}"
@@ -52,6 +84,7 @@ object Updater {
                     pick
                 } else JSONObject(text)
                 val tag = j.optString("tag_name")
+                if (tag.isEmpty()) apiOk = false
                 val build = tag.removePrefix("build-").removePrefix("lite-").toIntOrNull() ?: 0
                 if (!force) Prefs.setUpdateSeen(c, build)
                 var apk = ""
@@ -74,6 +107,7 @@ object Updater {
         }
     } catch (e: Throwable) {
         NovaLog.warn("UPDATE", "Check failed: ${e.javaClass.simpleName} ${e.message}")
+        apiOk = false
         null
     }
 

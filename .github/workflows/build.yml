@@ -40,6 +40,7 @@ jobs:
             --notes "Nova Lite build ${NOVA_BUILD_NUMBER} did not compile. The normal app of this number is fine."
       - name: Build release APK (Nova A5, Android 5)
         id: a5
+        if: false  # Nova A5 paused until the user says to resume
         continue-on-error: true
         run: gradle --no-daemon assembleA5Release 2>&1 | tee builda5.log; exit ${PIPESTATUS[0]}
       - name: Keep the log of a failed Nova A5 build
@@ -90,7 +91,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: backup password and nearby-send code now work on Android 5 (PBKDF2-SHA256 computed inside Nova when Android has none); backups stay compatible both ways."
+            --notes "Build ${NOVA_BUILD_NUMBER}: update check finds new builds again (100 releases per request, public feed when GitHub limits requests). Nova A5 paused."
           if [ -f "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "a5-${NOVA_BUILD_NUMBER}" "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \

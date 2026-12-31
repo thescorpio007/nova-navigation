@@ -66,6 +66,7 @@ jobs:
           gh release create "emu-${BUILDNO}-r${{ github.run_number }}" "emu-${BUILDNO}.zip" --prerelease --title "Emulator test of build ${BUILDNO}" --notes "$R" -R "${{ github.repository }}" || true
 
   android5:
+    if: false  # Nova A5 paused
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
