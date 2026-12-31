@@ -719,6 +719,12 @@ class NavSession(
         }
     }
 
+    /** Called by MainActivity's frame loop at the rate DisplayRate allows. */
+    fun smoothFrame() {
+        if (ended || !smoothOn) return
+        smoothStep()
+    }
+
     private val simTicker = object : Runnable {
         override fun run() {
             if (ended) return
@@ -888,7 +894,7 @@ class NavSession(
         NovaLog.info("NAV", "Navigation started: ${Units.distance(engine.totalM)}")
         refresh()
         handler.postDelayed(ticker, 500)
-        if (smoothOn) handler.postDelayed(smoothTicker, 33)
+        // build 224: the smooth movement is drawn from MainActivity's frame loop (DisplayRate: 30 per second, up to 60 when the device has spare time)
     }
 
     /** The camera, traffic-light, ring and position sources and layers. Called at the start and again after the map style was reloaded. */

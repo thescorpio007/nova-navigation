@@ -263,6 +263,7 @@ class MainActivity : NovaActivity() {
             if (DisplayRate.due(frameTimeNanos)) {
                 val s0 = System.nanoTime()
                 try { dotStep() } catch (e: Throwable) { NovaLog.warn("POS", "Dot step failed: ${e.message}") }
+                try { nav?.smoothFrame() } catch (e: Throwable) { NovaLog.warn("NAV", "Smooth frame failed: ${e.message}") }
                 DisplayRate.stepDone(System.nanoTime() - s0, dotMoving)
             }
             android.view.Choreographer.getInstance().postFrameCallback(this)
@@ -1304,20 +1305,40 @@ class MainActivity : NovaActivity() {
 
     private var updateRow: TextView? = null
 
+    private var updateChecking = false
+    private val updateSpin by lazy { SpinDrawable(Ui.dp(this, 18), android.graphics.Color.parseColor("#2F81F7")) }
+
     private fun refreshUpdateRow() {
+        val row = updateRow ?: return
         val seen = Prefs.updateSeen(this)
         val cur = Updater.currentBuild(this)
-        updateRow?.text = "⬆️   " + T.t("Update") + " · " + (if (seen > cur) T.t("build") + " $seen" else T.t("up to date"))
+        if (updateChecking) {
+            row.text = "⬆️   " + T.t("Update") + " · " + T.t("searching for update…")
+            row.compoundDrawablePadding = Ui.dp(this, 10)
+            row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, updateSpin, null)
+            updateSpin.start()
+        } else {
+            updateSpin.stop()
+            row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null)
+            row.text = "⬆️   " + T.t("Update") + " · " + (if (seen > cur) T.t("build") + " $seen " + T.t("available") else T.t("up to date"))
+        }
     }
 
     private fun showMenu(on: Boolean) {
         menuLayer?.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             menuLayer?.bringToFront()
-            refreshUpdateRow()
-            if (System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 10 * 60_000L) {
-                Thread { try { Updater.check(applicationContext) } catch (_: Throwable) {}; runOnUiThread { refreshUpdateRow() } }.start()
-            }
+            if (!updateChecking && System.currentTimeMillis() - Prefs.lastUpdateCheck(this) > 2 * 60_000L) {
+                updateChecking = true
+                refreshUpdateRow()
+                Thread {
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    try { Updater.check(applicationContext) } catch (_: Throwable) {}
+                    val rest = 1200L - (android.os.SystemClock.elapsedRealtime() - t0)   // the circle stays visible long enough to be seen
+                    if (rest > 0) try { Thread.sleep(rest) } catch (_: Throwable) {}
+                    runOnUiThread { updateChecking = false; refreshUpdateRow() }
+                }.start()
+            } else refreshUpdateRow()
         }
     }
 

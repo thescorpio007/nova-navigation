@@ -91,7 +91,7 @@ jobs:
         run: |
           gh release create "build-${NOVA_BUILD_NUMBER}" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigation-build-${NOVA_BUILD_NUMBER}.sha256" \
             --title "Nova Navigation build ${NOVA_BUILD_NUMBER} (with Nova Lite inside)" \
-            --notes "Build ${NOVA_BUILD_NUMBER}: smoother dot (predicted between GPS fixes), drawing starts at 30 per second and rises to 60 only when the device has spare time, back to 30 at the first stalls; map jump repair no longer snaps; extra loading waits during stalls."
+            --notes "Build ${NOVA_BUILD_NUMBER}: menu Update row shows a turning circle and searching for update, then up to date or the new build; driving screen movement drawn by the same 30/60 per second loop as the main map."
           if [ -f "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.apk" ]; then
             gh release create "a5-${NOVA_BUILD_NUMBER}" "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.apk" "out/NovaNavigationA5-build-${NOVA_BUILD_NUMBER}.sha256" \
               --prerelease \
