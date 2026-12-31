@@ -214,6 +214,9 @@ class MainActivity : NovaActivity() {
     private var tgtLon = 0.0
     private var dotBearing = 0.0
     private var dotMoving = false
+    private var tgtSpeed = 0f
+    private var lastStepNs = 0L
+    private var dotRunning = false
     private var camLat = 999.0
     private var camLon = 999.0
     private var zoomPending = true
@@ -243,6 +246,7 @@ class MainActivity : NovaActivity() {
         tgtLat = l.latitude
         tgtLon = l.longitude
         if (!dotHave) { dotLat = tgtLat; dotLon = tgtLon; dotHave = true }
+        tgtSpeed = if (l.hasSpeed()) l.speed else 0f
         if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) { dotBearing = l.bearing.toDouble(); dotMoving = true }
         else if (l.hasSpeed() && l.speed < 1f) dotMoving = false
         updateLocateButton()
@@ -251,11 +255,30 @@ class MainActivity : NovaActivity() {
         if (now - lastLocSave > 60_000) { lastLocSave = now; Prefs.setLastLoc(this, point.latitude(), point.longitude()) }
     }
 
-    private val dotTask = object : Runnable {
-        override fun run() {
-            try { dotStep() } catch (e: Throwable) { NovaLog.warn("POS", "Dot step failed: ${e.message}") }
-            handler.postDelayed(this, 50)
+    /** Build 223: driven by the screen frames at the rate DisplayRate allows (starts at 30 per second). */
+    private val dotTask = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!dotRunning) return
+            DisplayRate.onFrame(frameTimeNanos)
+            if (DisplayRate.due(frameTimeNanos)) {
+                val s0 = System.nanoTime()
+                try { dotStep() } catch (e: Throwable) { NovaLog.warn("POS", "Dot step failed: ${e.message}") }
+                DisplayRate.stepDone(System.nanoTime() - s0, dotMoving)
+            }
+            android.view.Choreographer.getInstance().postFrameCallback(this)
         }
+    }
+    private fun startDotLoop() {
+        android.view.Choreographer.getInstance().removeFrameCallback(dotTask)
+        val hz = try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.refreshRate } catch (_: Throwable) { 60f }
+        DisplayRate.start(hz)
+        lastStepNs = 0L
+        dotRunning = true
+        android.view.Choreographer.getInstance().postFrameCallback(dotTask)
+    }
+    private fun stopDotLoop() {
+        dotRunning = false
+        try { android.view.Choreographer.getInstance().removeFrameCallback(dotTask) } catch (_: Throwable) {}
     }
 
     private fun followNow(): Boolean = follow && routes.isEmpty() && !simMode && nav == null
@@ -277,10 +300,23 @@ class MainActivity : NovaActivity() {
         val now = android.os.SystemClock.elapsedRealtime()
         val showIt = dotHave && nav == null && !(::overview.isInitialized && overview.isOpen)
         if (!showIt) { if (dv.visibility != View.GONE) dv.visibility = View.GONE; return }
-        val dLat = tgtLat - dotLat
-        val dLon = tgtLon - dotLon
-        if (Math.abs(dLat) > 0.0005 || Math.abs(dLon) > 0.0005) { dotLat = tgtLat; dotLon = tgtLon }
-        else { dotLat += dLat * 0.1; dotLon += dLon * 0.1 }
+        // Build 223: between two GPS fixes the dot keeps going at the last speed and heading (at most 1 s), and glides to that predicted spot
+        val nowNs = System.nanoTime()
+        val dt = if (lastStepNs == 0L) 0.033 else ((nowNs - lastStepNs) / 1e9).coerceIn(0.005, 0.25)
+        lastStepNs = nowNs
+        var pLat = tgtLat
+        var pLon = tgtLon
+        if (dotMoving && tgtSpeed > 2f) {
+            val ahead = ((now - lastFixAt) / 1000.0).coerceIn(0.0, 1.0)
+            val d = tgtSpeed * ahead
+            val br = Math.toRadians(dotBearing)
+            pLat += d * Math.cos(br) / 111_320.0
+            pLon += d * Math.sin(br) / (111_320.0 * Math.cos(Math.toRadians(tgtLat)))
+        }
+        val dLat = pLat - dotLat
+        val dLon = pLon - dotLon
+        if (Math.abs(dLat) > 0.0005 || Math.abs(dLon) > 0.0005) { dotLat = pLat; dotLon = pLon }
+        else { val a = 1.0 - Math.exp(-dt / 0.18); dotLat += dLat * a; dotLon += dLon * a }
         val sc = mv.mapboxMap.pixelForCoordinate(Point.fromLngLat(dotLon, dotLat))
         val half = dv.layoutParams.width / 2f
         dv.translationX = (sc.x - half).toFloat()
@@ -316,7 +352,7 @@ class MainActivity : NovaActivity() {
         if (dv.parent !== root) {
             try { (dv.parent as? ViewGroup)?.removeView(dv); root.addView(dv, 1) } catch (_: Throwable) {}
             why = "dot was not on the screen"
-        } else if (Math.abs(dotLat - tgtLat) > 0.0003 || Math.abs(dotLon - tgtLon) > 0.0003) {
+        } else if (Math.abs(dotLat - tgtLat) > 0.0007 || Math.abs(dotLon - tgtLon) > 0.0007) {
             dotLat = tgtLat; dotLon = tgtLon
             why = "dot was behind the position"
         }
@@ -399,8 +435,7 @@ class MainActivity : NovaActivity() {
         polling = true
         handler.postDelayed(pollTask, 5_000)
         handler.postDelayed(gpsTask, 1_000)
-        handler.removeCallbacks(dotTask)
-        handler.post(dotTask)
+        startDotLoop()
         camLat = 999.0
         lastWatch = 0L
         UpdateWatcher.foreground = this
@@ -580,7 +615,7 @@ class MainActivity : NovaActivity() {
         polling = false
         handler.removeCallbacks(pollTask)
         handler.removeCallbacks(gpsTask)
-        handler.removeCallbacks(dotTask)
+        stopDotLoop()
     }
 
     /** Build 70: leaving Nova during a trip turns it into a small floating window (picture-in-picture). */

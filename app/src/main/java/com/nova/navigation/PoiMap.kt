@@ -188,6 +188,7 @@ object PoiMap {
         val j0 = floor(lon0 / CELL).toInt(); val j1 = floor(lon1 / CELL).toInt()
         val key = "${enabled.joinToString("") { it.key.take(2) }}|$i0|$i1|$j0|$j1|${z.toInt()}|${cells.size}|${userCams(c).size}|${if (!NovaTiles.online(c)) "off" else "on"}"
         if ((i1 - i0 + 1) * (j1 - j0 + 1) > 20) return
+        if (DisplayRate.hold()) return  // build 223: the screen was just stalling; extra loading waits a few seconds
         val now = System.currentTimeMillis()
         val missing = ArrayList<Triple<Int, Int, List<Cat>>>()
         val offline = !NovaTiles.online(c)
